@@ -81,6 +81,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 button.primary { background: var(--accent-btn); color: var(--on-accent); border-color: var(--accent-btn); font-weight: 600; }
 button.primary:hover { background: var(--accent-btn-hover); }
 button.ghost { background: transparent; }
+button.ghost.primary { background: var(--accent-btn); color: var(--on-accent); border-color: var(--accent-btn); }
+button.ghost.primary:hover { background: var(--accent-btn-hover); }
 button.sm { padding: 6px 10px; font-size: 13px; }
 .danger { color: var(--err); }
 
@@ -660,3 +662,5 @@ dialog.wide { width: min(860px, 94vw); }
 .duty-text span { color: var(--muted); font-size: 12.5px; }
 .duty-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 body[data-view="tim"] .duty, body[data-view="analitik"] .duty { display: none; }
+
+.office-bar.no-acc button { display: none; }

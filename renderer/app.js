@@ -11,6 +11,7 @@ let filter = 'semua';
 let filterJenis = 'semua';
 let tplLocal = '';     // teks template milik aplikasi ini (format kategori)
 let editingId = null;
+let editing = false;   // mode atur posisi kantor
 let liveId = null;
 const state = {}; // id -> { status, logs, thumb, bot }
 
@@ -100,6 +101,9 @@ $('#filters').addEventListener('click', (e) => {
 /* ---------- Kartu ---------- */
 function render() {
   const list = accounts.filter(visible);
+  // Atur posisi / Ganti latar baru berguna setelah ada akun
+  $('.office-bar').classList.toggle('no-acc', !accounts.length);
+  if (!accounts.length && editing) { editing = false; Office.enableEdit(false); paintOfficeBar(); }
   const emptyHTML = accounts.length
     ? '<div class="empty"><b>Tidak ada akun di saringan ini</b>Pilih saringan lain di atas, atau tambah akun baru.</div>'
     : '<div class="empty"><b>Belum ada akun</b>Klik "+ Tambah akun" untuk mulai. Tiap akun punya login sendiri, tidak saling tercampur.</div>';
@@ -431,7 +435,6 @@ $('#liveFokus').onclick = () => { const a = accounts.find((x) => x.id === liveId
 dlgLive.addEventListener('close', () => { liveId = null; });
 
 /* ---------- Kantor: latar sendiri + atur posisi ---------- */
-let editing = false;
 function paintOfficeBar() {
   const l = Office.getLayout();
   $('#btnBgReset').hidden = !l.bg;
