@@ -1,8 +1,10 @@
-# Setiap ada tag versi baru (misalnya v1.0.1), GitHub merakit .exe di Windows lalu menaruhnya di Releases.
+# Setiap ada perubahan di main, GitHub merakit .exe di Windows lalu menaruhnya di Releases.
+# Nomor versi diambil dari package.json. Naikkan "version" di sana untuk membuat rilis baru;
+# kalau versinya sama, file .exe di rilis yang sudah ada yang diganti.
 name: Rilis exe Windows
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
@@ -15,12 +17,17 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - id: versi
+        shell: bash
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npx electron-builder --win --x64 --publish never
       - uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
-          name: Olelaa Akun ${{ github.ref_name }}
+          tag_name: ${{ steps.versi.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Olelaa Akun ${{ steps.versi.outputs.tag }}
+          overwrite_files: true
           files: dist/OlelaaAkun-Portable.exe
           body: |
             Download **OlelaaAkun-Portable.exe** di bawah, lalu klik dua kali. Tidak perlu install.
