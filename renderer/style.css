@@ -664,3 +664,8 @@ dialog.wide { width: min(860px, 94vw); }
 body[data-view="tim"] .duty, body[data-view="analitik"] .duty { display: none; }
 
 .office-bar.no-acc button { display: none; }
+
+.office-away { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 24px 8px; font-size: 12.5px; color: var(--muted); }
+.office-away[hidden], body:not([data-view="kantor"]) .office-away { display: none; }
+.office-away button { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.office-away button i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); }

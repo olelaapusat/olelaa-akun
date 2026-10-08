@@ -111,6 +111,7 @@ function render() {
     colors: COLORS, statusOf: (id) => st(id).status, onClick: openLive, emptyHTML, all: accounts,
     onLayout: (l) => { window.api.saveLayout(l); render(); }
   });
+  paintAway();
   grid.innerHTML = list.length ? '' : emptyHTML;
   list.forEach((a, i) => {
     const el = buildCard(a);
@@ -119,6 +120,25 @@ function render() {
   });
   requestAnimationFrame(() => list.forEach((a) => { const el = cardEl(a.id); if (el) placeBot(el, a.id); }));
   updateStats();
+}
+
+// Akun yang belum dibuka belum "masuk kantor", jadi tidak terlihat di ruangan. Tampilkan tombolnya di atas kantor.
+function paintAway() {
+  const box = $('#officeAway');
+  const off = accounts.filter((a) => visible(a) && st(a.id).status === 'mati');
+  box.hidden = !off.length;
+  box.innerHTML = '';
+  if (!off.length) return;
+  box.appendChild(Object.assign(document.createElement('span'), { textContent: 'Belum dibuka, klik untuk login:' }));
+  off.forEach((a) => {
+    const b = document.createElement('button');
+    b.className = 'ghost sm';
+    b.style.setProperty('--pc', COLORS[a.platform] || COLORS.lainnya);
+    b.innerHTML = '<i></i>';
+    b.append(a.name);
+    b.onclick = () => openAcc(a);
+    box.appendChild(b);
+  });
 }
 
 function buildCard(a) {
@@ -314,6 +334,7 @@ window.api.onEvent((ev) => {
   if (liveId === ev.id) paintLive();
   if (prev !== ev.status) {
     updateStats(true);
+    if (prev === 'mati' || ev.status === 'mati') paintAway();
     const acc = accounts.find((a) => a.id === ev.id);
     if (acc) Team.sendStatus(acc, ev.status);
   }
