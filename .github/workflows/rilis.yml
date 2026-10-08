@@ -1,0 +1,29 @@
+# Setiap ada tag versi baru (misalnya v1.0.1), GitHub merakit .exe di Windows lalu menaruhnya di Releases.
+name: Rilis exe Windows
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx electron-builder --win --x64 --publish never
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: Olelaa Akun ${{ github.ref_name }}
+          files: dist/OlelaaAkun-Portable.exe
+          body: |
+            Download **OlelaaAkun-Portable.exe** di bawah, lalu klik dua kali. Tidak perlu install.
+            Kalau muncul "Windows protected your PC", klik More info lalu Run anyway.
+
+            Untuk Mode tim: jalankan file supabase/mode-tim.sql di Supabase SQL Editor (aman dijalankan ulang).
