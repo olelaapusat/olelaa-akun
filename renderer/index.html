@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; media-src 'self' data: blob:">
+<title>Olelaa Akun</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Olelaa Akun</h1>
+    <p>Pusat kendali semua akun toko & sosmed</p>
+  </div>
+  <div class="stats" aria-live="polite">
+    <div class="stat"><b id="stTotal">0</b><span>Akun</span></div>
+    <div class="stat on"><b id="stAktif">0</b><span>Aktif</span></div>
+    <div class="stat load"><b id="stMuat">0</b><span>Memuat</span></div>
+    <div class="stat err"><b id="stErr">0</b><span>Error</span></div>
+  </div>
+  <div class="actions">
+    <button class="ghost" id="btnVoice">Voiceover</button>
+    <button class="ghost" id="btnTim"><i class="tim-dot" id="timDot"></i><span id="timLabel">Mode tim</span></button>
+    <button class="ghost" id="btnTema">Tema terang</button>
+    <button class="ghost" id="btnTemplate">Template balasan</button>
+    <button class="ghost" id="btnTutupSemua">Tutup semua</button>
+    <button class="ghost" id="btnBukaSemua">Buka semua</button>
+    <button class="primary" id="btnTambah">+ Tambah akun</button>
+  </div>
+</header>
+
+<nav class="filters" aria-label="Saring akun">
+  <div id="viewSeg" class="seg" role="group" aria-label="Tampilan">
+    <button data-v="kantor">Kantor</button>
+    <button data-v="kartu">Kartu</button>
+    <button data-v="analitik">Analitik</button>
+    <button data-v="tim" id="viewTim" hidden>Tim</button>
+  </div>
+  <div id="filtersJenis" class="seg"></div>
+  <div id="filters" class="chips"></div>
+</nav>
+
+<main class="layout">
+  <div class="main-col">
+    <div class="duty" id="duty" hidden role="status">
+      <div class="duty-text"><b id="dutyTitle"></b><span id="dutyDesc"></span></div>
+      <div class="duty-acts" id="dutyActs"></div>
+    </div>
+    <div class="office-bar">
+      <p class="office-hint" id="officeHint">Klik staff untuk melihat layar akunnya.</p>
+      <button class="ghost sm" id="btnEditLayout" aria-pressed="false">Atur posisi</button>
+      <button class="ghost sm" id="btnBg">Ganti latar</button>
+      <button class="ghost sm" id="btnBgReset" hidden>Pakai kantor bawaan</button>
+    </div>
+    <section class="office" id="office" aria-label="Kantor virtual"></section>
+    <section class="grid" id="grid" aria-label="Daftar akun"></section>
+    <section class="ana" id="ana" aria-label="Analitik konten">
+      <div class="ana-bar">
+        <label class="inline">Akun <select id="anaAkun"></select></label>
+        <div class="seg" id="anaPeriod" role="group" aria-label="Periode">
+          <button data-d="7">7 hari</button><button data-d="28">28 hari</button><button data-d="90">90 hari</button>
+        </div>
+        <span class="grow"></span>
+        <button class="ghost sm" id="btnRumus">Cara skor dihitung</button>
+        <button class="primary sm" id="btnImpor">Impor data performa</button>
+      </div>
+      <div id="anaBody"></div>
+    </section>
+    <section class="team" id="team" aria-label="Kantor tim">
+      <div class="team-bar">
+        <div class="seg" id="teamSeg" role="group" aria-label="Bagian tim">
+          <button data-t="kantor" class="on" aria-pressed="true">Kantor</button>
+          <button data-t="tugas" aria-pressed="false">Tugas balas komentar</button>
+        </div>
+        <p class="team-sum" id="teamSum" aria-live="polite"></p>
+        <div class="floors" id="floors" role="tablist" aria-label="Lantai"></div>
+      </div>
+      <div class="team-office" id="teamOffice"></div>
+      <div class="tugas" id="tugasPanel" hidden>
+        <div class="tugas-bar">
+          <p class="team-sum" id="tugasSum"></p>
+          <button class="ghost sm" id="btnGilir">Bagi bergilir</button>
+          <button class="primary sm" id="btnTugasBaru">+ Tambah tugas</button>
+        </div>
+        <h3 class="sub">Sedang jaga sekarang</h3>
+        <div id="jagaNow"></div>
+        <h3 class="sub">Semua tugas aktif</h3>
+        <div id="tugasList"></div>
+      </div>
+    </section>
+  </div>
+  <aside class="feed" aria-label="Aktivitas">
+    <div class="feed-head">Aktivitas</div>
+    <ol id="feed"></ol>
+    <p class="feed-empty" id="feedEmpty">Belum ada aktivitas. Buka satu akun, semua langkahnya muncul di sini.</p>
+  </aside>
+</main>
+
+<!-- Form akun -->
+<dialog id="dlgAkun">
+  <form method="dialog" id="formAkun">
+    <h2 id="dlgTitle">Tambah akun</h2>
+    <label>Nama akun
+      <input name="name" required placeholder="Nama akun">
+    </label>
+    <div class="two">
+      <label>Platform
+        <select name="platform" id="selPlatform"></select>
+      </label>
+      <label>Jenis akun
+        <select name="jenis">
+          <option value="brand">Brand / toko</option>
+          <option value="pribadi">Pribadi</option>
+        </select>
+      </label>
+    </div>
+    <label>Alamat yang dibuka <small>boleh diubah</small>
+      <input name="url" type="url" required>
+    </label>
+    <label>Tombol pintasan <small>satu per baris: Nama | alamat</small>
+      <textarea name="shortcuts" rows="4" spellcheck="false"></textarea>
+    </label>
+    <label>Catatan <small>opsional</small>
+      <input name="note" placeholder="Siapa yang pegang akun ini">
+    </label>
+    <p class="form-err" id="akunErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="btnBatal">Batal</button>
+      <button class="primary" value="ok">Simpan akun</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Template balasan -->
+<dialog id="dlgTpl">
+  <form id="formTpl" novalidate>
+    <h2>Template balasan</h2>
+    <p class="hint">Tulis <b># Nama kategori</b> lalu beberapa kalimat di bawahnya, satu per baris. Saat dipakai, kalimatnya bergantian otomatis supaya balasan ke pembeli tidak sama terus. Cara pakai: klik kolom komen di jendela akun, lalu di kartu akun klik <b>Template</b> dan pilih kategori.</p>
+    <p class="note-box" id="tplSumber" hidden></p>
+    <textarea name="list" rows="13" spellcheck="false" placeholder="# Stok ready&#10;Ready kak, langsung cek keranjang kuning ya&#10;Masih ada kak, stoknya aman"></textarea>
+    <p class="tpl-count" id="tplCount" aria-live="polite"></p>
+    <label class="check" id="tplTimRow" hidden><input type="checkbox" name="tim"> Simpan juga untuk seluruh tim (semua staff memakai template ini)</label>
+    <p class="form-err" id="tplErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="tplBatal">Tutup</button>
+      <button class="primary" id="tplSimpan">Simpan template</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Mode tim: login ke Supabase -->
+<dialog id="dlgTim">
+  <form id="formTim" novalidate>
+    <h2>Mode tim</h2>
+    <div id="timLogin">
+      <p class="hint">Hubungkan aplikasi ini ke Supabase supaya aktivitas akun tampil di kantor Owner. Project URL dan kunci anon ada di Supabase: Project Settings &gt; API.</p>
+      <label>Project URL<input name="url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+      <label>Kunci anon (anon public key)<input name="key" autocomplete="off" spellcheck="false"></label>
+      <label>Email staff<input name="email" type="email" autocomplete="username"></label>
+      <label>Kata sandi<input name="password" type="password" autocomplete="current-password"></label>
+    </div>
+    <div id="timProfil" hidden>
+      <p class="hint">Login berhasil. Lengkapi profil sekali saja.</p>
+      <label>Nama yang tampil di kantor<input name="nama" maxlength="60"></label>
+      <label>Tim utama<select name="tim" id="selTim"></select></label>
+    </div>
+    <div id="timInfo" hidden>
+      <p class="tim-who"><b id="timNama"></b><span id="timRole"></span></p>
+      <p class="hint" id="timDesc"></p>
+    </div>
+    <p class="form-err" id="timErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="timTutup">Tutup</button>
+      <button type="button" class="ghost danger" id="timKeluar" hidden>Keluar dari tim</button>
+      <button class="primary" id="timOk">Hubungkan</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Voiceover lewat VoiceStudio -->
+<dialog id="dlgVoice">
+  <form id="formVoice" novalidate>
+    <h2>Voiceover konten</h2>
+    <p class="vs-state" id="vsState" aria-live="polite">Memeriksa VoiceStudio…</p>
+    <label>Naskah <small><span id="vsCount">0</span> / 4.096 karakter</small>
+      <textarea name="text" rows="7" maxlength="4096" placeholder="Tulis naskah voiceover di sini"></textarea>
+    </label>
+    <div class="three">
+      <label>Suara<select name="voice" id="vsVoice"><option value="default">Suara bawaan</option></select></label>
+      <label>Bahasa
+        <select name="language">
+          <option value="id">Indonesia</option><option value="jv">Jawa</option><option value="en">Inggris</option><option value="ms">Melayu</option>
+        </select>
+      </label>
+      <label>Kecepatan <small id="vsSpeedVal">1,0x</small><input name="speed" type="range" min="0.5" max="2" step="0.1" value="1"></label>
+    </div>
+    <label>Nama file<input name="filename" maxlength="60" placeholder="voiceover-wallpaper-motif-kayu"></label>
+    <p class="hint">Pakai suara tiruan hanya dari orang yang sudah memberi izin (misalnya suara Mas sendiri atau staff yang setuju).</p>
+    <div class="vs-result" id="vsResult" hidden>
+      <audio id="vsAudio" controls></audio>
+      <button type="button" class="primary" id="vsSave">Simpan file</button>
+    </div>
+    <p class="form-err" id="vsErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="vsGet" hidden>Unduh VoiceStudio</button>
+      <button type="button" class="ghost" id="vsRetry">Periksa lagi</button>
+      <button type="button" class="ghost" id="vsTutup">Tutup</button>
+      <button class="primary" id="vsGo">Buat suara</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Impor data performa -->
+<dialog id="dlgImpor">
+  <form id="formImpor" novalidate>
+    <h2>Impor data performa</h2>
+    <p class="hint">Unduh file ekspor dari TikTok Studio, Dashboard Profesional Instagram, Meta Business Suite, atau Seller Centre. Lalu pilih di sini. Kolomnya dikenali otomatis, dan Mas bisa membetulkan kalau ada yang salah.</p>
+    <div class="imp-file">
+      <button type="button" class="ghost" id="impPilih">Pilih file CSV / Excel</button>
+      <span id="impNama">Belum ada file</span>
+    </div>
+    <label>Data ini milik akun<select name="akun" id="impAkun"></select></label>
+    <div class="imp-map" id="impMap" hidden></div>
+    <div class="imp-prev" id="impPrev" hidden></div>
+    <p class="form-err" id="impErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="impTutup">Batal</button>
+      <button class="primary" id="impOk" disabled>Impor</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Rumus skor -->
+<dialog id="dlgRumus">
+  <h2>Skor Konten Olelaa, versi 1</h2>
+  <p class="hint">Skor 0–100 per akun, gabungan lima komponen dengan bobot tetap. Rumusnya terbuka dan sama untuk semua akun, mengikuti cara "Edge Score" di Trade Journal. Komponen tanpa data tidak dihitung dan tidak diberi nilai karangan.</p>
+  <table class="rumus">
+    <thead><tr><th>Komponen</th><th>Nilai penuh kalau</th><th>Bobot</th><th>Sumber data</th></tr></thead>
+    <tbody>
+      <tr><td>Konsistensi posting</td><td>ada posting setiap hari</td><td>25</td><td>Aksi Kirim di aplikasi, atau kolom Postingan dari file impor</td></tr>
+      <tr><td>Respons pembeli</td><td>membalas 80% komentar (atau 5 balasan per hari kalau jumlah komentar belum diimpor)</td><td>20</td><td>Aksi Balas/Komen/Template di aplikasi + kolom Komentar</td></tr>
+      <tr><td>Jangkauan</td><td>tayangan 7 hari terakhir 20% di atas rata-rata sebelumnya (nol kalau turun separuh)</td><td>20</td><td>Kolom Tayangan, minimal 14 hari data</td></tr>
+      <tr><td>Interaksi</td><td>(suka + komentar + bagikan) ÷ tayangan mencapai 8%</td><td>20</td><td>Kolom Tayangan, Suka, Komentar, Bagikan</td></tr>
+      <tr><td>Pertumbuhan</td><td>pengikut naik 5% per 28 hari (atau 2 pengikut baru per 1.000 tayangan)</td><td>15</td><td>Kolom Pengikut atau Pengikut baru</td></tr>
+    </tbody>
+  </table>
+  <p class="hint">Skor = jumlah (nilai komponen × bobot) ÷ jumlah bobot komponen yang punya data. Skor total ditahan kalau datanya kurang dari 7 hari atau komponen yang punya data bobotnya kurang dari 40. Batas "Kurang" di bawah 50, "Cukup" 50–69, "Bagus" 70 ke atas.</p>
+  <div class="row"><button type="button" class="primary" id="rumusTutup">Mengerti</button></div>
+</dialog>
+
+<!-- Detail staff (Owner) -->
+<dialog id="dlgStaff">
+  <div class="staff-head">
+    <div><b id="stfNama"></b> <span id="stfStatus" class="pill"></span></div>
+    <button class="ghost" id="stfTutup" aria-label="Tutup">✕</button>
+  </div>
+  <p class="hint" id="stfInfo"></p>
+  <div class="stf-peran" id="stfPeranRow" hidden>
+    <label class="inline">Peran
+      <select id="stfPeran"><option value="staff">Staff</option><option value="ketua">Ketua (boleh bagi tugas dan atur template tim)</option></select>
+    </label>
+    <span class="form-err" id="stfErr" role="alert" hidden></span>
+  </div>
+  <h3 class="sub">Tugas balas komentar</h3>
+  <ul class="stf-akun" id="stfTugas"></ul>
+  <h3 class="sub">Akun yang dipegang</h3>
+  <ul class="stf-akun" id="stfAkun"></ul>
+  <h3 class="sub">Aksi terakhir</h3>
+  <ol class="live-log" id="stfLog"></ol>
+</dialog>
+
+<!-- Tugas balas komentar: tambah satu -->
+<dialog id="dlgTugas">
+  <form id="formTugas" novalidate>
+    <h2>Tambah tugas balas komentar</h2>
+    <p class="hint">Staff ini membalas komentar pembeli <b>dari akun brand itu sendiri</b>, pada shift dan hari yang dipilih.</p>
+    <label>Akun brand<select name="akun" required></select></label>
+    <label>Konten (opsional)<input name="konten" maxlength="200" placeholder="Judul atau link video. Kosongkan untuk semua konten"></label>
+    <label>Staff yang memegang<select name="staff" required></select></label>
+    <label>Shift<select name="shift">
+      <option value="semua">Sepanjang hari</option><option value="pagi">Pagi (06.00 - 12.00)</option>
+      <option value="siang">Siang (12.00 - 18.00)</option><option value="malam">Malam (18.00 - 06.00)</option>
+    </select></label>
+    <fieldset class="days"><legend>Hari</legend><div id="tgHari"></div></fieldset>
+    <p class="form-err" id="tgErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="tgBatal">Batal</button>
+      <button class="primary" id="tgOk">Simpan tugas</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Tugas balas komentar: bagi bergilir -->
+<dialog id="dlgGilir" class="wide">
+  <form id="formGilir" novalidate>
+    <h2>Bagi bergilir</h2>
+    <p class="hint">Pilih akun brand, staff, dan shift. Giliran dibagi rata per hari dan shift, jadi tiap staff kebagian bergantian. Tugas aktif lama untuk akun yang dipilih akan dinonaktifkan (tidak dihapus).</p>
+    <div class="gilir-cols">
+      <fieldset><legend>Akun brand</legend><div id="glAkun" class="checks"></div></fieldset>
+      <fieldset><legend>Staff</legend><div id="glStaff" class="checks"></div></fieldset>
+      <fieldset><legend>Shift</legend><div id="glShift" class="checks"></div></fieldset>
+    </div>
+    <h3 class="sub">Pratinjau jadwal</h3>
+    <div id="glPrev" class="gl-prev"></div>
+    <p class="form-err" id="glErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="glBatal">Batal</button>
+      <button class="primary" id="glOk">Terapkan jadwal</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Live view besar -->
+<dialog id="dlgLive" class="live">
+  <div class="live-head">
+    <div><b id="liveName"></b> <span id="liveStatus" class="pill"></span></div>
+    <div class="row">
+      <button class="ghost" id="liveFokus">Buka jendelanya</button>
+      <button class="ghost" id="liveTutup" aria-label="Tutup">✕</button>
+    </div>
+  </div>
+  <div class="live-screen"><img id="liveImg" alt=""><p class="live-ph" id="livePh">Menunggu tampilan pertama…</p><div class="scan"></div></div>
+  <ol class="live-log" id="liveLog"></ol>
+</dialog>
+
+<!-- Robot tukang dekorasi. Satu per kartu akun. -->
+<template id="tplRobot">
+  <div class="bot" aria-hidden="true">
+    <div class="bubble"></div>
+    <svg viewBox="0 0 44 56" width="44" height="56">
+      <g class="body-g">
+        <!-- helm kerja -->
+        <path class="helm" d="M10 13 Q10 3 22 3 Q34 3 34 13 Z"/>
+        <rect class="helm" x="7" y="12" width="30" height="3" rx="1.5"/>
+        <rect class="helm-light" x="20" y="5" width="4" height="3" rx="1"/>
+        <!-- kepala -->
+        <rect class="shell" x="11" y="15" width="22" height="14" rx="4"/>
+        <rect class="visor" x="14" y="18" width="16" height="8" rx="3"/>
+        <rect class="eye" x="17" y="20.5" width="3" height="3" rx="1.5"/>
+        <rect class="eye" x="24" y="20.5" width="3" height="3" rx="1.5"/>
+        <!-- badan + sabuk alat warna platform -->
+        <rect class="shell" x="13" y="30" width="18" height="13" rx="3"/>
+        <rect class="belt" x="13" y="38" width="18" height="3"/>
+        <!-- lengan kiri -->
+        <rect class="shell arm-l" x="8" y="31" width="5" height="9" rx="2.5"/>
+        <!-- lengan kanan memegang roll wallpaper -->
+        <g class="arm-r">
+          <rect class="shell" x="31" y="31" width="5" height="9" rx="2.5"/>
+          <rect class="roll" x="33" y="27" width="10" height="6" rx="3"/>
+          <rect class="sheet" x="34" y="32" width="8" height="16"/>
+        </g>
+      </g>
+      <!-- kaki -->
+      <rect class="leg leg-l" x="15" y="43" width="5" height="10" rx="2"/>
+      <rect class="leg leg-r" x="24" y="43" width="5" height="10" rx="2"/>
+    </svg>
+  </div>
+</template>
+
+<template id="tplCard">
+  <article class="card">
+    <div class="ring"></div>
+    <div class="card-in">
+      <div class="card-top">
+        <div class="tags"><span class="chip"></span><span class="jenis"></span></div>
+        <span class="pill"><i></i><em></em></span>
+      </div>
+      <button class="screen" aria-label="Lihat tampilan akun lebih besar">
+        <div class="ph"><b></b><span></span></div>
+        <img alt="">
+        <div class="scan"></div>
+        <div class="shade">Lihat besar</div>
+      </button>
+      <div class="track">
+        <ol class="stations">
+          <li data-st="buka"><i class="panel"></i><span>Buka</span></li>
+          <li data-st="komen"><i class="panel"></i><span>Komen</span></li>
+          <li data-st="reaksi"><i class="panel"></i><span>Reaksi</span></li>
+          <li data-st="ketik"><i class="panel"></i><span>Ketik</span></li>
+          <li data-st="kirim"><i class="panel"></i><span>Kirim</span></li>
+        </ol>
+      </div>
+      <h3></h3>
+      <p class="note"></p>
+      <div class="sc"></div>
+      <ul class="mini"></ul>
+      <div class="card-act">
+        <button class="primary sm act-open">Buka</button>
+        <button class="ghost sm act-tpl">Template</button>
+        <button class="ghost sm act-reload" aria-label="Muat ulang" title="Muat ulang">↻</button>
+        <button class="ghost sm act-close" aria-label="Tutup jendela akun" title="Tutup jendela">■</button>
+        <button class="ghost sm act-more" aria-label="Menu lainnya" title="Lainnya">⋯</button>
+        <div class="menu tpl-menu" role="menu"></div>
+        <div class="menu more-menu" role="menu">
+          <button class="m-edit">Ubah akun</button>
+          <button class="m-clear">Hapus data login</button>
+          <button class="m-del danger">Hapus akun</button>
+        </div>
+      </div>
+    </div>
+  </article>
+</template>
+
+<script src="vendor/supabase.js"></script>
+<script src="office.js"></script>
+<script src="team.js"></script>
+<script src="app.js"></script>
+<script src="teamview.js"></script>
+<script src="tugas.js"></script>
+<script src="vendor/exceljs.min.js"></script>
+<script src="analytics.js"></script>
+<script src="voice.js"></script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "name": "olelaa-akun",
+  "productName": "Olelaa Akun",
+  "version": "1.0.0",
+  "description": "Pengelola multi-akun marketplace & sosmed dengan sesi terpisah",
+  "main": "main.js",
+  "author": "PT Pusat Interior Indonesia",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.117.3",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "exceljs": "^4.4.0"
+  },
+  "build": {
+    "appId": "id.olelaa.akun",
+    "productName": "Olelaa Akun",
+    "files": [
+      "main.js",
+      "preload.js",
+      "akun-preload.js",
+      "renderer/**"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "OlelaaAkun-Portable.exe"
+    }
+  }
+}

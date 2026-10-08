@@ -1,0 +1,31 @@
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('api', {
+  list: () => ipcRenderer.invoke('accounts:list'),
+  save: (list) => ipcRenderer.invoke('accounts:save', list),
+  open: (acc) => ipcRenderer.invoke('accounts:open', acc),
+  close: (id) => ipcRenderer.invoke('accounts:close', id),
+  reload: (id) => ipcRenderer.invoke('accounts:reload', id),
+  clearSession: (id) => ipcRenderer.invoke('accounts:clearSession', id),
+  onEvent: (fn) => ipcRenderer.on('acc-event', (e, d) => fn(d)),
+  onThumb: (fn) => ipcRenderer.on('acc-thumb', (e, d) => fn(d)),
+  goto: (acc, label, url) => ipcRenderer.invoke('accounts:goto', acc, label, url),
+  type: (id, text) => ipcRenderer.invoke('accounts:type', id, text),
+  getTemplates: () => ipcRenderer.invoke('templates:get'),
+  saveTemplates: (list) => ipcRenderer.invoke('templates:save', list),
+  getActivity: (days) => ipcRenderer.invoke('activity:get', days),
+  getPerf: () => ipcRenderer.invoke('perf:get'),
+  savePerf: (d) => ipcRenderer.invoke('perf:save', d),
+  pickPerfFile: () => ipcRenderer.invoke('perf:pickFile'),
+  vsStatus: () => ipcRenderer.invoke('vs:status'),
+  vsSpeak: (req) => ipcRenderer.invoke('vs:speak', req),
+  vsSave: (name) => ipcRenderer.invoke('vs:save', name),
+  vsOpenApp: () => ipcRenderer.invoke('vs:openApp'),
+  getTeamCfg: () => ipcRenderer.invoke('team:get'),
+  saveTeamCfg: (c) => ipcRenderer.invoke('team:save', c),
+  getLayout: () => ipcRenderer.invoke('layout:get'),
+  saveLayout: (l) => ipcRenderer.invoke('layout:save', l),
+  pickBg: () => ipcRenderer.invoke('layout:pickBg'),
+  onPulse: (fn) => ipcRenderer.on('acc-pulse', (e, d) => fn(d)),
+  onFocus: (fn) => ipcRenderer.on('acc-focus', (e, d) => fn(d))
+});

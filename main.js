@@ -1,0 +1,361 @@
+const { app, BrowserWindow, ipcMain, session, shell, dialog } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+// Pintasan bawaan per platform. Bisa diubah per akun di form akun.
+const PLATFORMS = {
+  tiktok: { name: 'TikTok', url: 'https://www.tiktok.com/', shortcuts: [
+    ['Beranda', 'https://www.tiktok.com/'],
+    ['Komen masuk', 'https://www.tiktok.com/tiktokstudio/comment'],
+    ['Upload', 'https://www.tiktok.com/tiktokstudio/upload'],
+    ['Pesan', 'https://www.tiktok.com/messages']
+  ] },
+  tiktokshop: { name: 'TikTok Shop', url: 'https://seller-id.tiktok.com/', shortcuts: [
+    ['Beranda', 'https://seller-id.tiktok.com/homepage'],
+    ['Pesanan', 'https://seller-id.tiktok.com/order']
+  ] },
+  shopee: { name: 'Shopee Seller', url: 'https://seller.shopee.co.id/', shortcuts: [
+    ['Pesanan', 'https://seller.shopee.co.id/portal/sale/order'],
+    ['Produk', 'https://seller.shopee.co.id/portal/product/list/all'],
+    ['Chat', 'https://seller.shopee.co.id/webchat/conversations']
+  ] },
+  instagram: { name: 'Instagram', url: 'https://www.instagram.com/', shortcuts: [
+    ['Beranda', 'https://www.instagram.com/'],
+    ['Notifikasi', 'https://www.instagram.com/notifications/'],
+    ['DM', 'https://www.instagram.com/direct/inbox/']
+  ] },
+  facebook: { name: 'Facebook', url: 'https://www.facebook.com/', shortcuts: [
+    ['Beranda', 'https://www.facebook.com/'],
+    ['Notifikasi', 'https://www.facebook.com/notifications'],
+    ['Marketplace', 'https://www.facebook.com/marketplace/you/selling'],
+    ['Pesan', 'https://www.facebook.com/messages/']
+  ] },
+  whatsapp: { name: 'WhatsApp Web', url: 'https://web.whatsapp.com/', shortcuts: [
+    ['Chat', 'https://web.whatsapp.com/']
+  ] },
+  lainnya: { name: 'Lainnya', url: 'https://www.google.com/', shortcuts: [] }
+};
+
+// Format: "# Kategori" lalu beberapa variasi kalimat, satu per baris. Variasi dipakai bergiliran.
+const DEFAULT_TEMPLATES = [
+  '# Stok ready',
+  'Ready kak, motif ini masih ada. Langsung cek keranjang kuning ya',
+  'Masih ada kak, stoknya aman. Boleh langsung checkout di keranjang kuning',
+  'Ada kak, silakan klik keranjang kuning untuk pesan ya',
+  '# Ukuran dan motif',
+  'Halo kak, ukuran dan motif lainnya bisa dicek di etalase kami ya',
+  'Pilihan ukuran dan motif lengkap ada di etalase toko kak, silakan dicek',
+  'Untuk ukuran lain ada kak, cek etalase atau tanya lewat chat ya',
+  '# Sudah dibalas di chat',
+  'Siap kak, sudah kami balas lewat chat ya',
+  'Sudah kami jawab di chat kak, silakan dicek',
+  '# Terima kasih',
+  'Makasih banyak kak atas ulasannya, semoga betah dengan dinding barunya',
+  'Terima kasih sudah belanja kak, ditunggu orderan berikutnya',
+  'Senang sekali kakak suka, terima kasih sudah mampir'
+].join('\n');
+
+let dash = null;
+const wins = new Map();    // id -> BrowserWindow
+const timers = new Map();  // id -> interval live view
+
+const sessions = new Map(); // session -> account id (untuk melacak klik, termasuk popup)
+
+const fileOf = (n) => path.join(app.getPath('userData'), n);
+function readJSON(n, def) {
+  try { return JSON.parse(fs.readFileSync(fileOf(n), 'utf8')); } catch { return def; }
+}
+function writeJSON(n, data) {
+  fs.mkdirSync(app.getPath('userData'), { recursive: true });
+  fs.writeFileSync(fileOf(n), JSON.stringify(data, null, 2));
+}
+const loadAccounts = () => readJSON('akun.json', []);
+const saveAccounts = (list) => writeJSON('akun.json', list);
+
+// User agent Chrome biasa, tanpa jejak "Electron" supaya marketplace tidak menolak.
+function cleanUA() {
+  return app.userAgentFallback
+    .replace(/\s?Electron\/[\d.]+/, '')
+    .replace(/\s?olelaa-akun\/[\d.]+/i, '')
+    .replace(/\s?Olelaa Akun\/[\d.]+/i, '');
+}
+
+function send(channel, payload) {
+  if (dash && !dash.isDestroyed()) dash.webContents.send(channel, payload);
+}
+function log(id, status, text) {
+  send('acc-event', { id, status, text, at: Date.now() });
+}
+
+function createDashboard() {
+  dash = new BrowserWindow({
+    width: 1280, height: 820, minWidth: 900, minHeight: 600,
+    title: 'Olelaa Akun', backgroundColor: '#0f1115',
+    webPreferences: { preload: path.join(__dirname, 'preload.js') }
+  });
+  dash.removeMenu();
+  dash.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  dash.on('closed', () => {
+    dash = null;
+    for (const w of wins.values()) if (!w.isDestroyed()) w.close();
+  });
+}
+
+function startLiveView(id, win) {
+  stopLiveView(id);
+  const t = setInterval(async () => {
+    if (win.isDestroyed() || win.isMinimized()) return;
+    try {
+      const img = await win.webContents.capturePage();
+      if (img.isEmpty()) return;
+      send('acc-thumb', { id, data: img.resize({ width: 1100 }).toJPEG(72).toString('base64') });
+    } catch {}
+  }, 2000);
+  timers.set(id, t);
+}
+function stopLiveView(id) {
+  clearInterval(timers.get(id));
+  timers.delete(id);
+}
+
+function openAccount(acc) {
+  const existing = wins.get(acc.id);
+  if (existing && !existing.isDestroyed()) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+
+  // Tiap akun punya "kamar" sendiri: cookie, login, cache terpisah & tersimpan.
+  const partition = 'persist:akun-' + acc.id;
+  const ses = session.fromPartition(partition);
+  ses.setUserAgent(cleanUA());
+  sessions.set(ses.storagePath, acc.id);
+  const webPreferences = { partition, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'akun-preload.js') };
+
+  const win = new BrowserWindow({
+    width: 1200, height: 800,
+    title: `${acc.name} · ${PLATFORMS[acc.platform]?.name || ''}`,
+    webPreferences
+  });
+  win.removeMenu();
+  wins.set(acc.id, win);
+
+  const wc = win.webContents;
+  let failed = false;
+  wc.setWindowOpenHandler(({ url }) => {
+    // Popup login (mis. Google/FB) tetap di sesi akun yang sama
+    return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
+  });
+  win.on('page-title-updated', (e, title) => {
+    e.preventDefault();
+    win.setTitle(`${acc.name} · ${title}`);
+    if (!failed) log(acc.id, wc.isLoading() ? 'memuat' : 'aktif', 'Halaman: ' + title.slice(0, 60));
+  });
+  wc.on('did-start-loading', () => { failed = false; log(acc.id, 'memuat', 'Memuat halaman…'); });
+  wc.on('did-stop-loading', () => { if (!failed) log(acc.id, 'aktif', 'Halaman siap'); });
+  wc.on('did-navigate', (e, url) => {
+    const host = url.startsWith('http') ? new URL(url).hostname : '';
+    if (host) log(acc.id, 'memuat', 'Buka ' + host);
+  });
+  wc.on('did-fail-load', (e, code, desc, url, isMain) => {
+    if (code === -3 || !isMain) return;
+    failed = true;
+    const pesan = /INTERNET|TUNNEL|NAME_NOT_RESOLVED|CONNECTION/.test(desc) ? 'Tidak ada koneksi internet' : desc;
+    log(acc.id, 'error', 'Gagal memuat: ' + pesan);
+  });
+  wc.on('render-process-gone', () => log(acc.id, 'error', 'Tab crash, coba buka ulang'));
+  win.on('focus', () => send('acc-focus', { id: acc.id }));
+  win.on('minimize', () => log(acc.id, 'jeda', 'Diminimalkan (live view jeda)'));
+  win.on('restore', () => log(acc.id, 'aktif', 'Dibuka kembali'));
+  win.on('closed', () => {
+    stopLiveView(acc.id);
+    wins.delete(acc.id);
+    log(acc.id, 'mati', 'Jendela ditutup');
+  });
+
+  log(acc.id, 'memuat', 'Menyiapkan sesi terpisah…');
+  win.loadURL(acc.url || PLATFORMS[acc.platform]?.url || 'https://www.google.com/');
+  startLiveView(acc.id, win);
+}
+
+// Pintasan: arahkan jendela akun ke halaman tertentu (buka dulu kalau belum)
+function gotoAccount(acc, label, url) {
+  let win = wins.get(acc.id);
+  if (!win || win.isDestroyed()) {
+    openAccount({ ...acc, url });
+  } else {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+    win.loadURL(url);
+  }
+  log(acc.id, 'memuat', `Pintasan: membuka ${label}…`);
+  send('acc-pulse', { id: acc.id, label: 'Buka ' + label, kind: 'ok', st: 'buka' });
+  recordActivity(acc.id, 'buka', 'Buka ' + label);
+}
+
+// Template: ketik teks ke kolom yang sedang aktif di jendela akun. Tombol Kirim tetap ditekan sendiri.
+async function typeTemplate(id, text) {
+  const win = wins.get(id);
+  if (!win || win.isDestroyed()) { log(id, 'mati', 'Buka akunnya dulu, lalu klik kolom komen/chat'); return false; }
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  const wc = win.webContents;
+  const editable = await wc.executeJavaScript(
+    `(() => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /text|search/.test(a.type))); })()`
+  ).catch(() => false);
+  if (!editable) {
+    log(id, 'aktif', 'Klik dulu kolom komen/chat di jendela akun, lalu pilih template lagi');
+    send('acc-pulse', { id, label: 'Klik kolom komen dulu', kind: 'warn', st: 'ketik' });
+    return false;
+  }
+  log(id, 'memuat', 'Mengetik balasan template…');
+  send('acc-pulse', { id, label: 'Mengetik balasan', kind: 'ok', st: 'ketik' });
+  await wc.insertText(text);
+  recordActivity(id, 'ketik', 'Template balasan');
+  setTimeout(() => log(id, 'aktif', 'Teks siap, tinggal tekan Kirim'), 500);
+  return true;
+}
+
+// Laporan klik dari jendela akun (akun-preload.js)
+const STATIONS = ['buka', 'komen', 'reaksi', 'ketik', 'kirim'];
+ipcMain.on('acc-action', (e, act) => {
+  const id = sessions.get(e.sender.session.storagePath);
+  if (!id || !act || typeof act.name !== 'string') return;
+  const text = act.name.slice(0, 40);
+  const st = STATIONS.includes(act.st) ? act.st : 'reaksi';
+  log(id, 'aktif', 'Aksi: ' + text);
+  send('acc-pulse', { id, label: text, kind: 'ok', st });
+  recordActivity(id, st, text);
+});
+
+/* ---------- Catatan aktivitas (bahan analitik) ----------
+   Satu baris JSON per aksi nyata: waktu, id akun, pos, nama aksi. Isi chat/komen tidak pernah dicatat. */
+const actFile = () => fileOf('aktivitas.jsonl');
+function recordActivity(id, pos, aksi) {
+  try {
+    fs.mkdirSync(app.getPath('userData'), { recursive: true });
+    fs.appendFileSync(actFile(), JSON.stringify({ t: Date.now(), id, pos, aksi: String(aksi).slice(0, 40) }) + '\n');
+  } catch { /* gagal mencatat tidak boleh mengganggu kerja akun */ }
+}
+function readActivity(days = 120) {
+  const since = Date.now() - days * 864e5;
+  try {
+    return fs.readFileSync(actFile(), 'utf8').split('\n').filter(Boolean).map((l) => {
+      try { return JSON.parse(l); } catch { return null; }
+    }).filter((r) => r && r.t >= since);
+  } catch { return []; }
+}
+ipcMain.handle('activity:get', (e, days) => readActivity(days));
+
+/* ---------- Data performa hasil impor ---------- */
+ipcMain.handle('perf:get', () => readJSON('performa.json', {}));
+ipcMain.handle('perf:save', (e, data) => { writeJSON('performa.json', data); return true; });
+ipcMain.handle('perf:pickFile', async () => {
+  const r = await dialog.showOpenDialog(dash, {
+    title: 'Pilih file ekspor analitik',
+    filters: [{ name: 'Data (CSV atau Excel)', extensions: ['csv', 'xlsx', 'xls'] }],
+    properties: ['openFile']
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  const stat = fs.statSync(file);
+  if (stat.size > 20 * 1024 * 1024) return { error: 'File lebih dari 20 MB. Ekspor rentang tanggal yang lebih pendek.' };
+  return { name: path.basename(file), ext: path.extname(file).slice(1).toLowerCase(), base64: fs.readFileSync(file).toString('base64') };
+});
+
+/* ---------- Voiceover lewat VoiceStudio (API lokal, tidak lewat internet) ---------- */
+const VS_URL = 'http://127.0.0.1:3900';
+const vsFriendly = (err) => {
+  const m = String(err?.message || err || '');
+  if (/ECONNREFUSED|fetch failed|ENOTFOUND|connect/i.test(m)) return 'VoiceStudio belum berjalan. Buka aplikasi VoiceStudio dulu, tunggu sampai siap, lalu coba lagi.';
+  if (/aborted|timeout/i.test(m)) return 'VoiceStudio terlalu lama menjawab. Naskah panjang butuh waktu lebih; coba bagi jadi beberapa bagian.';
+  return m.slice(0, 200) || 'VoiceStudio mengembalikan kesalahan.';
+};
+ipcMain.handle('vs:status', async () => {
+  try {
+    const r = await fetch(VS_URL + '/v1/audio/voices', { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return { ok: false, error: `VoiceStudio menjawab dengan kode ${r.status}.` };
+    const j = await r.json();
+    const voices = (j.voices || []).filter((v) => v.type === 'profile').map((v) => ({ id: v.voice_id, name: v.name, language: v.language }));
+    return { ok: true, voices };
+  } catch (err) { return { ok: false, error: vsFriendly(err) }; }
+});
+let lastVoice = null;  // { buf, format }
+ipcMain.handle('vs:speak', async (e, req) => {
+  const input = String(req?.text || '').trim();
+  if (!input) return { ok: false, error: 'Naskah masih kosong.' };
+  if (input.length > 4096) return { ok: false, error: 'Naskah lebih dari 4.096 karakter. Bagi jadi beberapa bagian.' };
+  const format = ['mp3', 'wav'].includes(req.format) ? req.format : 'mp3';
+  try {
+    const r = await fetch(VS_URL + '/v1/audio/speech', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input, voice: req.voice || 'default', language: req.language || 'id',
+        response_format: format, speed: Math.min(2, Math.max(0.5, Number(req.speed) || 1))
+      }),
+      signal: AbortSignal.timeout(5 * 60 * 1000)
+    });
+    if (!r.ok) {
+      let msg = `VoiceStudio menjawab dengan kode ${r.status}.`;
+      try { const j = await r.json(); msg = j?.error?.message || j?.detail || msg; } catch {}
+      return { ok: false, error: String(msg).slice(0, 300) };
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    lastVoice = { buf, format };
+    return { ok: true, format, bytes: buf.length, dataUrl: `data:audio/${format === 'mp3' ? 'mpeg' : 'wav'};base64,` + buf.toString('base64') };
+  } catch (err) { return { ok: false, error: vsFriendly(err) }; }
+});
+ipcMain.handle('vs:save', async (e, name) => {
+  if (!lastVoice) return { ok: false, error: 'Belum ada suara yang dibuat.' };
+  const safe = String(name || 'voiceover').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'voiceover';
+  const r = await dialog.showSaveDialog(dash, {
+    title: 'Simpan voiceover',
+    defaultPath: path.join(app.getPath('downloads'), `${safe}.${lastVoice.format}`),
+    filters: [{ name: lastVoice.format.toUpperCase(), extensions: [lastVoice.format] }]
+  });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  fs.writeFileSync(r.filePath, lastVoice.buf);
+  return { ok: true, path: r.filePath };
+});
+ipcMain.handle('vs:openApp', () => shell.openExternal('https://github.com/debpalash/VoiceStudio/releases/latest'));
+
+ipcMain.handle('accounts:list', () => ({ accounts: loadAccounts(), platforms: PLATFORMS, open: [...wins.keys()] }));
+ipcMain.handle('accounts:goto', (e, acc, label, url) => { gotoAccount(acc, label, url); return true; });
+ipcMain.handle('accounts:type', (e, id, text) => typeTemplate(id, text));
+ipcMain.handle('team:get', () => readJSON('tim.json', null));
+ipcMain.handle('team:save', (e, c) => { writeJSON('tim.json', { url: String(c.url || ''), key: String(c.key || '') }); return true; });
+ipcMain.handle('layout:get', () => readJSON('kantor.json', { bg: null, seats: {}, stations: {} }));
+ipcMain.handle('layout:save', (e, l) => { writeJSON('kantor.json', l); return true; });
+ipcMain.handle('layout:pickBg', async () => {
+  const r = await dialog.showOpenDialog(dash, {
+    title: 'Pilih gambar kantor',
+    filters: [{ name: 'Gambar', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+    properties: ['openFile']
+  });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const file = r.filePaths[0];
+  const ext = path.extname(file).slice(1).toLowerCase().replace('jpg', 'jpeg');
+  return `data:image/${ext};base64,` + fs.readFileSync(file).toString('base64');
+});
+ipcMain.handle('templates:get', () => readJSON('template.json', DEFAULT_TEMPLATES));
+ipcMain.handle('templates:save', (e, teks) => {
+  if (typeof teks !== 'string' || teks.length > 20000) return false;
+  writeJSON('template.json', teks);
+  return true;
+});
+ipcMain.handle('accounts:save', (e, list) => { saveAccounts(list); return true; });
+ipcMain.handle('accounts:open', (e, acc) => { openAccount(acc); return true; });
+ipcMain.handle('accounts:close', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.close(); return true; });
+ipcMain.handle('accounts:reload', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.webContents.reload(); return true; });
+ipcMain.handle('accounts:clearSession', async (e, id) => {
+  const w = wins.get(id); if (w && !w.isDestroyed()) w.close();
+  await session.fromPartition('persist:akun-' + id).clearStorageData();
+  log(id, 'mati', 'Data login dihapus');
+  return true;
+});
+ipcMain.handle('open-external', (e, url) => shell.openExternal(url));
+
+app.whenReady().then(createDashboard);
+app.on('window-all-closed', () => app.quit());
