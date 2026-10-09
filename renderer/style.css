@@ -669,3 +669,8 @@ body[data-view="tim"] .duty, body[data-view="analitik"] .duty { display: none; }
 .office-away[hidden], body:not([data-view="kantor"]) .office-away { display: none; }
 .office-away button { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
 .office-away button i { width: 8px; height: 8px; border-radius: 50%; background: var(--pc); }
+
+.vs-remote { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+.vs-remote summary { cursor: pointer; color: var(--accent); }
+.vs-remote[open] { display: flex; flex-direction: column; gap: 10px; }
+.vs-remote .hint { margin: 0; }

@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('api', {
   vsSpeak: (req) => ipcRenderer.invoke('vs:speak', req),
   vsSave: (name) => ipcRenderer.invoke('vs:save', name),
   vsOpenApp: () => ipcRenderer.invoke('vs:openApp'),
+  vsGetCfg: () => ipcRenderer.invoke('vs:getCfg'),
+  vsSetCfg: (c) => ipcRenderer.invoke('vs:setCfg', c),
   getTeamCfg: () => ipcRenderer.invoke('team:get'),
   saveTeamCfg: (c) => ipcRenderer.invoke('team:save', c),
   getLayout: () => ipcRenderer.invoke('layout:get'),

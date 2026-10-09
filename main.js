@@ -264,17 +264,38 @@ ipcMain.handle('perf:pickFile', async () => {
   return { name: path.basename(file), ext: path.extname(file).slice(1).toLowerCase(), base64: fs.readFileSync(file).toString('base64') };
 });
 
-/* ---------- Voiceover lewat VoiceStudio (API lokal, tidak lewat internet) ---------- */
-const VS_URL = 'http://127.0.0.1:3900';
+/* ---------- Voiceover lewat VoiceStudio ----------
+   Bawaan: VoiceStudio di komputer ini (127.0.0.1:3900).
+   Komputer tanpa NVIDIA bisa memakai VoiceStudio di komputer lain sekantor:
+   di komputer NVIDIA nyalakan Settings > Sharing & Remote Access, lalu isi alamat + PIN di sini. */
+const VS_DEFAULT = 'http://127.0.0.1:3900';
+function vsCfg() {
+  const c = readJSON('voice.json', {});
+  return { url: typeof c.url === 'string' && c.url ? c.url : VS_DEFAULT, pin: typeof c.pin === 'string' ? c.pin : '' };
+}
+const vsHeaders = (extra = {}) => { const { pin } = vsCfg(); return pin ? { ...extra, 'X-OmniVoice-Pin': pin } : extra; };
+ipcMain.handle('vs:getCfg', () => { const c = vsCfg(); return { url: c.url, pin: c.pin, isDefault: c.url === VS_DEFAULT }; });
+ipcMain.handle('vs:setCfg', (e, c) => {
+  let url = String(c?.url || '').trim().replace(/\/+$/, '');
+  if (!url) url = VS_DEFAULT;
+  if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
+  try { const u = new URL(url); if (!u.port && u.protocol === 'http:') url = `${u.protocol}//${u.hostname}:3900`; } catch { return { ok: false, error: 'Alamat tidak valid. Contoh: 192.168.1.10' }; }
+  const pin = String(c?.pin || '').replace(/\D/g, '').slice(0, 12);
+  writeJSON('voice.json', { url, pin });
+  return { ok: true, url };
+});
 const vsFriendly = (err) => {
   const m = String(err?.message || err || '');
-  if (/ECONNREFUSED|fetch failed|ENOTFOUND|connect/i.test(m)) return 'VoiceStudio belum berjalan. Buka aplikasi VoiceStudio dulu, tunggu sampai siap, lalu coba lagi.';
+  if (/ECONNREFUSED|fetch failed|ENOTFOUND|EHOSTUNREACH|connect/i.test(m)) return vsCfg().url === VS_DEFAULT
+    ? 'VoiceStudio belum berjalan di komputer ini. Buka aplikasi VoiceStudio dulu, atau pakai VoiceStudio di komputer lain (isi alamatnya di bawah).'
+    : `Tidak bisa menghubungi VoiceStudio di ${vsCfg().url}. Pastikan komputer itu menyala, VoiceStudio terbuka, Sharing & Remote Access aktif, dan kedua komputer di jaringan WiFi/LAN yang sama.`;
   if (/aborted|timeout/i.test(m)) return 'VoiceStudio terlalu lama menjawab. Naskah panjang butuh waktu lebih; coba bagi jadi beberapa bagian.';
   return m.slice(0, 200) || 'VoiceStudio mengembalikan kesalahan.';
 };
 ipcMain.handle('vs:status', async () => {
   try {
-    const r = await fetch(VS_URL + '/v1/audio/voices', { signal: AbortSignal.timeout(4000) });
+    const r = await fetch(vsCfg().url + '/v1/audio/voices', { headers: vsHeaders(), signal: AbortSignal.timeout(5000) });
+    if (r.status === 401 || r.status === 403) return { ok: false, error: 'PIN VoiceStudio salah atau sudah berganti. PIN baru muncul tiap kali Sharing dinyalakan ulang di komputer VoiceStudio.' };
     if (!r.ok) return { ok: false, error: `VoiceStudio menjawab dengan kode ${r.status}.` };
     const j = await r.json();
     const voices = (j.voices || []).filter((v) => v.type === 'profile').map((v) => ({ id: v.voice_id, name: v.name, language: v.language }));
@@ -288,15 +309,16 @@ ipcMain.handle('vs:speak', async (e, req) => {
   if (input.length > 4096) return { ok: false, error: 'Naskah lebih dari 4.096 karakter. Bagi jadi beberapa bagian.' };
   const format = ['mp3', 'wav'].includes(req.format) ? req.format : 'mp3';
   try {
-    const r = await fetch(VS_URL + '/v1/audio/speech', {
+    const r = await fetch(vsCfg().url + '/v1/audio/speech', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: vsHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         input, voice: req.voice || 'default', language: req.language || 'id',
         response_format: format, speed: Math.min(2, Math.max(0.5, Number(req.speed) || 1))
       }),
       signal: AbortSignal.timeout(5 * 60 * 1000)
     });
+    if (r.status === 401 || r.status === 403) return { ok: false, error: 'PIN VoiceStudio salah atau sudah berganti.' };
     if (!r.ok) {
       let msg = `VoiceStudio menjawab dengan kode ${r.status}.`;
       try { const j = await r.json(); msg = j?.error?.message || j?.detail || msg; } catch {}

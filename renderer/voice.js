@@ -21,9 +21,10 @@ async function vsCheck() {
     return;
   }
   s.classList.add('good');
+  const where = (await window.api.vsGetCfg()).isDefault ? '' : ' (dari komputer lain)';
   s.textContent = r.voices.length
-    ? `VoiceStudio siap. ${r.voices.length} suara tersimpan.`
-    : 'VoiceStudio siap. Belum ada suara tersimpan, jadi suara bawaan yang dipakai. Tambah suara brand di aplikasi VoiceStudio (menu Voice cloning).';
+    ? `VoiceStudio siap${where}. ${r.voices.length} suara tersimpan.`
+    : `VoiceStudio siap${where}. Belum ada suara tersimpan, jadi suara bawaan yang dipakai. Tambah suara brand di aplikasi VoiceStudio (menu Voice cloning).`;
   const keep = formVoice.voice.value;
   $('#vsVoice').innerHTML = '<option value="default">Suara bawaan</option>';
   r.voices.forEach((v) => {
@@ -35,7 +36,25 @@ async function vsCheck() {
   if ([...$('#vsVoice').options].some((o) => o.value === keep)) formVoice.voice.value = keep;
 }
 
-$('#btnVoice').onclick = () => { vsErr(''); dlgVoice.showModal(); vsCheck(); };
+async function vsLoadCfg() {
+  const c = await window.api.vsGetCfg();
+  formVoice.vsUrl.value = c.isDefault ? '' : c.url.replace(/^http:\/\//, '').replace(/:3900$/, '');
+  formVoice.vsPin.value = c.pin || '';
+  $('#vsRemote').open = !c.isDefault;
+}
+$('#btnVoice').onclick = async () => { vsErr(''); dlgVoice.showModal(); await vsLoadCfg(); vsCheck(); };
+$('#vsConnect').onclick = async () => {
+  vsErr('');
+  if (!formVoice.vsUrl.value.trim()) { vsErr('Isi alamat komputer VoiceStudio dulu, misalnya 192.168.1.10.'); return; }
+  const r = await window.api.vsSetCfg({ url: formVoice.vsUrl.value, pin: formVoice.vsPin.value });
+  if (!r.ok) { vsErr(r.error); return; }
+  vsCheck();
+};
+$('#vsLocal').onclick = async () => {
+  await window.api.vsSetCfg({ url: '', pin: '' });
+  await vsLoadCfg();
+  vsCheck();
+};
 $('#vsTutup').onclick = () => dlgVoice.close();
 $('#vsRetry').onclick = () => vsCheck();
 $('#vsGet').onclick = () => window.api.vsOpenApp();
