@@ -674,3 +674,13 @@ body[data-view="tim"] .duty, body[data-view="analitik"] .duty { display: none; }
 .vs-remote summary { cursor: pointer; color: var(--accent); }
 .vs-remote[open] { display: flex; flex-direction: column; gap: 10px; }
 .vs-remote .hint { margin: 0; }
+
+/* Lihat layar staff */
+.watch-pill { align-self: center; padding: 6px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  color: var(--jeda); border: 1px solid color-mix(in srgb, var(--jeda) 60%, transparent); background: color-mix(in srgb, var(--jeda) 10%, transparent); }
+.watch-pill[hidden] { display: none; }
+#dlgStaff { width: min(760px, 94vw); }
+.stf-screen { background: var(--screen-bg); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.stf-screen img { display: block; width: 100%; max-height: 52vh; object-fit: contain; }
+.stf-screen img[hidden] { display: none; }
+.stf-screen p { margin: 0; padding: 8px 10px; font-size: 12.5px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); }

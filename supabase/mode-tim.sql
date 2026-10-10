@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 2: peran Ketua, tugas balas komentar, bank template)
+-- Olelaa Akun: Mode Tim (versi 3: peran Ketua, tugas balas komentar, bank template, lihat layar staff)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -170,6 +170,27 @@ begin
       execute format('alter publication supabase_realtime add table public.%I', t);
     end if;
   end loop;
+end $$;
+
+-- 8b. Lihat layar staff (versi 3). Gambar dikirim lewat realtime broadcast PRIVAT,
+--     tidak disimpan di tabel mana pun. Staff hanya mengirim ke topik miliknya sendiri,
+--     dan hanya Owner/Ketua yang bisa melihat atau meminta.
+do $$
+begin
+  if to_regclass('realtime.messages') is not null then
+    execute 'drop policy if exists oa_layar_baca on realtime.messages';
+    execute 'drop policy if exists oa_layar_kirim on realtime.messages';
+    execute $p$
+      create policy oa_layar_baca on realtime.messages for select to authenticated using (
+        (realtime.topic() like 'oa-%' and public.oa_is_manager())
+        or realtime.topic() in ('oa-layar:' || auth.uid()::text, 'oa-minta:' || auth.uid()::text)
+      )$p$;
+    execute $p$
+      create policy oa_layar_kirim on realtime.messages for insert to authenticated with check (
+        realtime.topic() = 'oa-layar:' || auth.uid()::text
+        or (realtime.topic() like 'oa-minta:%' and public.oa_is_manager())
+      )$p$;
+  end if;
 end $$;
 
 -- =====================================================================

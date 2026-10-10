@@ -139,7 +139,8 @@ function onRemote(ev) {
     return;
   }
   if (ev.type === 'tugas') { paintDuty(); paintTugasIfOpen(); if (stfOpen) paintStaff(); return; }
-  if (ev.type === 'bank') return;   // menu template membaca bank terbaru saat dibuka
+  if (ev.type === 'bank') return;
+  if (ev.type === 'dilihat') { screenTick(); return; }   // menu template membaca bank terbaru saat dibuka
   if (ev.type === 'staff') { renderTeam(); paintTugasIfOpen(); if (stfOpen) paintStaff(); return; }
   if (ev.type === 'status') {
     if (TeamOffice.has(ev.staffId)) TeamOffice.setStatus(ev.staffId, Team.staffStatus(ev.staffId));
@@ -195,6 +196,7 @@ async function openStaff(uid) {
   stfOpen = uid;
   paintStaff();
   dlgStaff.showModal();
+  startStaffScreen(uid);
 }
 function paintStaff() {
   const s = Team.staff.get(stfOpen); if (!s) return;
@@ -254,7 +256,7 @@ $('#stfPeran').addEventListener('change', async (e) => {
   finally { e.target.disabled = false; }
 });
 $('#stfTutup').onclick = () => dlgStaff.close();
-dlgStaff.addEventListener('close', () => { stfOpen = null; });
+dlgStaff.addEventListener('close', () => { stfOpen = null; stopStaffScreen(); });
 
 /* ---------- Sambungan ke tampilan & filter ---------- */
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.dataset.v === 'tim') { floorNews.delete(floor); renderTeam(); paintTugasIfOpen(); } });

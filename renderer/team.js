@@ -85,6 +85,7 @@ const Team = (() => {
     beat();
     hb = setInterval(beat, 60000);
     watch();
+    listenScreenRequests();
   }
   async function beat() {
     if (!profile) return;
@@ -94,6 +95,7 @@ const Team = (() => {
   async function logout() {
     clearInterval(hb);
     if (chan) { sb.removeChannel(chan); chan = null; }
+    stopScreenChannels();
     try { await sb?.auth.signOut(); } catch {}
     user = null; profile = null; bank = null;
     staff.clear(); statuses.clear(); sentStatus.clear(); tugas.clear(); kirimHariIni.clear();
@@ -208,6 +210,59 @@ const Team = (() => {
     chan.subscribe();
   }
 
+  /* ---------- Lihat layar staff ----------
+     Lewat realtime broadcast privat: gambar tidak disimpan di database, hanya diteruskan.
+     Topik "oa-minta:<staff>" = Owner/Ketua minta dilihat; "oa-layar:<staff>" = gambar dari staff.
+     Staff hanya mengirim selama ada yang melihat (permintaan diperbarui tiap 8 detik). */
+  let reqChan = null, frameChan = null, watchedUntil = 0, watchedBy = '';
+  const priv = { config: { private: true, broadcast: { self: false } } };
+  async function realtimeAuth() { try { await sb.realtime.setAuth(); } catch { /* versi lama: otomatis */ } }
+  async function listenScreenRequests() {
+    stopScreenChannels();
+    await realtimeAuth();
+    reqChan = sb.channel('oa-minta:' + user.id, priv)
+      .on('broadcast', { event: 'lihat' }, ({ payload }) => {
+        const first = Date.now() > watchedUntil;
+        watchedUntil = Date.now() + 20000;
+        watchedBy = String(payload?.oleh || 'Owner').slice(0, 60);
+        if (first) onRemote({ type: 'dilihat', by: watchedBy });
+      })
+      .subscribe();
+    frameChan = sb.channel('oa-layar:' + user.id, priv).subscribe();
+  }
+  function stopScreenChannels() {
+    if (reqChan) { sb.removeChannel(reqChan); reqChan = null; }
+    if (frameChan) { sb.removeChannel(frameChan); frameChan = null; }
+    watchedUntil = 0;
+  }
+  function sendFrame(payload) {
+    if (!frameChan || Date.now() > watchedUntil) return false;
+    frameChan.send({ type: 'broadcast', event: 'frame', payload });
+    return true;
+  }
+  // Owner/Ketua: mulai melihat layar satu staff. Mengembalikan fungsi untuk berhenti.
+  function watchScreen(staffId, onFrame) {
+    if (!isMgr()) return () => {};
+    let ask = null, recv = null, t = 0, stopped = false;
+    (async () => {
+      await realtimeAuth();
+      if (stopped) return;
+      recv = sb.channel('oa-layar:' + staffId, priv).on('broadcast', { event: 'frame' }, ({ payload }) => onFrame(payload)).subscribe();
+      ask = sb.channel('oa-minta:' + staffId, priv).subscribe((st) => {
+        if (st !== 'SUBSCRIBED' || stopped) return;
+        const send = () => ask.send({ type: 'broadcast', event: 'lihat', payload: { oleh: profile.nama } });
+        send();
+        t = setInterval(send, 8000);
+      });
+    })();
+    return () => {
+      stopped = true;
+      clearInterval(t);
+      if (ask) sb.removeChannel(ask);
+      if (recv) sb.removeChannel(recv);
+    };
+  }
+
   /* ---------- Tugas balas komentar (Owner & Ketua) ---------- */
   async function addTugas(rows) {
     if (!isMgr()) throw new Error('Hanya Owner atau Ketua yang boleh membagi tugas.');
@@ -256,7 +311,9 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, saveBank, kirimOf,
+    addTugas, deactivateTugas, setPeran, saveBank, kirimOf, sendFrame, watchScreen,
+    get beingWatched() { return Date.now() < watchedUntil; },
+    get watchedBy() { return watchedBy; },
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },

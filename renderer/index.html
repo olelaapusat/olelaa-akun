@@ -21,6 +21,7 @@
   <div class="actions">
     <button class="ghost" id="btnVoice">Voiceover</button>
     <button class="ghost" id="btnTim"><i class="tim-dot" id="timDot"></i><span id="timLabel">Mode tim</span></button>
+    <span class="watch-pill" id="watchPill" role="status" hidden></span>
     <button class="ghost" id="btnTema">Tema terang</button>
     <button class="ghost" id="btnTemplate">Template balasan</button>
     <button class="ghost" id="btnTutupSemua">Tutup semua</button>
@@ -274,6 +275,8 @@
     </label>
     <span class="form-err" id="stfErr" role="alert" hidden></span>
   </div>
+  <h3 class="sub">Layar sekarang</h3>
+  <div class="stf-screen"><img id="stfScreen" alt="Layar akun yang sedang dibuka staff" hidden><p id="stfScreenInfo"></p></div>
   <h3 class="sub">Tugas balas komentar</h3>
   <ul class="stf-akun" id="stfTugas"></ul>
   <h3 class="sub">Akun yang dipegang</h3>
@@ -420,6 +423,7 @@
 <script src="app.js"></script>
 <script src="teamview.js"></script>
 <script src="tugas.js"></script>
+<script src="layar.js"></script>
 <script src="vendor/exceljs.min.js"></script>
 <script src="analytics.js"></script>
 <script src="voice.js"></script>
