@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 2: peran Ketua, tugas balas komentar, bank template)
+-- Olelaa Akun: Mode Tim (versi 3: + bank hook & CTA, jobdesk konten)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -160,11 +160,115 @@ grant select, insert, update on public.oa_tugas to authenticated;
 grant select, insert, update on public.oa_template_bank to authenticated;
 grant usage on sequence public.oa_aktivitas_id_seq to authenticated;
 
+-- =====================================================================
+-- 7b. STUDIO KONTEN (versi 3): bank hook & CTA, jenis jobdesk, jobdesk
+-- =====================================================================
+
+-- Bank hook & CTA bersama. Semua anggota tim boleh menambah; hanya Owner/Ketua yang menonaktifkan.
+create table if not exists public.oa_konten_bank (
+  id          uuid primary key default gen_random_uuid(),
+  jenis       text not null check (jenis in ('hook', 'cta')),
+  teks        text not null check (length(trim(teks)) between 3 and 300),
+  kategori    text not null default 'Umum' check (length(kategori) <= 40),
+  dipakai     integer not null default 0,
+  aktif       boolean not null default true,
+  dibuat_oleh uuid references public.oa_staff(user_id) on delete set null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists oa_konten_bank_jenis on public.oa_konten_bank (jenis) where aktif;
+
+-- Jenis jobdesk (bisa ditambah Owner/Ketua)
+create table if not exists public.oa_jobdesk_jenis (
+  id         uuid primary key default gen_random_uuid(),
+  nama       text not null unique check (length(trim(nama)) between 2 and 40),
+  aktif      boolean not null default true,
+  created_at timestamptz not null default now()
+);
+insert into public.oa_jobdesk_jenis (nama) values
+  ('Buat video AI'), ('Edit video'), ('Voiceover'), ('Upload konten'), ('Balas komentar'), ('Foto produk')
+on conflict (nama) do nothing;
+
+-- Jobdesk: siapa mengerjakan apa, untuk akun mana, kapan tenggatnya
+create table if not exists public.oa_jobdesk (
+  id          uuid primary key default gen_random_uuid(),
+  judul       text not null check (length(trim(judul)) between 2 and 120),
+  jenis       text not null check (length(jenis) <= 40),
+  akun_nama   text check (akun_nama is null or length(akun_nama) <= 80),
+  platform    text,
+  staff_id    uuid not null references public.oa_staff(user_id) on delete cascade,
+  tenggat     date,
+  status      text not null default 'baru' check (status in ('baru', 'dikerjakan', 'review', 'selesai', 'batal')),
+  naskah      text check (naskah is null or length(naskah) <= 20000),
+  catatan     text check (catatan is null or length(catatan) <= 1000),
+  dibuat_oleh uuid references public.oa_staff(user_id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists oa_jobdesk_staff on public.oa_jobdesk (staff_id, status);
+
+-- Staff hanya boleh mengubah status dan catatan jobdesk miliknya; kolom lain dikunci.
+create or replace function public.oa_jobdesk_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.oa_is_manager() then
+    if new.judul is distinct from old.judul or new.jenis is distinct from old.jenis
+       or new.akun_nama is distinct from old.akun_nama or new.platform is distinct from old.platform
+       or new.staff_id is distinct from old.staff_id or new.tenggat is distinct from old.tenggat
+       or new.naskah is distinct from old.naskah or new.dibuat_oleh is distinct from old.dibuat_oleh then
+      raise exception 'Staff hanya boleh mengubah status dan catatan';
+    end if;
+    if new.status = 'batal' then
+      raise exception 'Hanya Owner atau Ketua yang boleh membatalkan jobdesk';
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_jobdesk_jaga on public.oa_jobdesk;
+create trigger oa_jobdesk_jaga before update on public.oa_jobdesk
+  for each row execute function public.oa_jobdesk_jaga();
+
+alter table public.oa_konten_bank   enable row level security;
+alter table public.oa_jobdesk_jenis enable row level security;
+alter table public.oa_jobdesk       enable row level security;
+
+drop policy if exists oa_kb_baca  on public.oa_konten_bank;
+drop policy if exists oa_kb_tulis on public.oa_konten_bank;
+drop policy if exists oa_kb_ubah  on public.oa_konten_bank;
+create policy oa_kb_baca on public.oa_konten_bank for select to authenticated using (public.oa_is_member());
+create policy oa_kb_tulis on public.oa_konten_bank for insert to authenticated
+  with check (public.oa_is_member() and dibuat_oleh = auth.uid());
+create policy oa_kb_ubah on public.oa_konten_bank for update to authenticated
+  using (public.oa_is_member()) with check (public.oa_is_member());
+
+drop policy if exists oa_jj_baca  on public.oa_jobdesk_jenis;
+drop policy if exists oa_jj_tulis on public.oa_jobdesk_jenis;
+drop policy if exists oa_jj_ubah  on public.oa_jobdesk_jenis;
+create policy oa_jj_baca on public.oa_jobdesk_jenis for select to authenticated using (public.oa_is_member());
+create policy oa_jj_tulis on public.oa_jobdesk_jenis for insert to authenticated with check (public.oa_is_manager());
+create policy oa_jj_ubah on public.oa_jobdesk_jenis for update to authenticated
+  using (public.oa_is_manager()) with check (public.oa_is_manager());
+
+drop policy if exists oa_jd_baca  on public.oa_jobdesk;
+drop policy if exists oa_jd_buat  on public.oa_jobdesk;
+drop policy if exists oa_jd_ubah  on public.oa_jobdesk;
+create policy oa_jd_baca on public.oa_jobdesk for select to authenticated
+  using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_jd_buat on public.oa_jobdesk for insert to authenticated
+  with check (public.oa_is_manager() and dibuat_oleh = auth.uid());
+create policy oa_jd_ubah on public.oa_jobdesk for update to authenticated
+  using (staff_id = auth.uid() or public.oa_is_manager())
+  with check (staff_id = auth.uid() or public.oa_is_manager());
+
+grant select, insert, update on public.oa_konten_bank   to authenticated;
+grant select, insert, update on public.oa_jobdesk_jenis to authenticated;
+grant select, insert, update on public.oa_jobdesk       to authenticated;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

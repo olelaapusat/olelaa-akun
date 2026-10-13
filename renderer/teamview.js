@@ -132,6 +132,7 @@ function onRemote(ev) {
     paintDuty(); paintTugasIfOpen();
     return;
   }
+  if (ev.type === 'konten') { if (typeof kontenRemote === 'function') kontenRemote(); return; }
   if (ev.type === 'segar') {
     // hasil ambil ulang berkala: perbarui status tiap staff tanpa menggambar ulang kantor
     if (ev.staffChanged) renderTeam();

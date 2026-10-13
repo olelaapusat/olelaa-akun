@@ -185,6 +185,9 @@ const Team = (() => {
         else tugas.delete(row.id);
         onRemote({ type: 'tugas' });
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_konten_bank' }, () => onRemote({ type: 'konten' }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_jobdesk' }, () => onRemote({ type: 'konten' }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_jobdesk_jenis' }, () => onRemote({ type: 'konten' }))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_template_bank' }, (p) => {
         bank = p.eventType === 'DELETE' ? null : p.new.teks;
         onRemote({ type: 'bank' });
@@ -240,6 +243,7 @@ const Team = (() => {
     refreshing = true;
     try {
       await loadTugas();
+      onRemote({ type: 'konten' });
       if (!isMgr()) { onRemote({ type: 'tugas' }); return; }
       const since = lastAktAt || new Date(Date.now() - 3600e3).toISOString();
       const [s, st, ak] = await Promise.all([
@@ -316,6 +320,8 @@ const Team = (() => {
     get bank() { return bank; },
     get uid() { return user?.id; },
     get realtime() { return rtStatus; },
+    // akses tabel untuk Studio Konten; aturan RLS di Supabase tetap berlaku
+    from: (t) => sb.from(t),
     get connected() { return !!profile; },
     get needsProfile() { return !!user && !profile; },
     get isOwner() { return profile?.peran === 'owner'; },

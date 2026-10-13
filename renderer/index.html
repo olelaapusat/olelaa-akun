@@ -34,6 +34,7 @@
     <button data-v="kantor">Kantor</button>
     <button data-v="kartu">Kartu</button>
     <button data-v="analitik">Analitik</button>
+    <button data-v="konten" id="viewKonten">Konten<span class="badge" id="kBadge" hidden></span></button>
     <button data-v="tim" id="viewTim" hidden>Tim</button>
   </div>
   <div id="filtersJenis" class="seg"></div>
@@ -55,6 +56,86 @@
     <div class="office-away" id="officeAway" hidden></div>
     <section class="office" id="office" aria-label="Kantor virtual"></section>
     <section class="grid" id="grid" aria-label="Daftar akun"></section>
+    <section class="konten" id="konten" aria-label="Studio konten">
+      <div class="k-bar">
+        <div class="seg" id="kSeg" role="group" aria-label="Bagian studio konten">
+          <button data-k="naskah" class="on" aria-pressed="true">Buat naskah</button>
+          <button data-k="bank" aria-pressed="false">Bank hook &amp; CTA</button>
+          <button data-k="jobdesk" aria-pressed="false">Jobdesk</button>
+        </div>
+      </div>
+
+      <div id="kNaskah" class="k-grid">
+        <form id="formNaskah" class="k-form" novalidate>
+          <details id="aiSet" class="k-ai">
+            <summary>Pengaturan AI <span id="aiState" class="k-state"></span></summary>
+            <p class="hint">Isi alamat API yang kompatibel OpenAI (contohnya dari dasbor xKiro, menu API Keys atau Dokumentasi). Kunci disimpan terenkripsi di komputer ini saja, tidak dikirim ke Supabase.</p>
+            <label>Base URL<input name="aiUrl" placeholder="https://api.contoh.com/v1" autocomplete="off" spellcheck="false"></label>
+            <label>Model<input name="aiModel" list="aiModels" placeholder="nama model, misalnya deepseek-v4-flash" autocomplete="off" spellcheck="false"></label>
+            <datalist id="aiModels"></datalist>
+            <label>Kunci API<input name="aiKey" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off"></label>
+            <p class="form-err" id="aiErr" role="alert" hidden></p>
+            <div class="row">
+              <button type="button" class="ghost sm" id="aiList">Ambil daftar model</button>
+              <button type="button" class="primary sm" id="aiSave">Simpan</button>
+            </div>
+          </details>
+          <label>Produk / motif<input name="produk" maxlength="150" placeholder="Wallsticker sulur hijau kuning, paket hemat 5 roll"></label>
+          <div class="two">
+            <label>Akun brand<select name="akun"></select></label>
+            <label>Platform<select name="platform">
+              <option value="TikTok">TikTok</option><option value="Instagram Reels">Instagram Reels</option>
+              <option value="Facebook Reels">Facebook Reels</option><option value="Shopee Video">Shopee Video</option>
+            </select></label>
+          </div>
+          <div class="two">
+            <label>Gaya konten<select name="gaya">
+              <option>Cara pasang (tutorial)</option><option>Sebelum dan sesudah</option><option>Promo paket</option>
+              <option>Inspirasi ruangan</option><option>Tips dekorasi</option>
+            </select></label>
+            <label>Durasi<select name="durasi"><option value="15">15 detik</option><option value="30" selected>30 detik</option><option value="45">45 detik</option></select></label>
+          </div>
+          <label>Hook <small>pilih dari bank, atau biarkan AI membuatkan</small><select name="hook"></select></label>
+          <label>CTA <small>pilih dari bank, atau biarkan AI membuatkan</small><select name="cta"></select></label>
+          <label>Catatan tambahan <small>opsional</small><textarea name="catatan" rows="3" maxlength="600" placeholder="Contoh: tekankan tanpa lem, bisa dipasang sendiri, harga mulai 25 ribu"></textarea></label>
+          <p class="form-err" id="nErr" role="alert" hidden></p>
+          <button class="primary" id="nGo">Buat naskah</button>
+        </form>
+        <div class="k-out" id="nOut"></div>
+      </div>
+
+      <div id="kBank" hidden>
+        <form id="formBank" class="k-add" novalidate>
+          <select name="jenis" aria-label="Jenis"><option value="hook">Hook</option><option value="cta">CTA</option></select>
+          <input name="kategori" maxlength="40" placeholder="Kategori, misalnya Cara pasang" aria-label="Kategori">
+          <input name="teks" maxlength="300" placeholder="Tulis hook atau CTA di sini" aria-label="Teks">
+          <button class="primary sm">Tambah</button>
+        </form>
+        <p class="form-err" id="bErr" role="alert" hidden></p>
+        <p class="team-sum" id="bInfo"></p>
+        <div class="k-cols">
+          <div><h3 class="sub">Hook</h3><ul class="k-list" id="bankHook"></ul></div>
+          <div><h3 class="sub">CTA</h3><ul class="k-list" id="bankCta"></ul></div>
+        </div>
+      </div>
+
+      <div id="kJob" hidden>
+        <div class="k-jbar">
+          <div class="seg" id="jFilter" role="group" aria-label="Saring status">
+            <button data-s="aktif" class="on" aria-pressed="true">Belum selesai</button>
+            <button data-s="review" aria-pressed="false">Perlu review</button>
+            <button data-s="selesai" aria-pressed="false">Selesai</button>
+            <button data-s="semua" aria-pressed="false">Semua</button>
+          </div>
+          <select id="jStaff" aria-label="Saring staff"></select>
+          <span class="grow"></span>
+          <button class="ghost sm" id="jJenisBtn">Jenis jobdesk</button>
+          <button class="primary sm" id="jNew">+ Jobdesk baru</button>
+        </div>
+        <p class="team-sum" id="jInfo"></p>
+        <div id="jList"></div>
+      </div>
+    </section>
     <section class="ana" id="ana" aria-label="Analitik konten">
       <div class="ana-bar">
         <label class="inline">Akun <select id="anaAkun"></select></label>
@@ -324,6 +405,40 @@
   </form>
 </dialog>
 
+<!-- Jobdesk: buat / lihat -->
+<dialog id="dlgJob" class="wide">
+  <form id="formJob" novalidate>
+    <h2 id="jTitle">Jobdesk baru</h2>
+    <p class="hint" id="jMeta" hidden></p>
+    <label>Judul<input name="judul" maxlength="120" placeholder="Video AI motif sulur hijau, 30 detik"></label>
+    <div class="three">
+      <label>Jenis<select name="jenis"></select></label>
+      <label>Dikerjakan oleh<select name="staff"></select></label>
+      <label>Tenggat<input name="tenggat" type="date"></label>
+    </div>
+    <label>Akun brand <small>opsional</small><select name="akun"></select></label>
+    <label>Naskah / brief<textarea name="naskah" rows="9" maxlength="20000" placeholder="Tempel naskah dari Buat naskah, atau tulis brief singkat"></textarea></label>
+    <label>Catatan <small>staff bisa menulis kendala atau link hasil di sini</small><textarea name="catatan" rows="2" maxlength="1000"></textarea></label>
+    <p class="form-err" id="jErr" role="alert" hidden></p>
+    <div class="row" id="jActs"></div>
+  </form>
+</dialog>
+
+<!-- Jenis jobdesk -->
+<dialog id="dlgJenis">
+  <form id="formJenis" novalidate>
+    <h2>Jenis jobdesk</h2>
+    <p class="hint">Tambah jenis pekerjaan baru kapan saja. Jenis yang tidak dipakai bisa disembunyikan, tidak dihapus.</p>
+    <ul class="k-list" id="jenisList"></ul>
+    <div class="k-add">
+      <input name="nama" maxlength="40" placeholder="Jenis baru, misalnya Live TikTok" aria-label="Jenis baru">
+      <button class="primary sm">Tambah</button>
+    </div>
+    <p class="form-err" id="jjErr" role="alert" hidden></p>
+    <div class="row"><button type="button" class="ghost" id="jjTutup">Tutup</button></div>
+  </form>
+</dialog>
+
 <!-- Live view besar -->
 <dialog id="dlgLive" class="live">
   <div class="live-head">
@@ -421,6 +536,7 @@
 <script src="app.js"></script>
 <script src="teamview.js"></script>
 <script src="tugas.js"></script>
+<script src="konten.js"></script>
 <script src="vendor/exceljs.min.js"></script>
 <script src="analytics.js"></script>
 <script src="voice.js"></script>

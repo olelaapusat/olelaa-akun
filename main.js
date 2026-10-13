@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, dialog, safeStorage, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -341,6 +341,84 @@ ipcMain.handle('vs:save', async (e, name) => {
   fs.writeFileSync(r.filePath, lastVoice.buf);
   return { ok: true, path: r.filePath };
 });
+
+/* ---------- AI teks (API kompatibel OpenAI: xKiro, OpenRouter, dll.) untuk naskah konten ----------
+   Kunci API disimpan terenkripsi (safeStorage / DPAPI Windows) dan hanya dipakai di proses utama,
+   tidak pernah dikirim ke tampilan maupun ke Supabase. */
+function aiCfg() {
+  const c = readJSON('ai.json', {});
+  let key = '';
+  try {
+    if (c.keyEnc && safeStorage.isEncryptionAvailable()) key = safeStorage.decryptString(Buffer.from(c.keyEnc, 'base64'));
+    else if (c.keyPlain) key = c.keyPlain;
+  } catch { key = ''; }
+  return { url: c.url || '', model: c.model || '', key };
+}
+const aiBase = (u) => String(u || '').trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+function aiUrlOk(u) {
+  try { const x = new URL(u); return x.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(x.hostname); } catch { return false; }
+}
+function aiFriendly(status, body) {
+  const m = String(body?.error?.message || body?.message || body?.detail || '').slice(0, 200);
+  if (status === 401 || status === 403) return 'Kunci API ditolak. Cek lagi kunci di pengaturan AI.';
+  if (status === 402) return 'Saldo atau kuota API habis. Isi ulang di dasbor penyedia API.';
+  if (status === 404) return 'Alamat API atau nama model tidak ditemukan. Cek Base URL dan model.';
+  if (status === 429) return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.';
+  if (status >= 500) return 'Server AI sedang bermasalah. Coba lagi beberapa menit lagi, atau ganti model.';
+  return m || `Server AI menjawab dengan kode ${status}.`;
+}
+ipcMain.handle('ai:getCfg', () => { const c = aiCfg(); return { url: c.url, model: c.model, hasKey: !!c.key }; });
+ipcMain.handle('ai:setCfg', (e, c) => {
+  const url = aiBase(c?.url);
+  if (!aiUrlOk(url)) return { ok: false, error: 'Base URL harus diawali https://, contoh: https://api.contoh.com/v1' };
+  const model = String(c?.model || '').trim().slice(0, 120);
+  if (!model) return { ok: false, error: 'Nama model wajib diisi.' };
+  const old = readJSON('ai.json', {});
+  const out = { url, model };
+  const key = typeof c?.key === 'string' ? c.key.trim() : '';
+  if (key) {
+    if (safeStorage.isEncryptionAvailable()) out.keyEnc = safeStorage.encryptString(key).toString('base64');
+    else out.keyPlain = key;
+  } else { if (old.keyEnc) out.keyEnc = old.keyEnc; if (old.keyPlain) out.keyPlain = old.keyPlain; }
+  writeJSON('ai.json', out);
+  return { ok: true };
+});
+ipcMain.handle('ai:models', async () => {
+  const c = aiCfg();
+  if (!c.url || !c.key) return { ok: false, error: 'Isi Base URL dan kunci API dulu.' };
+  try {
+    const r = await fetch(c.url + '/models', { headers: { Authorization: 'Bearer ' + c.key }, signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return { ok: false, error: aiFriendly(r.status, j) };
+    return { ok: true, models: (j.data || []).map((m) => m.id).filter(Boolean).slice(0, 300) };
+  } catch (err) { return { ok: false, error: /timeout|abort/i.test(String(err)) ? 'Server AI tidak menjawab.' : 'Tidak bisa menghubungi server AI. Cek internet dan Base URL.' }; }
+});
+ipcMain.handle('ai:chat', async (e, req) => {
+  const c = aiCfg();
+  if (!c.url || !c.key || !c.model) return { ok: false, error: 'Pengaturan AI belum lengkap. Isi Base URL, model, dan kunci API.' };
+  const messages = Array.isArray(req?.messages) ? req.messages.slice(0, 20).map((m) => ({ role: m.role === 'system' ? 'system' : m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 20000) })) : [];
+  if (!messages.length) return { ok: false, error: 'Permintaan kosong.' };
+  const call = async (json) => {
+    const body = { model: c.model, messages, temperature: 0.8 };
+    if (json) body.response_format = { type: 'json_object' };
+    const r = await fetch(c.url + '/chat/completions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + c.key },
+      body: JSON.stringify(body), signal: AbortSignal.timeout(180000)
+    });
+    const j = await r.json().catch(() => ({}));
+    return { r, j };
+  };
+  try {
+    let { r, j } = await call(!!req.json);
+    if (!r.ok && req.json && r.status === 400) ({ r, j } = await call(false));   // model tidak mendukung mode JSON
+    if (!r.ok) return { ok: false, error: aiFriendly(r.status, j) };
+    const text = j?.choices?.[0]?.message?.content;
+    if (!text) return { ok: false, error: 'AI tidak mengirim jawaban. Coba lagi atau ganti model.' };
+    return { ok: true, text: String(text) };
+  } catch (err) { return { ok: false, error: /timeout|abort/i.test(String(err)) ? 'AI terlalu lama menjawab. Coba lagi atau pilih model yang lebih cepat.' : 'Tidak bisa menghubungi server AI. Cek internet dan Base URL.' }; }
+});
+ipcMain.handle('clip:write', (e, t) => { clipboard.writeText(String(t || '').slice(0, 50000)); return true; });
+
 ipcMain.handle('vs:openApp', () => shell.openExternal('https://github.com/debpalash/VoiceStudio/releases/latest'));
 
 ipcMain.handle('accounts:list', () => ({ accounts: loadAccounts(), platforms: PLATFORMS, open: [...wins.keys()] }));
