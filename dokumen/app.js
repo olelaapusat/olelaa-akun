@@ -373,7 +373,7 @@ function computeTotals(items, diskonTotal, ongkir, ppnAktif, ppnPersen){
 
 function snapshotPenerbit(p){
   if(!p) return null;
-  return {id:p.id, nama:p.nama||'', alamat:p.alamat||'', telepon:p.telepon||'', rekening:p.rekening||'', footer:p.footer||'', logoAssetId: App.settings.tampilkanLogo ? (p.logoAssetId||null) : null, logoUrl: App.settings.tampilkanLogo ? (p.logoUrl||null) : null};
+  return {id:p.id, nama:p.nama||'', alamat:p.alamat||'', telepon:p.telepon||'', rekening:p.rekening||'', footer:p.footer||'', tagline:p.tagline||'', email:p.email||'', kota:p.kota||'', penandatangan:p.penandatangan||'', logoAssetId: App.settings.tampilkanLogo ? (p.logoAssetId||null) : null, logoUrl: App.settings.tampilkanLogo ? (p.logoUrl||null) : null};
 }
 function snapshotPelanggan(p){
   if(!p) return null;

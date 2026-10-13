@@ -169,6 +169,10 @@ function openPenerbitModal(existingId){
     <div class="field field-full"><label>Alamat</label><input type="text" id="m_pen_alamat" value="${esc(existing?.alamat||'')}"></div>
     <div class="field"><label>Telepon</label><input type="text" id="m_pen_telepon" value="${esc(existing?.telepon||'')}"></div>
     <div class="field"><label>Rekening Bank</label><input type="text" id="m_pen_rekening" value="${esc(existing?.rekening||'')}" placeholder="Bank, no. rekening, a.n."></div>
+    <div class="field field-full"><label>Keterangan usaha (di bawah nama, kop surat)</label><input type="text" id="m_pen_tagline" value="${esc(existing?.tagline||'')}" placeholder="Contoh: Pusat Dekorasi Rumah"></div>
+    <div class="field"><label>Email</label><input type="text" id="m_pen_email" value="${esc(existing?.email||'')}" placeholder="Opsional"></div>
+    <div class="field"><label>Kota (untuk tanggal surat)</label><input type="text" id="m_pen_kota" value="${esc(existing?.kota||'')}" placeholder="Contoh: Pasuruan"></div>
+    <div class="field field-full"><label>Nama penanda tangan surat jalan</label><input type="text" id="m_pen_ttd" value="${esc(existing?.penandatangan||'')}" placeholder="Nama di bawah &quot;Hormat kami&quot;"></div>
     <div class="field field-full"><label>Teks Footer Cetak (opsional)</label><input type="text" id="m_pen_footer" value="${esc(existing?.footer||'')}"></div>
     <div class="field field-full">
       <label>Logo (opsional)</label>
@@ -210,7 +214,7 @@ async function savePenerbit(id){
   if(!nama){ D.showToast('Nama usaha wajib diisi.', 'err'); return; }
   const body = {
     nama, alamat:val('m_pen_alamat'), telepon:val('m_pen_telepon'), rekening:val('m_pen_rekening'),
-    footer:val('m_pen_footer'), logoAssetId: val('m_pen_logoAssetId') || null, logoUrl: val('m_pen_logoUrl') || null, aktif:true,
+    footer:val('m_pen_footer'), tagline:val('m_pen_tagline').trim(), email:val('m_pen_email').trim(), kota:val('m_pen_kota').trim(), penandatangan:val('m_pen_ttd').trim(), logoAssetId: val('m_pen_logoAssetId') || null, logoUrl: val('m_pen_logoUrl') || null, aktif:true,
   };
   try{
     if(id){ await App.claudeDb.collection('penerbit').doc(id).update(body); }
@@ -414,6 +418,7 @@ async function generateDocPdf(typeKey, id){
   const d = D.getDraftDoc(typeKey, id);
   if(!d){ D.showToast('Dokumen tidak ditemukan.', 'err'); return; }
   if(!pdfLibsReady()){ D.showToast('Pustaka PDF belum siap, coba lagi sebentar.', 'err'); return; }
+  if(typeKey==='suratjalan') return generateSuratJalanPdf(d);
   const cfg = DOC_TYPES[typeKey];
   const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
   const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
@@ -560,6 +565,122 @@ async function generateDocPdf(typeKey, id){
 
   const blob = pdf.output('blob');
   const filename = (d.nomor || cfg.label).replace(/[\/\\?%*:|"<>\s]+/g,'_') + '.pdf';
+  await downloadBlob(filename, blob);
+}
+
+/* Surat jalan bergaya surat resmi: kop di tengah, garis ganda, judul bergaris bawah,
+   paragraf pembuka, tabel barang, lalu tanda tangan Supir (kiri) dan Hormat kami (kanan). */
+async function generateSuratJalanPdf(d){
+  const marginSet = (App.settings.margin||{}).suratjalan || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
+  const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
+  const small = format==='a5';
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
+  const left = marginSet.left, right = marginSet.right, top = marginSet.top, bottom = marginSet.bottom;
+  const contentW = pageW - left - right, cx = left + contentW/2;
+  const F = 'times', fs = (n) => small ? n*0.85 : n;
+  pdf.setTextColor(0); pdf.setDrawColor(0);
+  const p = d.penerbitSnapshot || {};
+  const pel = d.pelangganSnapshot || {};
+  let y = top;
+
+  // --- Kop surat ---
+  let logoW = 0, logoH = 0, logo = null;
+  if(App.settings.tampilkanLogo && p.logoUrl){
+    try{
+      logo = await assetUrlToDataUrl(p.logoUrl);
+      logoH = small ? 18 : 24; logoW = logoH;
+      try{ const pr = pdf.getImageProperties(logo); const r = pr.width/pr.height; if(r >= 1){ logoW = Math.min(logoH*1.6, logoH*r); logoH = logoW/r; } else { logoW = logoH*r; } }catch(e){}
+    }catch(e){ logo = null; }
+  }
+  const kop = [];
+  kop.push({t:p.nama || '(Profil penerbit belum diisi)', size:fs(20), bold:true});
+  if(p.tagline) kop.push({t:p.tagline, size:fs(11), bold:true});
+  if(p.alamat) pdf.setFontSize(fs(10)), pdf.splitTextToSize(p.alamat, contentW*0.62).forEach(t=>kop.push({t, size:fs(10), bold:true}));
+  if(p.telepon) kop.push({t:'HP. '+p.telepon, size:fs(10), bold:true});
+  if(p.email) kop.push({t:'email : '+p.email, size:fs(10), bold:true});
+  const lineH = (s)=> s*0.42;
+  const kopH = kop.reduce((n,k)=>n+lineH(k.size)+0.6, 0);
+  const blockH = Math.max(kopH, logoH);
+  if(logo) pdf.addImage(logo, left+2, y + (blockH-logoH)/2, logoW, logoH);
+  const tx = logo ? cx + (logoW+4)/2 : cx;   // teks di tengah area sisa supaya tidak menabrak logo
+  let ky = y + (blockH-kopH)/2;
+  kop.forEach(k=>{ ky += lineH(k.size); pdf.setFont(F, k.bold?'bold':'normal'); pdf.setFontSize(k.size); pdf.text(k.t, tx, ky, {align:'center'}); ky += 0.6; });
+  y += blockH + 3;
+  pdf.setLineWidth(1.1); pdf.line(left, y, left+contentW, y);
+  pdf.setLineWidth(0.3); pdf.line(left, y+1.4, left+contentW, y+1.4);
+  y += 9;
+
+  // --- Judul & nomor ---
+  pdf.setFont(F,'bold'); pdf.setFontSize(fs(12));
+  const judul = 'SURAT JALAN PENGIRIMAN BARANG';
+  pdf.text(judul, cx, y, {align:'center'});
+  const jw = pdf.getTextWidth(judul);
+  pdf.setLineWidth(0.3); pdf.line(cx-jw/2, y+0.9, cx+jw/2, y+0.9);
+  y += 5;
+  pdf.setFont(F,'normal'); pdf.setFontSize(fs(11));
+  pdf.text('Nomor : '+(d.nomor||'-'), cx, y, {align:'center'});
+  y += 9;
+  pdf.text(((p.kota ? p.kota+', ' : '') + fmtTanggalIndo(d.tanggal)), left+contentW, y, {align:'right'});
+  y += 9;
+
+  // --- Penerima ---
+  const nama = d.penerima || pel.nama || '-';
+  const alamat = d.penerimaAlamat || pel.alamat || '';
+  const telp = d.penerimaTelepon || pel.telepon || '';
+  pdf.text('Kepada Yth.', left, y); y += 5;
+  pdf.text(nama, left, y); y += 5;
+  if(alamat){ const al = pdf.splitTextToSize('Di '+alamat, contentW*0.65); pdf.text(al, left, y); y += al.length*5; }
+  if(telp){ pdf.text('Telp. '+telp, left, y); y += 5; }
+  y += 5;
+  pdf.text('Dengan hormat,', left, y); y += 10;
+  const pembuka = pdf.splitTextToSize('Dengan surat ini kami mengirimkan barang pesanan dari saudara, dengan rincian barang sebagai berikut :', contentW);
+  pdf.text(pembuka, left, y, {maxWidth:contentW, align:'justify'});
+  y += pembuka.length*5 + 1;
+
+  // --- Tabel barang ---
+  const body = (d.items||[]).map((it,idx)=>[String(idx+1)+'.', it.nama||'', rupiahPlain(it.qty), it.satuan||'', it.keterangan||'']);
+  body.push(['','','','','']);
+  pdf.autoTable({
+    startY:y, head:[['No','Nama Barang','Jumlah','Satuan','Keterangan']], body,
+    margin:{left, right, bottom:bottom+10}, theme:'grid',
+    styles:{font:F, fontSize:fs(10.5), textColor:0, lineColor:0, lineWidth:0.25, cellPadding:1.4, minCellHeight:6},
+    headStyles:{font:F, fillColor:255, textColor:0, fontStyle:'normal', halign:'center', lineColor:0, lineWidth:0.25},
+    columnStyles:{0:{cellWidth:10, halign:'center'}, 1:{cellWidth:contentW*0.33}, 2:{cellWidth:contentW*0.15, halign:'center'}, 3:{cellWidth:contentW*0.14, halign:'center'}},
+  });
+  y = pdf.lastAutoTable.finalY + 7;
+  if(y > pageH - bottom - 55){ pdf.addPage(); y = top + 6; }
+
+  // --- Info pengiriman & catatan ---
+  pdf.setFont(F,'normal'); pdf.setFontSize(fs(10.5));
+  const kirim = [d.ekspedisi && 'Ekspedisi: '+d.ekspedisi, d.noResi && 'No. Resi: '+d.noResi, d.noKendaraan && 'No. Kendaraan: '+d.noKendaraan].filter(Boolean).join('   ');
+  if(kirim){ pdf.text(kirim, left, y); y += 6; }
+  if(d.catatan){ const c = pdf.splitTextToSize('Catatan: '+d.catatan, contentW); pdf.text(c, left, y); y += c.length*5 + 1; }
+  pdf.setFontSize(fs(11));
+  pdf.text('Mohon diperiksa kembali keadaan barang dan diterima.', left, y);
+  y += 14;
+  if(y + 40 > pageH - bottom){ pdf.addPage(); y = top + 10; }
+
+  // --- Tanda tangan ---
+  const kiriX = left + contentW*0.2, kananX = left + contentW*0.78;
+  pdf.text('Supir,', kiriX, y + 6, {align:'center'});
+  pdf.text('Hormat kami,', kananX, y, {align:'center'});
+  pdf.text(p.nama || '', kananX, y + 6, {align:'center'});
+  const ttdY = y + 34;
+  const garis = (txt, x) => {
+    if(txt){ pdf.text(txt, x, ttdY, {align:'center'}); const w = pdf.getTextWidth(txt); pdf.setLineWidth(0.25); pdf.line(x-w/2, ttdY+0.9, x+w/2, ttdY+0.9); }
+    else pdf.text('( ................................ )', x, ttdY, {align:'center'});
+  };
+  garis(d.namaSopir || '', kiriX);
+  garis(p.penandatangan || '', kananX);
+
+  if(p.footer){
+    const n = pdf.internal.getNumberOfPages();
+    for(let i=1;i<=n;i++){ pdf.setPage(i); pdf.setFont(F,'normal'); pdf.setFontSize(8); pdf.text(p.footer, left, pageH - bottom + 8); }
+  }
+  const blob = pdf.output('blob');
+  const filename = (d.nomor || 'Surat Jalan').replace(/[\/\\?%*:|"<>\s]+/g,'_') + '.pdf';
   await downloadBlob(filename, blob);
 }
 
