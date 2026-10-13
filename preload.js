@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('api', {
   onThumb: (fn) => ipcRenderer.on('acc-thumb', (e, d) => fn(d)),
   thumbWant: (w) => ipcRenderer.send('thumb:want', w),
   openDokumen: () => ipcRenderer.invoke('dok:open'),
+  onDownload: (fn) => ipcRenderer.on('dl-done', (e, d) => fn(d)),
+  showDownload: (file) => ipcRenderer.invoke('dl:show', file),
   goto: (acc, label, url) => ipcRenderer.invoke('accounts:goto', acc, label, url),
   type: (id, text) => ipcRenderer.invoke('accounts:type', id, text),
   getTemplates: () => ipcRenderer.invoke('templates:get'),

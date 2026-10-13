@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 4: + bank hook & CTA per platform, jobdesk konten)
+-- Olelaa Akun: Mode Tim (versi 5: + naskah & bank hook/CTA (Owner), bahan konten foto/video, jobdesk)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -164,7 +164,7 @@ grant usage on sequence public.oa_aktivitas_id_seq to authenticated;
 -- 7b. STUDIO KONTEN (versi 3): bank hook & CTA, jenis jobdesk, jobdesk
 -- =====================================================================
 
--- Bank hook & CTA bersama. Semua anggota tim boleh menambah; hanya Owner/Ketua yang menonaktifkan.
+-- Bank hook & CTA bersama. Hanya Owner yang menambah dan mengubah; semua anggota tim boleh melihat.
 create table if not exists public.oa_konten_bank (
   id          uuid primary key default gen_random_uuid(),
   jenis       text not null check (jenis in ('hook', 'cta')),
@@ -241,10 +241,11 @@ drop policy if exists oa_kb_baca  on public.oa_konten_bank;
 drop policy if exists oa_kb_tulis on public.oa_konten_bank;
 drop policy if exists oa_kb_ubah  on public.oa_konten_bank;
 create policy oa_kb_baca on public.oa_konten_bank for select to authenticated using (public.oa_is_member());
+-- versi 5: hanya Owner yang menambah/mengubah hook & CTA; staff cukup melihat dan menyalin
 create policy oa_kb_tulis on public.oa_konten_bank for insert to authenticated
-  with check (public.oa_is_member() and dibuat_oleh = auth.uid());
+  with check (public.oa_is_owner() and dibuat_oleh = auth.uid());
 create policy oa_kb_ubah on public.oa_konten_bank for update to authenticated
-  using (public.oa_is_member()) with check (public.oa_is_member());
+  using (public.oa_is_owner()) with check (public.oa_is_owner());
 
 drop policy if exists oa_jj_baca  on public.oa_jobdesk_jenis;
 drop policy if exists oa_jj_tulis on public.oa_jobdesk_jenis;
@@ -269,11 +270,91 @@ grant select, insert, update on public.oa_konten_bank   to authenticated;
 grant select, insert, update on public.oa_jobdesk_jenis to authenticated;
 grant select, insert, update on public.oa_jobdesk       to authenticated;
 
+
+-- =====================================================================
+-- 7c. NASKAH & BAHAN KONTEN (versi 5)
+-- =====================================================================
+
+-- Naskah video: Owner menulis, semua anggota tim boleh membaca dan menyalin
+create table if not exists public.oa_naskah (
+  id          uuid primary key default gen_random_uuid(),
+  judul       text not null check (length(trim(judul)) between 1 and 120),
+  platform    text not null default 'TikTok' check (platform in ('Semua', 'TikTok', 'Instagram', 'Facebook', 'Shopee', 'YouTube')),
+  akun_nama   text check (akun_nama is null or length(akun_nama) <= 80),
+  hook        text check (hook is null or length(hook) <= 300),
+  isi         text check (isi is null or length(isi) <= 8000),
+  cta         text check (cta is null or length(cta) <= 300),
+  caption     text check (caption is null or length(caption) <= 2200),
+  aktif       boolean not null default true,
+  dibuat_oleh uuid references public.oa_staff(user_id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create or replace function public.oa_naskah_waktu() returns trigger
+language plpgsql set search_path = public as $$
+begin new.updated_at := now(); return new; end $$;
+drop trigger if exists oa_naskah_waktu on public.oa_naskah;
+create trigger oa_naskah_waktu before update on public.oa_naskah
+  for each row execute function public.oa_naskah_waktu();
+
+-- Bahan konten (foto/video). Filenya di Storage bucket "oa-bahan", datanya di tabel ini.
+create table if not exists public.oa_bahan (
+  id          uuid primary key default gen_random_uuid(),
+  nama        text not null check (length(trim(nama)) between 1 and 200),
+  path        text not null unique check (length(path) <= 300),
+  tipe        text not null check (tipe in ('foto', 'video', 'lain')),
+  mime        text check (mime is null or length(mime) <= 100),
+  ukuran      bigint not null default 0 check (ukuran >= 0),
+  keterangan  text check (keterangan is null or length(keterangan) <= 300),
+  dibuat_oleh uuid not null default auth.uid() references public.oa_staff(user_id) on delete cascade,
+  created_at  timestamptz not null default now()
+);
+create index if not exists oa_bahan_waktu on public.oa_bahan (created_at desc);
+
+alter table public.oa_naskah enable row level security;
+alter table public.oa_bahan  enable row level security;
+
+drop policy if exists oa_nk_baca  on public.oa_naskah;
+drop policy if exists oa_nk_tulis on public.oa_naskah;
+drop policy if exists oa_nk_ubah  on public.oa_naskah;
+create policy oa_nk_baca on public.oa_naskah for select to authenticated using (public.oa_is_member());
+create policy oa_nk_tulis on public.oa_naskah for insert to authenticated
+  with check (public.oa_is_owner() and dibuat_oleh = auth.uid());
+create policy oa_nk_ubah on public.oa_naskah for update to authenticated
+  using (public.oa_is_owner()) with check (public.oa_is_owner());
+
+drop policy if exists oa_bh_baca  on public.oa_bahan;
+drop policy if exists oa_bh_tulis on public.oa_bahan;
+drop policy if exists oa_bh_hapus on public.oa_bahan;
+create policy oa_bh_baca on public.oa_bahan for select to authenticated using (public.oa_is_member());
+create policy oa_bh_tulis on public.oa_bahan for insert to authenticated
+  with check (public.oa_is_member() and dibuat_oleh = auth.uid());
+create policy oa_bh_hapus on public.oa_bahan for delete to authenticated
+  using (dibuat_oleh = auth.uid() or public.oa_is_owner());
+
+grant select, insert, update on public.oa_naskah to authenticated;
+grant select, insert, delete on public.oa_bahan  to authenticated;
+
+-- Tempat file: bucket privat, maksimal 50 MB per file, hanya foto & video
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('oa-bahan', 'oa-bahan', false, 52428800, array['image/*', 'video/*'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists oa_bahan_lihat  on storage.objects;
+drop policy if exists oa_bahan_unggah on storage.objects;
+drop policy if exists oa_bahan_hapus  on storage.objects;
+create policy oa_bahan_lihat on storage.objects for select to authenticated
+  using (bucket_id = 'oa-bahan' and public.oa_is_member());
+create policy oa_bahan_unggah on storage.objects for insert to authenticated
+  with check (bucket_id = 'oa-bahan' and public.oa_is_member());
+create policy oa_bahan_hapus on storage.objects for delete to authenticated
+  using (bucket_id = 'oa-bahan' and (owner_id = auth.uid()::text or public.oa_is_owner()));
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

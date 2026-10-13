@@ -1,17 +1,26 @@
 /*
-  Studio Konten (manual, tanpa AI berbayar):
-  - Susun naskah: pilih hook & CTA dari bank (sesuai platform), tulis isi video, caption, lalu salin / jadikan jobdesk.
-  - Bank hook & CTA: diisi sendiri, per platform, dipakai bersama satu tim (tabel oa_konten_bank).
+  Studio Konten:
+  - Naskah: Owner menulis dan menyimpan naskah (oa_naskah); staff hanya membaca dan menyalin.
+  - Bank hook & CTA: diisi Owner per platform (oa_konten_bank); staff menyalin.
+  - Bahan konten: foto/video di Supabase Storage (bucket oa-bahan + tabel oa_bahan); semua anggota bisa unggah dan unduh.
   - Jobdesk: Owner/Ketua membagi pekerjaan konten ke staff (oa_jobdesk), jenisnya bisa ditambah (oa_jobdesk_jenis).
 */
 const JOB_STATUS = { baru: 'Baru', dikerjakan: 'Dikerjakan', review: 'Perlu review', selesai: 'Selesai', batal: 'Dibatalkan' };
 const K_PLATFORMS = ['TikTok', 'Instagram', 'Facebook', 'Shopee', 'YouTube'];
-const kState = { tab: 'naskah', bank: [], jenis: [], jobs: [], filter: 'aktif', staffFilter: 'semua', bankPlat: 'Semua', loading: false };
-const kErr = (id, m) => { const e = $('#' + id); e.textContent = m || ''; e.hidden = !m; };
+const BAHAN_MAX = 50 * 1024 * 1024;
+const kState = {
+  tab: 'naskah', bank: [], jenis: [], jobs: [], naskah: [], bahan: [], filter: 'aktif', staffFilter: 'semua',
+  bankPlat: 'Semua', nId: null, bhTipe: 'semua', loading: false
+};
+const kErr = (id, m) => { const e = $('#' + id); if (e.classList.contains('form-ok')) e.className = 'form-err'; e.textContent = m || ''; e.hidden = !m; };
 const node = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 const platOf = (x) => x.platform || 'Semua';
 const cocokPlat = (x, plat) => !plat || plat === 'Semua' || platOf(x) === 'Semua' || platOf(x) === plat;
+const isOwner = () => Team.connected && Team.isOwner;
+const ukuranTeks = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const tglTeks = (iso) => new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+const namaOrang = (uid) => (uid === Team.uid ? 'Saya' : Team.staff.get(uid)?.nama || 'Tim');
 
 /* ---------- Sub-tab ---------- */
 $('#kSeg').addEventListener('click', (e) => {
@@ -20,6 +29,7 @@ $('#kSeg').addEventListener('click', (e) => {
   document.querySelectorAll('#kSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.k === k); b.setAttribute('aria-pressed', b.dataset.k === k); });
   $('#kNaskah').hidden = k !== 'naskah';
   $('#kBank').hidden = k !== 'bank';
+  $('#kBahan').hidden = k !== 'bahan';
   $('#kJob').hidden = k !== 'jobdesk';
   kontenRender();
 });
@@ -27,20 +37,20 @@ $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('button')?
 
 /* ---------- Data tim ---------- */
 async function kontenLoad() {
-  if (!Team.connected) { kState.bank = []; kState.jenis = []; kState.jobs = []; kontenRender(); return; }
+  if (!Team.connected) { Object.assign(kState, { bank: [], jenis: [], jobs: [], naskah: [], bahan: [] }); kontenRender(); return; }
   if (kState.loading) return;
   kState.loading = true;
   try {
-    const [b, j, d] = await Promise.all([
+    const res = await Promise.all([
       Team.from('oa_konten_bank').select('*').eq('aktif', true).order('dipakai', { ascending: false }).limit(500),
       Team.from('oa_jobdesk_jenis').select('*').order('nama', { ascending: true }),
-      Team.from('oa_jobdesk').select('*').order('created_at', { ascending: false }).limit(500)
+      Team.from('oa_jobdesk').select('*').order('created_at', { ascending: false }).limit(500),
+      Team.from('oa_naskah').select('*').eq('aktif', true).order('updated_at', { ascending: false }).limit(500),
+      Team.from('oa_bahan').select('*').order('created_at', { ascending: false }).limit(500)
     ]);
-    if (b.error || j.error || d.error) {
-      const err = b.error || j.error || d.error;
-      kErr('bErr', Team.friendly(err)); $('#jInfo').textContent = Team.friendly(err);
-    }
-    kState.bank = b.data || []; kState.jenis = j.data || []; kState.jobs = d.data || [];
+    const err = res.find((r) => r.error)?.error;
+    if (err) { const m = Team.friendly(err); kErr('bErr', m); kErr('bhErr', m); $('#jInfo').textContent = m; }
+    [kState.bank, kState.jenis, kState.jobs, kState.naskah, kState.bahan] = res.map((r) => r.data || []);
   } finally { kState.loading = false; }
   kontenRender();
 }
@@ -49,10 +59,9 @@ function kontenRemote() { clearTimeout(kTimer); kTimer = setTimeout(kontenLoad, 
 
 function kontenRender() {
   paintBadge();
-  paintHookCtaSelects();
-  paintAkunSelect($('#formNaskah').akun, true);
-  $('#nJob').hidden = !(Team.connected && Team.isManager);
+  if (kState.tab === 'naskah') paintNaskahTab();
   if (kState.tab === 'bank') paintBank();
+  if (kState.tab === 'bahan') paintBahan();
   if (kState.tab === 'jobdesk') paintJobs();
 }
 
@@ -73,91 +82,183 @@ function paintAkunSelect(sel, withAny) {
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
 }
 
-// Pilihan hook & CTA mengikuti platform yang dipilih (plus yang ditandai "Semua platform")
-function paintHookCtaSelects() {
-  const f = $('#formNaskah');
-  const plat = f.platform.value;
-  for (const jenis of ['hook', 'cta']) {
-    const sel = f[jenis + 'Pilih'];
-    sel.innerHTML = '';
-    const list = kState.bank.filter((x) => x.jenis === jenis && cocokPlat(x, plat));
-    sel.appendChild(new Option(list.length ? `Pilih dari bank (${list.length})` : (Team.connected ? 'Bank masih kosong untuk platform ini' : 'Hubungkan Mode tim untuk memakai bank'), ''));
-    list.forEach((x) => sel.appendChild(new Option(`${x.kategori}: ${x.teks}`.slice(0, 110), x.id)));
-  }
-}
+const copyBtn = (label, text, cls = 'ghost sm') => {
+  const b = node('button', cls, label);
+  b.type = 'button';
+  b.onclick = async () => { await window.api.copy(typeof text === 'function' ? text() : text); const o = b.textContent; b.textContent = 'Tersalin'; setTimeout(() => { b.textContent = o; }, 1200); };
+  return b;
+};
 
-/* ---------- Susun naskah (manual) ---------- */
+/* ---------- Naskah ---------- */
 const formNaskah = $('#formNaskah');
-const DRAFT_KEY = 'naskah-manual';
-function naskahData() {
-  const f = formNaskah;
-  const [plat, akun] = (f.akun.value || '|').split('|');
-  return {
-    judul: f.judul.value.trim(), platform: f.platform.value, akun, akunPlat: plat,
-    hook: f.hook.value.trim(), isi: f.isi.value.trim(), cta: f.cta.value.trim(), caption: f.caption.value.trim()
-  };
-}
-function naskahText(d = naskahData()) {
+const DRAFT_KEY = 'naskah-baru';
+function naskahText(d) {
   const out = [];
   if (d.judul) out.push(`JUDUL: ${d.judul}`);
-  out.push(`PLATFORM: ${d.platform}${d.akun ? ` · ${d.akun}` : ''}`, '', `HOOK: ${d.hook || '-'}`, '', 'ISI VIDEO:', d.isi || '-', '', `CTA: ${d.cta || '-'}`);
+  out.push(`PLATFORM: ${d.platform}${d.akun_nama ? ` · ${d.akun_nama}` : ''}`, '', `HOOK: ${d.hook || '-'}`, '', 'ISI VIDEO:', d.isi || '-', '', `CTA: ${d.cta || '-'}`);
   if (d.caption) out.push('', `CAPTION: ${d.caption}`);
   return out.join('\n');
 }
-function paintNaskahPreview() {
-  const d = naskahData();
-  $('#nPreview').textContent = naskahText(d);
-  const ada = d.hook || d.isi || d.cta;
-  for (const id of ['nCopy', 'nVoice', 'nJob']) $('#' + id).disabled = !ada;
-  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, akunVal: formNaskah.akun.value })); } catch {}
+function formData() {
+  const f = formNaskah;
+  const [plat, akun] = (f.akun.value || '|').split('|');
+  return {
+    judul: f.judul.value.trim(), platform: f.platform.value, akun_nama: akun || null, akunVal: f.akun.value, akunPlat: plat,
+    hook: f.hook.value.trim(), isi: f.isi.value.trim(), cta: f.cta.value.trim(), caption: f.caption.value.trim()
+  };
 }
-formNaskah.addEventListener('input', paintNaskahPreview);
+function paintHookCtaSelects() {
+  const plat = formNaskah.platform.value;
+  for (const jenis of ['hook', 'cta']) {
+    const sel = formNaskah[jenis + 'Pilih'];
+    sel.innerHTML = '';
+    const list = kState.bank.filter((x) => x.jenis === jenis && cocokPlat(x, plat));
+    sel.appendChild(new Option(list.length ? `Pilih dari bank (${list.length})` : 'Bank masih kosong untuk platform ini', ''));
+    list.forEach((x) => sel.appendChild(new Option(`${x.kategori}: ${x.teks}`.slice(0, 110), x.id)));
+  }
+}
+function naskahList() {
+  const plat = $('#nFilter').value, q = $('#nCari').value.trim().toLowerCase();
+  return kState.naskah.filter((n) => (!plat || n.platform === plat || n.platform === 'Semua')
+    && (!q || `${n.judul} ${n.hook || ''} ${n.isi || ''} ${n.cta || ''}`.toLowerCase().includes(q)));
+}
+function paintNaskahTab() {
+  const owner = isOwner();
+  $('#nBaru').hidden = !owner;
+  if (!owner && !kState.nId && kState.naskah.length) kState.nId = kState.naskah[0].id;
+  if (kState.nId && !kState.naskah.some((n) => n.id === kState.nId)) kState.nId = owner ? null : kState.naskah[0]?.id || null;
+  // daftar
+  const ul = $('#nList');
+  ul.innerHTML = '';
+  const list = naskahList();
+  if (!Team.connected) ul.appendChild(node('li', 'none', 'Hubungkan Mode tim dulu supaya naskah bisa dipakai bersama.'));
+  else if (!list.length) ul.appendChild(node('li', 'none', kState.naskah.length ? 'Tidak ada naskah yang cocok.' : (owner ? 'Belum ada naskah. Tulis di sebelah kanan lalu klik Simpan naskah.' : 'Belum ada naskah dari Owner.')));
+  list.forEach((n) => {
+    const li = node('li', n.id === kState.nId ? 'on' : '');
+    li.tabIndex = 0;
+    li.appendChild(node('b', '', n.judul));
+    li.appendChild(node('small', '', `${n.platform}${n.akun_nama ? ' · ' + n.akun_nama : ''} · ${tglTeks(n.updated_at || n.created_at)}`));
+    if (n.hook) li.appendChild(node('span', '', n.hook));
+    const pilih = () => { kState.nId = n.id; paintNaskahTab(); };
+    li.onclick = pilih;
+    li.onkeydown = (e) => { if (e.key === 'Enter') pilih(); };
+    ul.appendChild(li);
+  });
+  // isi kanan
+  formNaskah.hidden = !owner;
+  $('#nRead').hidden = owner;
+  if (owner) paintEditor(); else paintRead();
+}
+let editorFor = undefined;
+function paintEditor() {
+  const n = kState.naskah.find((x) => x.id === kState.nId) || null;
+  paintAkunSelect(formNaskah.akun, true);
+  if (editorFor !== kState.nId) {
+    editorFor = kState.nId;
+    let src = n;
+    if (!n) { try { src = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch { src = null; } }
+    src ||= {};
+    for (const k of ['judul', 'hook', 'isi', 'cta', 'caption']) formNaskah[k].value = src[k] || '';
+    formNaskah.platform.value = K_PLATFORMS.includes(src.platform) ? src.platform : 'TikTok';
+    const akunVal = src.akunVal || (src.akun_nama ? `${kState.naskah.find((x) => x.id === kState.nId)?.platform || ''}|${src.akun_nama}` : '');
+    formNaskah.akun.value = [...formNaskah.akun.options].some((o) => o.value === akunVal) ? akunVal : '';
+    if (src.akun_nama && !formNaskah.akun.value) { formNaskah.akun.appendChild(new Option(src.akun_nama, `|${src.akun_nama}`)); formNaskah.akun.value = `|${src.akun_nama}`; }
+    kErr('nErr', '');
+  }
+  $('#nTitle').textContent = n ? 'Ubah naskah' : 'Naskah baru';
+  $('#nSaved').textContent = n ? `tersimpan ${new Date(n.updated_at).toLocaleString('id-ID')}` : '';
+  $('#nHapus').hidden = !n;
+  $('#nJob').hidden = !Team.isManager;
+  paintHookCtaSelects();
+}
+function paintRead() {
+  const box = $('#nRead');
+  box.innerHTML = '';
+  const n = kState.naskah.find((x) => x.id === kState.nId);
+  if (!n) {
+    const e = node('div', 'empty');
+    e.appendChild(node('b', '', 'Pilih naskah di sebelah kiri'));
+    e.append('Naskah ditulis oleh Owner. Kamu bisa menyalin hook, isi, CTA, atau semuanya sekaligus.');
+    box.appendChild(e);
+    return;
+  }
+  const head = node('div', 'k-head');
+  head.appendChild(node('h3', '', n.judul));
+  const acts = node('div', 'k-acts');
+  acts.appendChild(copyBtn('Salin semua', () => naskahText(n), 'primary sm'));
+  head.appendChild(acts);
+  box.appendChild(head);
+  box.appendChild(node('p', 'team-sum', `${n.platform}${n.akun_nama ? ' · ' + n.akun_nama : ''} · diperbarui ${new Date(n.updated_at).toLocaleString('id-ID')}`));
+  for (const [label, key] of [['Hook', 'hook'], ['Isi video', 'isi'], ['CTA', 'cta'], ['Caption & hashtag', 'caption']]) {
+    if (!n[key]) continue;
+    const sec = node('div', 'k-scene');
+    const h = node('div', 'k-scene-h');
+    h.appendChild(node('b', '', label));
+    h.appendChild(copyBtn('Salin', n[key]));
+    sec.appendChild(h);
+    sec.appendChild(node('p', 'k-pre', n[key]));
+    box.appendChild(sec);
+  }
+}
+function saveDraft() {
+  if (kState.nId) return;
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(formData())); } catch {}
+}
+formNaskah.addEventListener('input', saveDraft);
 formNaskah.addEventListener('change', (e) => {
   if (e.target.name === 'platform') paintHookCtaSelects();
   for (const jenis of ['hook', 'cta']) {
     if (e.target.name === jenis + 'Pilih' && e.target.value) {
       const x = kState.bank.find((b) => b.id === e.target.value);
-      if (x) { formNaskah[jenis].value = x.teks; formNaskah[jenis].dataset.bank = x.id; }
+      if (x) {
+        formNaskah[jenis].value = x.teks;
+        Team.from('oa_konten_bank').update({ dipakai: (x.dipakai || 0) + 1 }).eq('id', x.id).then(() => {});
+      }
       e.target.value = '';
     }
   }
-  paintNaskahPreview();
+  saveDraft();
 });
 formNaskah.addEventListener('submit', (e) => e.preventDefault());
-function hitungDipakai() {
-  const d = naskahData();
-  for (const jenis of ['hook', 'cta']) {
-    const x = kState.bank.find((b) => b.id === formNaskah[jenis].dataset.bank && b.teks === d[jenis]);
-    if (x && Team.connected) { Team.from('oa_konten_bank').update({ dipakai: (x.dipakai || 0) + 1 }).eq('id', x.id).then(() => {}); x.dipakai = (x.dipakai || 0) + 1; }
-    delete formNaskah[jenis].dataset.bank;
-  }
-}
-$('#nCopy').onclick = async () => { await window.api.copy(naskahText()); hitungDipakai(); const b = $('#nCopy'), o = b.textContent; b.textContent = 'Tersalin'; setTimeout(() => { b.textContent = o; }, 1200); };
-$('#nVoice').onclick = () => {
-  const d = naskahData();
-  $('#btnVoice').click();
-  formVoice.text.value = [d.hook, d.isi, d.cta].filter(Boolean).join(' ').slice(0, 4096);
-  formVoice.text.dispatchEvent(new Event('input'));
+$('#nFilter').addEventListener('change', paintNaskahTab);
+$('#nCari').addEventListener('input', paintNaskahTab);
+$('#nBaru').onclick = () => { kState.nId = null; editorFor = undefined; try { localStorage.removeItem(DRAFT_KEY); } catch {} paintNaskahTab(); formNaskah.judul.focus(); };
+$('#nSimpan').onclick = async () => {
+  kErr('nErr', '');
+  if (!Team.connected) { kErr('nErr', 'Hubungkan Mode tim dulu supaya naskah tersimpan untuk tim.'); return; }
+  const d = formData();
+  if (!d.judul) { kErr('nErr', 'Isi judul naskah dulu.'); formNaskah.judul.focus(); return; }
+  if (!d.hook && !d.isi && !d.cta) { kErr('nErr', 'Isi minimal hook, isi video, atau CTA.'); return; }
+  const row = { judul: d.judul, platform: d.platform, akun_nama: d.akun_nama, hook: d.hook || null, isi: d.isi || null, cta: d.cta || null, caption: d.caption || null };
+  const btn = $('#nSimpan'); btn.disabled = true;
+  const res = kState.nId
+    ? await Team.from('oa_naskah').update(row).eq('id', kState.nId).select().single()
+    : await Team.from('oa_naskah').insert({ ...row, dibuat_oleh: Team.uid }).select().single();
+  btn.disabled = false;
+  if (res.error) { kErr('nErr', /oa_naskah/.test(res.error.message || '') ? 'Tabel naskah belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : Team.friendly(res.error)); return; }
+  if (!kState.nId) { try { localStorage.removeItem(DRAFT_KEY); } catch {} }
+  kState.nId = res.data.id; editorFor = res.data.id;
+  const i = kState.naskah.findIndex((x) => x.id === res.data.id);
+  if (i >= 0) kState.naskah[i] = res.data; else kState.naskah.unshift(res.data);
+  paintNaskahTab();
+  const o = btn.textContent; btn.textContent = 'Tersimpan'; setTimeout(() => { btn.textContent = o; }, 1300);
 };
+$('#nHapus').onclick = async () => {
+  if (!kState.nId || !confirm('Sembunyikan naskah ini dari tim? Tidak dihapus permanen.')) return;
+  const { error } = await Team.from('oa_naskah').update({ aktif: false }).eq('id', kState.nId);
+  if (error) { kErr('nErr', Team.friendly(error)); return; }
+  kState.naskah = kState.naskah.filter((x) => x.id !== kState.nId);
+  kState.nId = null; editorFor = undefined;
+  paintNaskahTab();
+};
+$('#nCopy').onclick = async () => { await window.api.copy(naskahText(formData())); const b = $('#nCopy'), o = b.textContent; b.textContent = 'Tersalin'; setTimeout(() => { b.textContent = o; }, 1200); };
 $('#nJob').onclick = () => {
-  const d = naskahData();
-  hitungDipakai();
-  openJob(null, { judul: d.judul || (d.hook || 'Konten').slice(0, 80), jenis: kState.jenis.find((x) => x.aktif)?.nama, naskah: naskahText(d), akun: formNaskah.akun.value });
-};
-$('#nReset').onclick = () => {
-  if ((formNaskah.isi.value || formNaskah.hook.value) && !confirm('Kosongkan naskah ini?')) return;
-  for (const n of ['judul', 'hook', 'isi', 'cta', 'caption']) formNaskah[n].value = '';
-  paintNaskahPreview();
+  const d = formData();
+  openJob(null, { judul: d.judul || (d.hook || 'Konten').slice(0, 80), jenis: kState.jenis.find((x) => x.aktif)?.nama, naskah: naskahText(d), akun: d.akunVal });
 };
 for (const jenis of ['hook', 'cta']) {
   $(`#nSave${jenis === 'hook' ? 'Hook' : 'Cta'}`).onclick = (e) => saveToBank(jenis, formNaskah[jenis].value, e.target);
 }
-const copyBtn = (label, text) => {
-  const b = node('button', 'ghost sm', label);
-  b.type = 'button';
-  b.onclick = async () => { await window.api.copy(typeof text === 'function' ? text() : text); const o = b.textContent; b.textContent = 'Tersalin'; setTimeout(() => { b.textContent = o; }, 1200); };
-  return b;
-};
 async function saveToBank(jenis, teks, btn) {
   kErr('nErr', '');
   teks = String(teks || '').trim();
@@ -180,33 +281,34 @@ $('#bPlatFilter').addEventListener('click', (e) => {
 });
 function paintBank() {
   kErr('bErr', '');
-  const on = Team.connected;
-  $('#formBank').hidden = !on;
+  const on = Team.connected, owner = isOwner();
+  $('#formBank').hidden = !owner;
   $('#bPlatFilter').hidden = !on;
   document.querySelectorAll('#bPlatFilter button').forEach((b) => { b.classList.toggle('on', b.dataset.p === kState.bankPlat); b.setAttribute('aria-pressed', b.dataset.p === kState.bankPlat); });
   const shown = kState.bank.filter((x) => kState.bankPlat === 'Semua' || cocokPlat(x, kState.bankPlat));
   $('#bInfo').textContent = on
-    ? `${shown.filter((x) => x.jenis === 'hook').length} hook dan ${shown.filter((x) => x.jenis === 'cta').length} CTA${kState.bankPlat === 'Semua' ? '' : ` untuk ${kState.bankPlat}`}. Dipakai bersama seluruh tim, yang paling sering dipakai di atas.`
+    ? `${shown.filter((x) => x.jenis === 'hook').length} hook dan ${shown.filter((x) => x.jenis === 'cta').length} CTA${kState.bankPlat === 'Semua' ? '' : ` untuk ${kState.bankPlat}`}. ${owner ? 'Dipakai bersama seluruh tim.' : 'Klik Salin untuk memakai.'}`
     : 'Bank hook & CTA dipakai bersama satu tim. Hubungkan Mode tim dulu (tombol Mode tim di atas).';
   for (const [jenis, el] of [['hook', $('#bankHook')], ['cta', $('#bankCta')]]) {
     el.innerHTML = '';
     const list = shown.filter((x) => x.jenis === jenis);
-    if (!list.length) { el.appendChild(node('li', 'none', on ? 'Belum ada. Tambah lewat kolom di atas.' : '')); continue; }
+    if (!list.length) { el.appendChild(node('li', 'none', on ? (owner ? 'Belum ada. Tambah lewat kolom di atas.' : 'Belum ada dari Owner.') : '')); continue; }
     list.forEach((x) => {
       const li = node('li');
       const tx = node('div', 'k-text');
-      tx.appendChild(node('small', '', `${platOf(x) === 'Semua' ? 'Semua platform' : platOf(x)} · ${x.kategori} · dipakai ${x.dipakai}x`));
+      tx.appendChild(node('small', '', `${platOf(x) === 'Semua' ? 'Semua platform' : platOf(x)} · ${x.kategori}${owner ? ` · dipakai ${x.dipakai}x` : ''}`));
       tx.appendChild(node('span', '', x.teks));
       li.appendChild(tx);
       li.appendChild(copyBtn('Salin', x.teks));
-      const use = node('button', 'ghost sm', 'Pakai di naskah'); use.type = 'button';
-      use.onclick = () => {
-        formNaskah[jenis].value = x.teks; formNaskah[jenis].dataset.bank = x.id;
-        if (platOf(x) !== 'Semua') formNaskah.platform.value = platOf(x);
-        $('#kSeg [data-k="naskah"]').click(); paintNaskahPreview();
-      };
-      li.appendChild(use);
-      if (Team.isManager) {
+      if (owner) {
+        const use = node('button', 'ghost sm', 'Pakai di naskah'); use.type = 'button';
+        use.onclick = () => {
+          formNaskah[jenis].value = x.teks;
+          if (platOf(x) !== 'Semua') formNaskah.platform.value = platOf(x);
+          saveDraft();
+          $('#kSeg [data-k="naskah"]').click();
+        };
+        li.appendChild(use);
         const off = node('button', 'ghost sm', 'Sembunyikan'); off.type = 'button';
         off.onclick = async () => {
           if (!confirm('Sembunyikan dari bank? Tidak dihapus, hanya tidak tampil lagi.')) return;
@@ -231,6 +333,134 @@ $('#formBank').addEventListener('submit', async (e) => {
   f.teks.value = '';
   f.teks.focus();
   kontenLoad();
+});
+
+/* ---------- Bahan konten (foto & video) ---------- */
+const bhUrl = new Map();   // path -> { url, until }
+async function signedUrls(paths) {
+  const now = Date.now();
+  const need = paths.filter((p) => !(bhUrl.get(p)?.until > now + 60000));
+  if (need.length) {
+    const { data } = await Team.storage('oa-bahan').createSignedUrls(need, 3600);
+    (data || []).forEach((r) => { if (r.signedUrl) bhUrl.set(r.path, { url: r.signedUrl, until: now + 3500000 }); });
+  }
+}
+$('#bhFilter').addEventListener('click', (e) => {
+  const t = e.target.closest('button')?.dataset.t; if (!t) return;
+  kState.bhTipe = t;
+  paintBahan();
+});
+$('#bhCari').addEventListener('input', () => paintBahan());
+async function paintBahan() {
+  const on = Team.connected;
+  $('#bhDrop').hidden = !on;
+  document.querySelectorAll('#bhFilter button').forEach((b) => { b.classList.toggle('on', b.dataset.t === kState.bhTipe); b.setAttribute('aria-pressed', b.dataset.t === kState.bhTipe); });
+  const q = $('#bhCari').value.trim().toLowerCase();
+  const list = kState.bahan.filter((x) => (kState.bhTipe === 'semua' || x.tipe === kState.bhTipe) && (!q || `${x.nama} ${x.keterangan || ''}`.toLowerCase().includes(q)));
+  const total = kState.bahan.reduce((n, x) => n + Number(x.ukuran || 0), 0);
+  $('#bhInfo').textContent = on ? `${kState.bahan.length} bahan · ${ukuranTeks(total)} terpakai dari kuota gratis Supabase 1 GB` : '';
+  const box = $('#bhList');
+  if (!on) { box.innerHTML = ''; const e = node('div', 'empty'); e.appendChild(node('b', '', 'Bahan konten butuh Mode tim')); e.append('Hubungkan Mode tim dulu lewat tombol Mode tim di atas.'); box.appendChild(e); return; }
+  if (!list.length) { box.innerHTML = ''; const e = node('div', 'empty'); e.appendChild(node('b', '', kState.bahan.length ? 'Tidak ada bahan yang cocok' : 'Belum ada bahan konten')); e.append('Klik "Pilih file" di atas untuk menambah foto atau video.'); box.appendChild(e); return; }
+  try { await signedUrls(list.filter((x) => x.tipe !== 'lain').map((x) => x.path)); } catch {}
+  box.innerHTML = '';
+  list.forEach((x) => {
+    const card = node('div', 'k-bh');
+    const media = node('div', 'k-bh-media');
+    const url = bhUrl.get(x.path)?.url;
+    if (url && x.tipe === 'foto') { const img = node('img'); img.loading = 'lazy'; img.alt = x.nama; img.src = url; media.appendChild(img); }
+    else if (url && x.tipe === 'video') { const v = node('video'); v.src = url + '#t=0.5'; v.preload = 'metadata'; v.muted = true; v.controls = true; media.appendChild(v); }
+    else media.appendChild(node('span', 'k-bh-ico', x.tipe === 'video' ? 'Video' : 'File'));
+    card.appendChild(media);
+    const info = node('div', 'k-bh-info');
+    info.appendChild(node('b', '', x.nama));
+    info.appendChild(node('small', '', `${x.tipe === 'video' ? 'Video' : 'Foto'} · ${ukuranTeks(Number(x.ukuran || 0))} · ${namaOrang(x.dibuat_oleh)} · ${tglTeks(x.created_at)}`));
+    if (x.keterangan) info.appendChild(node('span', '', x.keterangan));
+    card.appendChild(info);
+    const acts = node('div', 'k-bh-acts');
+    const dl = node('button', 'primary sm', 'Unduh'); dl.type = 'button';
+    dl.onclick = () => unduhBahan(x, dl);
+    acts.appendChild(dl);
+    if (x.dibuat_oleh === Team.uid || isOwner()) {
+      const del = node('button', 'ghost sm', 'Hapus'); del.type = 'button';
+      del.onclick = () => hapusBahan(x);
+      acts.appendChild(del);
+    }
+    card.appendChild(acts);
+    box.appendChild(card);
+  });
+}
+async function unduhBahan(x, btn) {
+  kErr('bhErr', '');
+  btn.disabled = true; btn.textContent = 'Menyiapkan…';
+  const { data, error } = await Team.storage('oa-bahan').createSignedUrl(x.path, 600, { download: x.nama });
+  btn.disabled = false; btn.textContent = 'Unduh';
+  if (error || !data?.signedUrl) { kErr('bhErr', 'File tidak bisa diunduh. Mungkin sudah dihapus, atau cek internet.'); return; }
+  const a = document.createElement('a');
+  a.href = data.signedUrl; a.download = x.nama;
+  document.body.appendChild(a); a.click(); a.remove();
+  btn.textContent = 'Mengunduh…';
+  setTimeout(() => { btn.textContent = 'Unduh'; }, 2500);
+}
+async function hapusBahan(x) {
+  if (!confirm(`Hapus "${x.nama}" untuk seluruh tim? File ini akan hilang dari penyimpanan.`)) return;
+  kErr('bhErr', '');
+  const s = await Team.storage('oa-bahan').remove([x.path]);
+  if (s.error) { kErr('bhErr', 'File tidak bisa dihapus. Hanya pengunggah atau Owner yang boleh menghapus.'); return; }
+  const { error } = await Team.from('oa_bahan').delete().eq('id', x.id);
+  if (error) { kErr('bhErr', Team.friendly(error)); return; }
+  kState.bahan = kState.bahan.filter((b) => b.id !== x.id);
+  paintBahan();
+}
+async function unggahBahan(files) {
+  kErr('bhErr', '');
+  if (!Team.connected) { kErr('bhErr', 'Hubungkan Mode tim dulu.'); return; }
+  files = [...files];
+  const bad = files.filter((f) => !/^(image|video)\//.test(f.type));
+  const big = files.filter((f) => f.size > BAHAN_MAX);
+  files = files.filter((f) => !bad.includes(f) && !big.includes(f));
+  const notes = [];
+  if (bad.length) notes.push(`${bad.length} file dilewati karena bukan foto/video`);
+  if (big.length) notes.push(`${big.length} file lebih dari 50 MB dilewati (${big.map((f) => f.name).join(', ').slice(0, 120)}). Perkecil dulu videonya.`);
+  const ket = $('#bhKet').value.trim().slice(0, 300) || null;
+  const label = $('#bhDrop .k-filebtn');
+  let ok = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    label.firstChild.textContent = `Mengunggah ${i + 1} dari ${files.length}…`;
+    const safe = f.name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-80) || 'file';
+    const path = `${Team.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}`;
+    const up = await Team.storage('oa-bahan').upload(path, f, { contentType: f.type, upsert: false });
+    if (up.error) {
+      const m = String(up.error.message || '');
+      notes.push(`${f.name}: ${/Bucket not found/i.test(m) ? 'tempat penyimpanan belum dibuat, jalankan ulang mode-tim.sql' : /exceeded|too large|size/i.test(m) ? 'file terlalu besar' : /row-level|policy|Unauthorized/i.test(m) ? 'akses ditolak' : 'gagal diunggah, cek internet'}`);
+      continue;
+    }
+    const { data, error } = await Team.from('oa_bahan').insert({ nama: f.name.slice(0, 200), path, tipe: f.type.startsWith('video/') ? 'video' : 'foto', mime: f.type.slice(0, 100), ukuran: f.size, keterangan: ket, dibuat_oleh: Team.uid }).select().single();
+    if (error) { await Team.storage('oa-bahan').remove([path]); notes.push(`${f.name}: ${Team.friendly(error)}`); continue; }
+    kState.bahan.unshift(data);
+    ok++;
+  }
+  label.firstChild.textContent = 'Pilih file';
+  if (ok) $('#bhKet').value = '';
+  if (notes.length) kErr('bhErr', (ok ? `${ok} file terunggah. ` : '') + notes.join('. ') + '.');
+  paintBahan();
+}
+$('#bhFile').addEventListener('change', (e) => { if (e.target.files.length) unggahBahan(e.target.files); e.target.value = ''; });
+const drop = $('#bhDrop');
+drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files.length) unggahBahan(e.dataTransfer.files); });
+window.api.onDownload(({ ok, file, name }) => {
+  if (kState.tab !== 'bahan') return;
+  if (!ok) { kErr('bhErr', `${name} gagal diunduh. Coba lagi.`); return; }
+  const e = $('#bhErr');
+  e.hidden = false; e.className = 'form-ok';
+  e.textContent = `${name} tersimpan di folder Downloads > Olelaa Bahan. `;
+  const b = node('button', 'ghost sm', 'Buka folder'); b.type = 'button';
+  b.onclick = () => window.api.showDownload(file);
+  e.appendChild(b);
+  setTimeout(() => { if (e.className === 'form-ok') { e.hidden = true; e.className = 'form-err'; } }, 8000);
 });
 
 /* ---------- Jobdesk ---------- */
@@ -428,17 +658,6 @@ $('#jNew').onclick = () => openJob(null, { jenis: kState.jenis.find((x) => x.akt
 
 /* ---------- Mulai ---------- */
 appReady.then(() => {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
-    if (d) {
-      for (const n of ['judul', 'hook', 'isi', 'cta', 'caption']) formNaskah[n].value = d[n] || '';
-      if (K_PLATFORMS.includes(d.platform)) formNaskah.platform.value = d.platform;
-      formNaskah.dataset.akun = d.akunVal || '';
-    }
-  } catch {}
-  paintAkunSelect(formNaskah.akun, true);
-  if (formNaskah.dataset.akun) formNaskah.akun.value = formNaskah.dataset.akun;
-  paintHookCtaSelects();
-  paintNaskahPreview();
+  paintNaskahTab();
   setTimeout(kontenLoad, 1500);
 });

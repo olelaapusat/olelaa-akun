@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; media-src 'self' data: blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https://*.supabase.co; style-src 'self' 'unsafe-inline'; connect-src 'self' https: wss:; media-src 'self' data: blob: https://*.supabase.co">
 <title>Olelaa Akun</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -67,44 +67,51 @@
     <section class="konten" id="konten" aria-label="Studio konten">
       <div class="k-bar">
         <div class="seg" id="kSeg" role="group" aria-label="Bagian studio konten">
-          <button data-k="naskah" class="on" aria-pressed="true">Susun naskah</button>
+          <button data-k="naskah" class="on" aria-pressed="true">Naskah</button>
           <button data-k="bank" aria-pressed="false">Bank hook &amp; CTA</button>
+          <button data-k="bahan" aria-pressed="false">Bahan konten</button>
           <button data-k="jobdesk" aria-pressed="false">Jobdesk</button>
         </div>
       </div>
 
-      <div id="kNaskah" class="k-grid">
-        <form id="formNaskah" class="k-form" novalidate>
-          <div class="two">
-            <label>Platform<select name="platform"><option>TikTok</option><option>Instagram</option><option>Facebook</option><option>Shopee</option><option>YouTube</option></select></label>
-            <label>Akun brand<select name="akun"></select></label>
+      <div id="kNaskah" class="k-grid k-naskah">
+        <div class="k-side">
+          <div class="k-side-bar">
+            <select id="nFilter" aria-label="Saring platform"><option value="">Semua platform</option><option>TikTok</option><option>Instagram</option><option>Facebook</option><option>Shopee</option><option>YouTube</option></select>
+            <input id="nCari" type="search" placeholder="Cari naskah" aria-label="Cari naskah">
           </div>
-          <label>Judul <small>opsional, untuk nama jobdesk</small><input name="judul" maxlength="120" placeholder="Cara pasang wallsticker sulur"></label>
-          <label>Hook
-            <select name="hookPilih" aria-label="Pilih hook dari bank"></select>
-            <textarea name="hook" rows="2" maxlength="300" placeholder="Pilih dari bank di atas, atau tulis sendiri"></textarea>
-          </label>
-          <div class="k-mini"><button type="button" class="ghost sm" id="nSaveHook">Simpan hook ke bank</button></div>
-          <label>Isi video <small>adegan, teks layar, voiceover</small><textarea name="isi" rows="7" maxlength="8000" placeholder="0-3 detik: dinding kusam&#10;3-8 detik: kupas dan tempel wallsticker&#10;..."></textarea></label>
-          <label>CTA
-            <select name="ctaPilih" aria-label="Pilih CTA dari bank"></select>
-            <textarea name="cta" rows="2" maxlength="300" placeholder="Pilih dari bank di atas, atau tulis sendiri"></textarea>
-          </label>
-          <div class="k-mini"><button type="button" class="ghost sm" id="nSaveCta">Simpan CTA ke bank</button></div>
-          <label>Caption &amp; hashtag <small>opsional</small><textarea name="caption" rows="3" maxlength="2200"></textarea></label>
-          <p class="form-err" id="nErr" role="alert" hidden></p>
-        </form>
-        <div class="k-out">
-          <div class="k-head">
-            <h3>Hasil naskah</h3>
-            <div class="k-acts">
-              <button type="button" class="ghost sm" id="nCopy">Salin semua</button>
-              <button type="button" class="ghost sm" id="nVoice">Buat voiceover</button>
-              <button type="button" class="primary sm" id="nJob">Jadikan jobdesk</button>
-              <button type="button" class="ghost sm" id="nReset">Kosongkan</button>
+          <button type="button" class="primary sm" id="nBaru">+ Naskah baru</button>
+          <ul class="k-nlist" id="nList"></ul>
+        </div>
+        <div class="k-main">
+          <form id="formNaskah" class="k-form" novalidate>
+            <div class="k-head"><h3 id="nTitle">Naskah baru</h3><span class="k-saved" id="nSaved"></span></div>
+            <div class="two">
+              <label>Platform<select name="platform"><option>TikTok</option><option>Instagram</option><option>Facebook</option><option>Shopee</option><option>YouTube</option></select></label>
+              <label>Akun brand<select name="akun"></select></label>
             </div>
-          </div>
-          <pre class="k-preview" id="nPreview"></pre>
+            <label>Judul<input name="judul" maxlength="120" placeholder="Cara pasang wallsticker sulur"></label>
+            <label>Hook
+              <select name="hookPilih" aria-label="Pilih hook dari bank"></select>
+              <textarea name="hook" rows="2" maxlength="300" placeholder="Pilih dari bank di atas, atau tulis sendiri"></textarea>
+            </label>
+            <div class="k-mini"><button type="button" class="ghost sm" id="nSaveHook">Simpan hook ke bank</button></div>
+            <label>Isi video <small>adegan, teks layar, voiceover</small><textarea name="isi" rows="8" maxlength="8000" placeholder="0-3 detik: dinding kusam&#10;3-8 detik: kupas dan tempel wallsticker&#10;..."></textarea></label>
+            <label>CTA
+              <select name="ctaPilih" aria-label="Pilih CTA dari bank"></select>
+              <textarea name="cta" rows="2" maxlength="300" placeholder="Pilih dari bank di atas, atau tulis sendiri"></textarea>
+            </label>
+            <div class="k-mini"><button type="button" class="ghost sm" id="nSaveCta">Simpan CTA ke bank</button></div>
+            <label>Caption &amp; hashtag <small>opsional</small><textarea name="caption" rows="3" maxlength="2200"></textarea></label>
+            <p class="form-err" id="nErr" role="alert" hidden></p>
+            <div class="k-acts">
+              <button type="button" class="primary" id="nSimpan">Simpan naskah</button>
+              <button type="button" class="ghost" id="nJob">Jadikan jobdesk</button>
+              <button type="button" class="ghost" id="nCopy">Salin semua</button>
+              <button type="button" class="ghost" id="nHapus">Sembunyikan</button>
+            </div>
+          </form>
+          <div class="k-read" id="nRead" hidden></div>
         </div>
       </div>
 
@@ -125,6 +132,29 @@
           <div><h3 class="sub">Hook</h3><ul class="k-list" id="bankHook"></ul></div>
           <div><h3 class="sub">CTA</h3><ul class="k-list" id="bankCta"></ul></div>
         </div>
+      </div>
+
+      <div id="kBahan" hidden>
+        <div class="k-upload" id="bhDrop">
+          <div>
+            <b>Tambah bahan konten</b>
+            <span>Foto atau video untuk dipakai tim. Maksimal 50 MB per file. Bisa juga tarik file ke kotak ini.</span>
+          </div>
+          <input id="bhKet" maxlength="300" placeholder="Keterangan (opsional), misalnya motif sulur, buat konten TikTok">
+          <label class="primary sm k-filebtn">Pilih file<input type="file" id="bhFile" accept="image/*,video/*" multiple hidden></label>
+        </div>
+        <p class="form-err" id="bhErr" role="alert" hidden></p>
+        <div class="k-jbar">
+          <div class="seg" id="bhFilter" role="group" aria-label="Saring jenis">
+            <button data-t="semua" class="on" aria-pressed="true">Semua</button>
+            <button data-t="foto" aria-pressed="false">Foto</button>
+            <button data-t="video" aria-pressed="false">Video</button>
+          </div>
+          <input id="bhCari" type="search" placeholder="Cari nama atau keterangan" aria-label="Cari bahan">
+          <span class="grow"></span>
+          <p class="team-sum" id="bhInfo"></p>
+        </div>
+        <div class="k-bahan" id="bhList"></div>
       </div>
 
       <div id="kJob" hidden>

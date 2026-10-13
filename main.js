@@ -96,6 +96,17 @@ function createDashboard() {
     webPreferences: { preload: path.join(__dirname, 'preload.js') }
   });
   dash.once('ready-to-show', () => dash.show());
+  // Unduhan dari aplikasi (bahan konten) langsung disimpan ke Downloads/Olelaa Bahan
+  dash.webContents.session.on('will-download', (e, item) => {
+    const dir = path.join(app.getPath('downloads'), 'Olelaa Bahan');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = item.getFilename().replace(/[\\/:*?"<>|]+/g, '_') || 'bahan';
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let file = path.join(dir, name);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(file);
+    item.once('done', (ev, state) => send('dl-done', { ok: state === 'completed', file, name: path.basename(file) }));
+  });
   setTimeout(() => { if (dash && !dash.isDestroyed() && !dash.isVisible()) dash.show(); }, 4000);
   dash.removeMenu();
   dash.loadFile(path.join(__dirname, 'renderer', 'index.html'));
@@ -361,6 +372,7 @@ ipcMain.handle('vs:save', async (e, name) => {
 /* ---------- AI teks (API kompatibel OpenAI: xKiro, OpenRouter, dll.) untuk naskah konten ----------
    Kunci API disimpan terenkripsi (safeStorage / DPAPI Windows) dan hanya dipakai di proses utama,
    tidak pernah dikirim ke tampilan maupun ke Supabase. */
+ipcMain.handle('dl:show', (e, file) => { const dir = path.join(app.getPath('downloads'), 'Olelaa Bahan'); if (typeof file === 'string' && path.resolve(file).startsWith(dir)) shell.showItemInFolder(file); else shell.openPath(dir); return true; });
 ipcMain.handle('clip:write', (e, t) => { clipboard.writeText(String(t || '').slice(0, 50000)); return true; });
 
 ipcMain.handle('vs:openApp', () => shell.openExternal('https://github.com/debpalash/VoiceStudio/releases/latest'));
