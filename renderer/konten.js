@@ -45,7 +45,16 @@ let kTimer = 0;
 function kontenRemote() { clearTimeout(kTimer); kTimer = setTimeout(kontenLoad, 600); }
 
 let kRole = null;
+// Pengaturan AI & Buat naskah hanya untuk Owner; staff dan Ketua cukup Jobdesk dan Bank hook & CTA.
+const aiForMe = () => !Team.connected || Team.isOwner;
+function paintAiAccess() {
+  const off = !aiForMe();
+  $('#kSeg [data-k="naskah"]').hidden = off;
+  $('#aiSet').hidden = off;
+  if (off && kState.tab === 'naskah') $('#kSeg [data-k="jobdesk"]').click();
+}
 function kontenRender() {
+  paintAiAccess();
   const role = Team.connected && Team.isManager;
   if (role !== kRole) { kRole = role; if (kState.last) paintNaskah(kState.last); }
   paintBadge();
@@ -144,6 +153,7 @@ $('#formNaskah').addEventListener('submit', async (e) => {
   kErr('nErr', '');
   const f = $('#formNaskah');
   if (!f.produk.value.trim()) { kErr('nErr', 'Isi produk atau motifnya dulu.'); f.produk.focus(); return; }
+  if (!aiForMe()) { kErr('nErr', 'Buat naskah hanya untuk Owner.'); return; }
   if (!(await aiPaint())) { kErr('nErr', 'Lengkapi Pengaturan AI dulu (Base URL, model, kunci API).'); return; }
   const hook = kState.bank.find((x) => x.id === f.hook.value);
   const cta = kState.bank.find((x) => x.id === f.cta.value);
@@ -308,9 +318,11 @@ function paintBank() {
       tx.appendChild(node('span', '', x.teks));
       li.appendChild(tx);
       li.appendChild(copyBtn('Salin', x.teks));
-      const use = node('button', 'ghost sm', 'Pakai di naskah'); use.type = 'button';
-      use.onclick = () => { $('#formNaskah')[jenis].value = x.id; $('#kSeg [data-k="naskah"]').click(); };
-      li.appendChild(use);
+      if (aiForMe()) {
+        const use = node('button', 'ghost sm', 'Pakai di naskah'); use.type = 'button';
+        use.onclick = () => { $('#formNaskah')[jenis].value = x.id; $('#kSeg [data-k="naskah"]').click(); };
+        li.appendChild(use);
+      }
       if (Team.isManager) {
         const off = node('button', 'ghost sm', 'Sembunyikan'); off.type = 'button';
         off.onclick = async () => {
