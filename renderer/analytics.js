@@ -61,7 +61,19 @@ function parseCSV(text) {
   return rows.filter((r) => r.some((x) => String(x).trim() !== ''));
 }
 
+let excelReady = null;
+function loadExcel() {
+  if (window.ExcelJS) return Promise.resolve();
+  excelReady ||= new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/exceljs.min.js';
+    s.onload = ok; s.onerror = () => { excelReady = null; fail(new Error('Pustaka Excel gagal dimuat.')); };
+    document.head.appendChild(s);
+  });
+  return excelReady;
+}
 async function parseXLSX(base64) {
+  await loadExcel();
   const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(bin.buffer);

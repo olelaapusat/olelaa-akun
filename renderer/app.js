@@ -45,6 +45,7 @@ applyTheme(getTheme());
 /* ---------- Tampilan Kantor / Kartu ---------- */
 function applyView(v) {
   document.body.dataset.view = v;
+  window.api.thumbWant({ view: v, liveId });
   document.querySelectorAll('#viewSeg button').forEach((b) => {
     b.classList.toggle('on', b.dataset.v === v);
     b.setAttribute('aria-pressed', b.dataset.v === v);
@@ -436,6 +437,7 @@ function openLive(id) {
   const a = accounts.find((x) => x.id === id); if (!a) return;
   if (st(id).status === 'mati') openAcc(a);
   liveId = id;
+  window.api.thumbWant({ view: document.body.dataset.view, liveId });
   $('#liveName').textContent = a.name;
   paintLive();
   dlgLive.showModal();
@@ -453,7 +455,7 @@ function paintLive() {
 }
 $('#liveTutup').onclick = () => dlgLive.close();
 $('#liveFokus').onclick = () => { const a = accounts.find((x) => x.id === liveId); if (a) openAcc(a); };
-dlgLive.addEventListener('close', () => { liveId = null; });
+dlgLive.addEventListener('close', () => { liveId = null; window.api.thumbWant({ view: document.body.dataset.view, liveId }); });
 
 /* ---------- Kantor: latar sendiri + atur posisi ---------- */
 function paintOfficeBar() {

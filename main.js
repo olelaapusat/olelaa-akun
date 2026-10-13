@@ -92,8 +92,11 @@ function createDashboard() {
   dash = new BrowserWindow({
     width: 1280, height: 820, minWidth: 900, minHeight: 600,
     title: 'Olelaa Akun', backgroundColor: '#0f1115', icon: APP_ICON,
+    show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js') }
   });
+  dash.once('ready-to-show', () => dash.show());
+  setTimeout(() => { if (dash && !dash.isDestroyed() && !dash.isVisible()) dash.show(); }, 4000);
   dash.removeMenu();
   dash.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   dash.on('closed', () => {
@@ -102,16 +105,27 @@ function createDashboard() {
   });
 }
 
+// Gambar layar akun hanya diambil kalau memang sedang dilihat:
+// - jendela "lihat layar" terbuka untuk akun itu: tiap 1 detik, ukuran besar
+// - tampilan Kartu: tiap 4 detik, ukuran kecil
+// Selain itu tidak mengambil apa-apa, supaya PC tetap ringan.
+let thumbWant = { view: 'kantor', liveId: null };
+ipcMain.on('thumb:want', (e, w) => { thumbWant = { view: String(w?.view || ''), liveId: w?.liveId || null }; });
 function startLiveView(id, win) {
   stopLiveView(id);
+  let tick = 0, busy = false;
   const t = setInterval(async () => {
-    if (win.isDestroyed() || win.isMinimized()) return;
+    tick++;
+    if (busy || win.isDestroyed() || win.isMinimized()) return;
+    if (!dash || dash.isDestroyed() || dash.isMinimized() || !dash.isVisible()) return;
+    const live = thumbWant.liveId === id;
+    if (!live && !(thumbWant.view === 'kartu' && tick % 4 === 1)) return;
+    busy = true;
     try {
       const img = await win.webContents.capturePage();
-      if (img.isEmpty()) return;
-      send('acc-thumb', { id, data: img.resize({ width: 1100 }).toJPEG(72).toString('base64') });
-    } catch {}
-  }, 2000);
+      if (!img.isEmpty()) send('acc-thumb', { id, data: img.resize({ width: live ? 1100 : 480 }).toJPEG(live ? 72 : 60).toString('base64') });
+    } catch {} finally { busy = false; }
+  }, 1000);
   timers.set(id, t);
 }
 function stopLiveView(id) {

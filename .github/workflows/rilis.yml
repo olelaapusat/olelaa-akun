@@ -28,9 +28,12 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Olelaa Akun ${{ steps.versi.outputs.tag }}
           overwrite_files: true
-          files: dist/OlelaaAkun-Portable.exe
+          files: |
+            dist/OlelaaAkun-Setup.exe
+            dist/OlelaaAkun-Portable.exe
           body: |
-            Download **OlelaaAkun-Portable.exe** di bawah, lalu klik dua kali. Tidak perlu install.
-            Kalau muncul "Windows protected your PC", klik More info lalu Run anyway.
+            **Disarankan: OlelaaAkun-Setup.exe** (dipasang sekali, buka aplikasinya jauh lebih cepat). Klik dua kali, tunggu beberapa detik, ikon Olelaa Akun muncul di desktop.
+            OlelaaAkun-Portable.exe tetap ada untuk yang tidak mau install, tapi tiap dibuka lebih lambat.
+            Kalau muncul "Windows protected your PC", klik More info lalu Run anyway. Data akun tetap sama untuk kedua versi.
 
             Untuk Mode tim: jalankan file supabase/mode-tim.sql di Supabase SQL Editor (aman dijalankan ulang).
