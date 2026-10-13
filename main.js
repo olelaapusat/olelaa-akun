@@ -291,91 +291,9 @@ ipcMain.handle('perf:pickFile', async () => {
   return { name: path.basename(file), ext: path.extname(file).slice(1).toLowerCase(), base64: fs.readFileSync(file).toString('base64') };
 });
 
-/* ---------- Voiceover lewat VoiceStudio ----------
-   Bawaan: VoiceStudio di komputer ini (127.0.0.1:3900).
-   Komputer tanpa NVIDIA bisa memakai VoiceStudio di komputer lain sekantor:
-   di komputer NVIDIA nyalakan Settings > Sharing & Remote Access, lalu isi alamat + PIN di sini. */
-const VS_DEFAULT = 'http://127.0.0.1:3900';
-function vsCfg() {
-  const c = readJSON('voice.json', {});
-  return { url: typeof c.url === 'string' && c.url ? c.url : VS_DEFAULT, pin: typeof c.pin === 'string' ? c.pin : '' };
-}
-const vsHeaders = (extra = {}) => { const { pin } = vsCfg(); return pin ? { ...extra, 'X-OmniVoice-Pin': pin } : extra; };
-ipcMain.handle('vs:getCfg', () => { const c = vsCfg(); return { url: c.url, pin: c.pin, isDefault: c.url === VS_DEFAULT }; });
-ipcMain.handle('vs:setCfg', (e, c) => {
-  let url = String(c?.url || '').trim().replace(/\/+$/, '');
-  if (!url) url = VS_DEFAULT;
-  if (!/^https?:\/\//i.test(url)) url = 'http://' + url;
-  try { const u = new URL(url); if (!u.port && u.protocol === 'http:') url = `${u.protocol}//${u.hostname}:3900`; } catch { return { ok: false, error: 'Alamat tidak valid. Contoh: 192.168.1.10' }; }
-  const pin = String(c?.pin || '').replace(/\D/g, '').slice(0, 12);
-  writeJSON('voice.json', { url, pin });
-  return { ok: true, url };
-});
-const vsFriendly = (err) => {
-  const m = String(err?.message || err || '');
-  if (/ECONNREFUSED|fetch failed|ENOTFOUND|EHOSTUNREACH|connect/i.test(m)) return vsCfg().url === VS_DEFAULT
-    ? 'VoiceStudio belum berjalan di komputer ini. Buka aplikasi VoiceStudio dulu, atau pakai VoiceStudio di komputer lain (isi alamatnya di bawah).'
-    : `Tidak bisa menghubungi VoiceStudio di ${vsCfg().url}. Pastikan komputer itu menyala, VoiceStudio terbuka, Sharing & Remote Access aktif, dan kedua komputer di jaringan WiFi/LAN yang sama.`;
-  if (/aborted|timeout/i.test(m)) return 'VoiceStudio terlalu lama menjawab. Naskah panjang butuh waktu lebih; coba bagi jadi beberapa bagian.';
-  return m.slice(0, 200) || 'VoiceStudio mengembalikan kesalahan.';
-};
-ipcMain.handle('vs:status', async () => {
-  try {
-    const r = await fetch(vsCfg().url + '/v1/audio/voices', { headers: vsHeaders(), signal: AbortSignal.timeout(5000) });
-    if (r.status === 401 || r.status === 403) return { ok: false, error: 'PIN VoiceStudio salah atau sudah berganti. PIN baru muncul tiap kali Sharing dinyalakan ulang di komputer VoiceStudio.' };
-    if (!r.ok) return { ok: false, error: `VoiceStudio menjawab dengan kode ${r.status}.` };
-    const j = await r.json();
-    const voices = (j.voices || []).filter((v) => v.type === 'profile').map((v) => ({ id: v.voice_id, name: v.name, language: v.language }));
-    return { ok: true, voices };
-  } catch (err) { return { ok: false, error: vsFriendly(err) }; }
-});
-let lastVoice = null;  // { buf, format }
-ipcMain.handle('vs:speak', async (e, req) => {
-  const input = String(req?.text || '').trim();
-  if (!input) return { ok: false, error: 'Naskah masih kosong.' };
-  if (input.length > 4096) return { ok: false, error: 'Naskah lebih dari 4.096 karakter. Bagi jadi beberapa bagian.' };
-  const format = ['mp3', 'wav'].includes(req.format) ? req.format : 'mp3';
-  try {
-    const r = await fetch(vsCfg().url + '/v1/audio/speech', {
-      method: 'POST',
-      headers: vsHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        input, voice: req.voice || 'default', language: req.language || 'id',
-        response_format: format, speed: Math.min(2, Math.max(0.5, Number(req.speed) || 1))
-      }),
-      signal: AbortSignal.timeout(5 * 60 * 1000)
-    });
-    if (r.status === 401 || r.status === 403) return { ok: false, error: 'PIN VoiceStudio salah atau sudah berganti.' };
-    if (!r.ok) {
-      let msg = `VoiceStudio menjawab dengan kode ${r.status}.`;
-      try { const j = await r.json(); msg = j?.error?.message || j?.detail || msg; } catch {}
-      return { ok: false, error: String(msg).slice(0, 300) };
-    }
-    const buf = Buffer.from(await r.arrayBuffer());
-    lastVoice = { buf, format };
-    return { ok: true, format, bytes: buf.length, dataUrl: `data:audio/${format === 'mp3' ? 'mpeg' : 'wav'};base64,` + buf.toString('base64') };
-  } catch (err) { return { ok: false, error: vsFriendly(err) }; }
-});
-ipcMain.handle('vs:save', async (e, name) => {
-  if (!lastVoice) return { ok: false, error: 'Belum ada suara yang dibuat.' };
-  const safe = String(name || 'voiceover').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'voiceover';
-  const r = await dialog.showSaveDialog(dash, {
-    title: 'Simpan voiceover',
-    defaultPath: path.join(app.getPath('downloads'), `${safe}.${lastVoice.format}`),
-    filters: [{ name: lastVoice.format.toUpperCase(), extensions: [lastVoice.format] }]
-  });
-  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
-  fs.writeFileSync(r.filePath, lastVoice.buf);
-  return { ok: true, path: r.filePath };
-});
-
-/* ---------- AI teks (API kompatibel OpenAI: xKiro, OpenRouter, dll.) untuk naskah konten ----------
-   Kunci API disimpan terenkripsi (safeStorage / DPAPI Windows) dan hanya dipakai di proses utama,
-   tidak pernah dikirim ke tampilan maupun ke Supabase. */
+/* ---------- Unduhan bahan & salin teks ---------- */
 ipcMain.handle('dl:show', (e, file) => { const dir = path.join(app.getPath('downloads'), 'Olelaa Bahan'); if (typeof file === 'string' && path.resolve(file).startsWith(dir)) shell.showItemInFolder(file); else shell.openPath(dir); return true; });
 ipcMain.handle('clip:write', (e, t) => { clipboard.writeText(String(t || '').slice(0, 50000)); return true; });
-
-ipcMain.handle('vs:openApp', () => shell.openExternal('https://github.com/debpalash/VoiceStudio/releases/latest'));
 
 ipcMain.handle('accounts:list', () => ({ accounts: loadAccounts(), platforms: PLATFORMS, open: [...wins.keys()] }));
 ipcMain.handle('accounts:goto', (e, acc, label, url) => { gotoAccount(acc, label, url); return true; });

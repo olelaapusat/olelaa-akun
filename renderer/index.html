@@ -20,7 +20,6 @@
   </div>
   <div class="actions">
     <button class="ghost dok-btn" id="btnDokumen" title="Buat surat jalan, invoice, dan penawaran harga. Terbuka di jendela sendiri, terpisah dari akun dan konten.">Surat jalan &amp; invoice</button>
-    <button class="ghost" id="btnVoice">Voiceover</button>
     <button class="ghost" id="btnTim"><i class="tim-dot" id="timDot"></i><span id="timLabel">Mode tim</span></button>
     <button class="ghost" id="btnTema">Tema terang</button>
     <button class="ghost" id="btnTemplate">Template balasan</button>
@@ -297,50 +296,6 @@
   </form>
 </dialog>
 
-<!-- Voiceover lewat VoiceStudio -->
-<dialog id="dlgVoice">
-  <form id="formVoice" novalidate>
-    <h2>Voiceover konten</h2>
-    <p class="vs-state" id="vsState" aria-live="polite">Memeriksa VoiceStudio…</p>
-    <details class="vs-remote" id="vsRemote">
-      <summary>Komputer ini tanpa NVIDIA? Pakai VoiceStudio di komputer lain</summary>
-      <p class="hint">Di komputer yang ada NVIDIA: buka VoiceStudio, Settings &gt; Sharing &amp; Remote Access, nyalakan Network. Catat alamat IP dan PIN 6 angka yang muncul. Kedua komputer harus di WiFi/LAN kantor yang sama.</p>
-      <div class="two">
-        <label>Alamat komputer VoiceStudio<input name="vsUrl" placeholder="contoh: 192.168.1.10" autocomplete="off" spellcheck="false"></label>
-        <label>PIN<input name="vsPin" inputmode="numeric" maxlength="12" placeholder="6 angka" autocomplete="off"></label>
-      </div>
-      <div class="row">
-        <button type="button" class="ghost sm" id="vsLocal">Pakai komputer ini saja</button>
-        <button type="button" class="primary sm" id="vsConnect">Simpan dan sambungkan</button>
-      </div>
-    </details>
-    <label>Naskah <small><span id="vsCount">0</span> / 4.096 karakter</small>
-      <textarea name="text" rows="7" maxlength="4096" placeholder="Tulis naskah voiceover di sini"></textarea>
-    </label>
-    <div class="three">
-      <label>Suara<select name="voice" id="vsVoice"><option value="default">Suara bawaan</option></select></label>
-      <label>Bahasa
-        <select name="language">
-          <option value="id">Indonesia</option><option value="jv">Jawa</option><option value="en">Inggris</option><option value="ms">Melayu</option>
-        </select>
-      </label>
-      <label>Kecepatan <small id="vsSpeedVal">1,0x</small><input name="speed" type="range" min="0.5" max="2" step="0.1" value="1"></label>
-    </div>
-    <label>Nama file<input name="filename" maxlength="60" placeholder="voiceover-wallpaper-motif-kayu"></label>
-    <p class="hint">Pakai suara tiruan hanya dari orang yang sudah memberi izin (misalnya suara Mas sendiri atau staff yang setuju).</p>
-    <div class="vs-result" id="vsResult" hidden>
-      <audio id="vsAudio" controls></audio>
-      <button type="button" class="primary" id="vsSave">Simpan file</button>
-    </div>
-    <p class="form-err" id="vsErr" role="alert" hidden></p>
-    <div class="row">
-      <button type="button" class="ghost" id="vsGet" hidden>Unduh VoiceStudio</button>
-      <button type="button" class="ghost" id="vsRetry">Periksa lagi</button>
-      <button type="button" class="ghost" id="vsTutup">Tutup</button>
-      <button class="primary" id="vsGo">Buat suara</button>
-    </div>
-  </form>
-</dialog>
 
 <!-- Impor data performa -->
 <dialog id="dlgImpor">
@@ -576,6 +531,5 @@
 <script src="tugas.js"></script>
 <script src="konten.js"></script>
 <script src="analytics.js"></script>
-<script src="voice.js"></script>
 </body>
 </html>
