@@ -77,8 +77,12 @@
         <form id="formNaskah" class="k-form" novalidate>
           <details id="aiSet" class="k-ai">
             <summary>Pengaturan AI <span id="aiState" class="k-state"></span></summary>
-            <p class="hint">Isi alamat API yang kompatibel OpenAI (contohnya dari dasbor xKiro, menu API Keys atau Dokumentasi). Kunci disimpan terenkripsi di komputer ini saja, tidak dikirim ke Supabase.</p>
-            <label>Base URL<input name="aiUrl" placeholder="https://api.contoh.com/v1" autocomplete="off" spellcheck="false"></label>
+            <label>Penyedia AI<select name="aiProv">
+              <option value="claude">Claude (Anthropic)</option>
+              <option value="openai">Lainnya, kompatibel OpenAI (misalnya xKiro)</option>
+            </select></label>
+            <p class="hint" id="aiHint"></p>
+            <label id="aiUrlRow">Base URL<input name="aiUrl" placeholder="https://api.contoh.com/v1" autocomplete="off" spellcheck="false"></label>
             <label>Model<input name="aiModel" list="aiModels" placeholder="nama model, misalnya deepseek-v4-flash" autocomplete="off" spellcheck="false"></label>
             <datalist id="aiModels"></datalist>
             <label>Kunci API<input name="aiKey" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off"></label>

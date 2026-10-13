@@ -98,8 +98,10 @@ function paintHookCtaSelects() {
 async function aiPaint() {
   const c = await window.api.aiGetCfg();
   const f = $('#formNaskah');
+  f.aiProv.value = c.url ? c.prov : 'claude';
   f.aiUrl.value = c.url || '';
   f.aiModel.value = c.model || '';
+  aiProvPaint();
   f.aiKey.value = '';
   const ready = c.url && c.model && c.hasKey;
   $('#aiState').textContent = ready ? `siap · ${c.model}` : 'belum diisi';
@@ -107,10 +109,24 @@ async function aiPaint() {
   if (!ready) $('#aiSet').open = true;
   return ready;
 }
+const AI_HINT = {
+  claude: 'Pakai kunci API Claude dari console.anthropic.com (menu API Keys). Ini terpisah dari langganan Claude di HP/web: dibayar per pemakaian dari saldo yang diisi di menu Billing. Kunci disimpan terenkripsi di komputer ini saja.',
+  openai: 'Isi alamat API yang kompatibel OpenAI (misalnya dari dasbor xKiro). Kunci disimpan terenkripsi di komputer ini saja, tidak dikirim ke Supabase.'
+};
+function aiProvPaint() {
+  const f = $('#formNaskah');
+  const claude = f.aiProv.value === 'claude';
+  $('#aiHint').textContent = AI_HINT[f.aiProv.value];
+  $('#aiUrlRow').hidden = claude;
+  if (claude) { f.aiUrl.value = 'https://api.anthropic.com/v1'; if (!/^claude-/.test(f.aiModel.value)) f.aiModel.value = 'claude-sonnet-5-5'; }
+  else if (/anthropic\.com/.test(f.aiUrl.value)) { f.aiUrl.value = ''; if (/^claude-/.test(f.aiModel.value)) f.aiModel.value = ''; }
+  f.aiModel.placeholder = claude ? 'claude-sonnet-5-5' : 'nama model, misalnya deepseek-v4-flash';
+}
+$('#formNaskah').aiProv.addEventListener('change', aiProvPaint);
 $('#aiSave').onclick = async () => {
   kErr('aiErr', '');
   const f = $('#formNaskah');
-  const r = await window.api.aiSetCfg({ url: f.aiUrl.value, model: f.aiModel.value, key: f.aiKey.value });
+  const r = await window.api.aiSetCfg({ prov: f.aiProv.value, url: f.aiUrl.value, model: f.aiModel.value, key: f.aiKey.value });
   if (!r.ok) { kErr('aiErr', r.error); return; }
   if (await aiPaint()) $('#aiSet').open = false;
 };
@@ -118,7 +134,7 @@ $('#aiList').onclick = async () => {
   kErr('aiErr', '');
   const f = $('#formNaskah');
   if (f.aiUrl.value || f.aiKey.value) {
-    const s = await window.api.aiSetCfg({ url: f.aiUrl.value, model: f.aiModel.value || 'belum-dipilih', key: f.aiKey.value });
+    const s = await window.api.aiSetCfg({ prov: f.aiProv.value, url: f.aiUrl.value, model: f.aiModel.value || 'belum-dipilih', key: f.aiKey.value });
     if (!s.ok) { kErr('aiErr', s.error); return; }
   }
   const r = await window.api.aiModels();
