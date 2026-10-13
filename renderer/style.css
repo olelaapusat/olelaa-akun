@@ -749,3 +749,8 @@ input:disabled, select:disabled, textarea:disabled { opacity: .7; cursor: not-al
 #teamSeg[hidden] { display: none; }
 body[data-view="tim"] .team { padding-top: 8px; }
 .dok-btn { border-color: var(--accent); color: var(--accent); }
+.k-preview { margin: 12px 0 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.6 Consolas, ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; min-height: 240px; }
+.k-mini { display: flex; justify-content: flex-end; margin-top: -6px; }
+.k-form label select + textarea { margin-top: 2px; }
+#bPlatFilter { align-self: flex-start; display: inline-flex; margin: 0 0 10px; }
+#kBank { display: flex; flex-direction: column; }

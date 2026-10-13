@@ -1,14 +1,17 @@
 /*
-  Studio Konten:
-  - Buat naskah: AI (API kompatibel OpenAI, misalnya xKiro) menyusun hook, adegan, prompt video, CTA, caption.
-  - Bank hook & CTA: dipakai bersama satu tim (tabel oa_konten_bank).
+  Studio Konten (manual, tanpa AI berbayar):
+  - Susun naskah: pilih hook & CTA dari bank (sesuai platform), tulis isi video, caption, lalu salin / jadikan jobdesk.
+  - Bank hook & CTA: diisi sendiri, per platform, dipakai bersama satu tim (tabel oa_konten_bank).
   - Jobdesk: Owner/Ketua membagi pekerjaan konten ke staff (oa_jobdesk), jenisnya bisa ditambah (oa_jobdesk_jenis).
 */
 const JOB_STATUS = { baru: 'Baru', dikerjakan: 'Dikerjakan', review: 'Perlu review', selesai: 'Selesai', batal: 'Dibatalkan' };
-const kState = { tab: 'naskah', bank: [], jenis: [], jobs: [], filter: 'aktif', staffFilter: 'semua', last: null, loading: false };
+const K_PLATFORMS = ['TikTok', 'Instagram', 'Facebook', 'Shopee', 'YouTube'];
+const kState = { tab: 'naskah', bank: [], jenis: [], jobs: [], filter: 'aktif', staffFilter: 'semua', bankPlat: 'Semua', loading: false };
 const kErr = (id, m) => { const e = $('#' + id); e.textContent = m || ''; e.hidden = !m; };
 const node = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const platOf = (x) => x.platform || 'Semua';
+const cocokPlat = (x, plat) => !plat || plat === 'Semua' || platOf(x) === 'Semua' || platOf(x) === plat;
 
 /* ---------- Sub-tab ---------- */
 $('#kSeg').addEventListener('click', (e) => {
@@ -35,7 +38,7 @@ async function kontenLoad() {
     ]);
     if (b.error || j.error || d.error) {
       const err = b.error || j.error || d.error;
-      kErr('bErr', Team.friendly(err)); kErr('nErr', ''); $('#jInfo').textContent = Team.friendly(err);
+      kErr('bErr', Team.friendly(err)); $('#jInfo').textContent = Team.friendly(err);
     }
     kState.bank = b.data || []; kState.jenis = j.data || []; kState.jobs = d.data || [];
   } finally { kState.loading = false; }
@@ -44,25 +47,13 @@ async function kontenLoad() {
 let kTimer = 0;
 function kontenRemote() { clearTimeout(kTimer); kTimer = setTimeout(kontenLoad, 600); }
 
-let kRole = null;
-// Pengaturan AI & Buat naskah hanya untuk Owner; staff dan Ketua cukup Jobdesk dan Bank hook & CTA.
-const aiForMe = () => !Team.connected || Team.isOwner;
-function paintAiAccess() {
-  const off = !aiForMe();
-  $('#kSeg [data-k="naskah"]').hidden = off;
-  $('#aiSet').hidden = off;
-  if (off && kState.tab === 'naskah') $('#kSeg [data-k="jobdesk"]').click();
-}
 function kontenRender() {
-  paintAiAccess();
-  const role = Team.connected && Team.isManager;
-  if (role !== kRole) { kRole = role; if (kState.last) paintNaskah(kState.last); }
   paintBadge();
   paintHookCtaSelects();
   paintAkunSelect($('#formNaskah').akun, true);
+  $('#nJob').hidden = !(Team.connected && Team.isManager);
   if (kState.tab === 'bank') paintBank();
   if (kState.tab === 'jobdesk') paintJobs();
-  if (kState.tab === 'naskah' && !kState.last && !$('#nOut').children.length) paintNaskahEmpty();
 }
 
 function paintBadge() {
@@ -82,148 +73,84 @@ function paintAkunSelect(sel, withAny) {
   if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
 }
 
+// Pilihan hook & CTA mengikuti platform yang dipilih (plus yang ditandai "Semua platform")
 function paintHookCtaSelects() {
   const f = $('#formNaskah');
+  const plat = f.platform.value;
   for (const jenis of ['hook', 'cta']) {
-    const sel = f[jenis];
-    const keep = sel.value;
+    const sel = f[jenis + 'Pilih'];
     sel.innerHTML = '';
-    sel.appendChild(new Option('Biar AI buatkan', ''));
-    kState.bank.filter((x) => x.jenis === jenis).forEach((x) => sel.appendChild(new Option(`${x.kategori}: ${x.teks}`.slice(0, 110), x.id)));
-    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+    const list = kState.bank.filter((x) => x.jenis === jenis && cocokPlat(x, plat));
+    sel.appendChild(new Option(list.length ? `Pilih dari bank (${list.length})` : (Team.connected ? 'Bank masih kosong untuk platform ini' : 'Hubungkan Mode tim untuk memakai bank'), ''));
+    list.forEach((x) => sel.appendChild(new Option(`${x.kategori}: ${x.teks}`.slice(0, 110), x.id)));
   }
 }
 
-/* ---------- Pengaturan AI ---------- */
-async function aiPaint() {
-  const c = await window.api.aiGetCfg();
-  const f = $('#formNaskah');
-  f.aiProv.value = c.url ? c.prov : 'claude';
-  f.aiUrl.value = c.url || '';
-  f.aiModel.value = c.model || '';
-  aiProvPaint();
-  f.aiKey.value = '';
-  const ready = c.url && c.model && c.hasKey;
-  $('#aiState').textContent = ready ? `siap · ${c.model}` : 'belum diisi';
-  $('#aiState').classList.toggle('ok', !!ready);
-  if (!ready) $('#aiSet').open = true;
-  return ready;
-}
-const AI_HINT = {
-  claude: 'Pakai kunci API Claude dari console.anthropic.com (menu API Keys). Ini terpisah dari langganan Claude di HP/web: dibayar per pemakaian dari saldo yang diisi di menu Billing. Kunci disimpan terenkripsi di komputer ini saja.',
-  openai: 'Isi alamat API yang kompatibel OpenAI (misalnya dari dasbor xKiro). Kunci disimpan terenkripsi di komputer ini saja, tidak dikirim ke Supabase.'
-};
-function aiProvPaint() {
-  const f = $('#formNaskah');
-  const claude = f.aiProv.value === 'claude';
-  $('#aiHint').textContent = AI_HINT[f.aiProv.value];
-  $('#aiUrlRow').hidden = claude;
-  if (claude) { f.aiUrl.value = 'https://api.anthropic.com/v1'; if (!/^claude-/.test(f.aiModel.value)) f.aiModel.value = 'claude-sonnet-5-5'; }
-  else if (/anthropic\.com/.test(f.aiUrl.value)) { f.aiUrl.value = ''; if (/^claude-/.test(f.aiModel.value)) f.aiModel.value = ''; }
-  f.aiModel.placeholder = claude ? 'claude-sonnet-5-5' : 'nama model, misalnya deepseek-v4-flash';
-}
-$('#formNaskah').aiProv.addEventListener('change', aiProvPaint);
-$('#aiSave').onclick = async () => {
-  kErr('aiErr', '');
-  const f = $('#formNaskah');
-  const r = await window.api.aiSetCfg({ prov: f.aiProv.value, url: f.aiUrl.value, model: f.aiModel.value, key: f.aiKey.value });
-  if (!r.ok) { kErr('aiErr', r.error); return; }
-  if (await aiPaint()) $('#aiSet').open = false;
-};
-$('#aiList').onclick = async () => {
-  kErr('aiErr', '');
-  const f = $('#formNaskah');
-  if (f.aiUrl.value || f.aiKey.value) {
-    const s = await window.api.aiSetCfg({ prov: f.aiProv.value, url: f.aiUrl.value, model: f.aiModel.value || 'belum-dipilih', key: f.aiKey.value });
-    if (!s.ok) { kErr('aiErr', s.error); return; }
-  }
-  const r = await window.api.aiModels();
-  if (!r.ok) { kErr('aiErr', r.error); return; }
-  $('#aiModels').innerHTML = '';
-  r.models.forEach((m) => $('#aiModels').appendChild(new Option(m, m)));
-  kErr('aiErr', '');
-  $('#aiState').textContent = `${r.models.length} model tersedia, ketik atau pilih di kolom Model`;
-};
-
-/* ---------- Buat naskah ---------- */
-const SYSTEM = `Kamu penulis naskah video pendek untuk toko dekorasi rumah di Indonesia (wallsticker, wallpaper, wallfoam, panel dinding).
-Tulis dalam Bahasa Indonesia santai, sopan, mudah dipahami pembeli umum.
-Aturan wajib:
-- Jangan membuat testimoni palsu, jangan mengaku sebagai pembeli, jangan menulis ulasan atau angka penjualan karangan.
-- Jangan membuat klaim yang tidak bisa dibuktikan (misalnya "paling murah se-Indonesia", "tahan 10 tahun") kecuali tertulis di catatan.
-- "teks_layar" maksimal 6 kata per adegan.
-- "prompt_video" dalam bahasa Inggris untuk generator video AI (Google Veo): vertical 9:16, maksimal 8 detik, realistis, tangan dan alat pasang terlihat jelas bila adegan memasang, tulis "exactly the attached pattern" bila motif tampil, tanpa teks di dalam video, tanpa orang berbicara.
-- Jumlah total detik semua adegan sama dengan durasi yang diminta.
-Jawab HANYA dengan JSON valid persis dengan skema:
-{"judul": string, "hook": [string, string, string], "adegan": [{"detik": "0-3", "visual": string, "teks_layar": string, "voiceover": string, "prompt_video": string}], "cta": string, "caption": string, "hashtag": [string]}`;
-
-function parseJSON(text) {
-  let t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '');
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  if (a >= 0 && b > a) t = t.slice(a, b + 1);
-  return JSON.parse(t);
-}
-
-$('#formNaskah').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  kErr('nErr', '');
-  const f = $('#formNaskah');
-  if (!f.produk.value.trim()) { kErr('nErr', 'Isi produk atau motifnya dulu.'); f.produk.focus(); return; }
-  if (!aiForMe()) { kErr('nErr', 'Buat naskah hanya untuk Owner.'); return; }
-  if (!(await aiPaint())) { kErr('nErr', 'Lengkapi Pengaturan AI dulu (Base URL, model, kunci API).'); return; }
-  const hook = kState.bank.find((x) => x.id === f.hook.value);
-  const cta = kState.bank.find((x) => x.id === f.cta.value);
+/* ---------- Susun naskah (manual) ---------- */
+const formNaskah = $('#formNaskah');
+const DRAFT_KEY = 'naskah-manual';
+function naskahData() {
+  const f = formNaskah;
   const [plat, akun] = (f.akun.value || '|').split('|');
-  const ask = [
-    `Produk / motif: ${f.produk.value.trim()}`,
-    akun ? `Akun brand: ${akun} (${platforms[plat]?.name || plat})` : '',
-    `Platform tujuan: ${f.platform.value}`,
-    `Gaya konten: ${f.gaya.value}`,
-    `Durasi total: ${f.durasi.value} detik`,
-    hook ? `Gunakan hook ini persis sebagai hook pertama: "${hook.teks}"` : 'Buatkan 3 pilihan hook yang berbeda gaya (pertanyaan, masalah, hasil).',
-    cta ? `Gunakan CTA ini persis: "${cta.teks}"` : 'Buatkan CTA yang mengajak klik keranjang atau tanya di chat, tanpa memaksa.',
-    f.catatan.value.trim() ? `Catatan: ${f.catatan.value.trim()}` : ''
-  ].filter(Boolean).join('\n');
-  const btn = $('#nGo');
-  btn.disabled = true; btn.textContent = 'AI sedang menulis…';
-  $('#nOut').innerHTML = '';
-  $('#nOut').appendChild(node('div', 'empty', 'Sedang menyusun naskah. Biasanya 10 sampai 40 detik.'));
-  try {
-    const r = await window.api.aiChat({ json: true, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: ask }] });
-    if (!r.ok) { kErr('nErr', r.error); paintNaskahEmpty(); return; }
-    let data;
-    try { data = parseJSON(r.text); } catch { kErr('nErr', 'Jawaban AI tidak terbaca. Klik Buat naskah sekali lagi, atau coba model lain.'); paintNaskahEmpty(); return; }
-    data.adegan = Array.isArray(data.adegan) ? data.adegan : [];
-    data.hook = (Array.isArray(data.hook) ? data.hook : [data.hook]).filter(Boolean).map(String);
-    data.hashtag = (Array.isArray(data.hashtag) ? data.hashtag : String(data.hashtag || '').split(/\s+/)).filter(Boolean).map(String);
-    data.meta = { produk: f.produk.value.trim(), akun, platform: plat, gaya: f.gaya.value, durasi: f.durasi.value };
-    kState.last = data;
-    try { localStorage.setItem('naskah-terakhir', JSON.stringify(data)); } catch {}
-    for (const x of [hook, cta]) if (x) Team.from('oa_konten_bank').update({ dipakai: (x.dipakai || 0) + 1 }).eq('id', x.id).then(() => {});
-    paintNaskah(data);
-  } finally { btn.disabled = false; btn.textContent = 'Buat naskah'; }
-});
-
-function paintNaskahEmpty() {
-  const out = $('#nOut');
-  out.innerHTML = '';
-  const e = node('div', 'empty');
-  e.appendChild(node('b', '', 'Naskah muncul di sini'));
-  e.appendChild(document.createTextNode('Isi produk dan pilih gaya konten, lalu klik Buat naskah. Hasilnya berisi pilihan hook, adegan per detik, prompt video untuk Flow, CTA, caption, dan hashtag.'));
-  out.appendChild(e);
+  return {
+    judul: f.judul.value.trim(), platform: f.platform.value, akun, akunPlat: plat,
+    hook: f.hook.value.trim(), isi: f.isi.value.trim(), cta: f.cta.value.trim(), caption: f.caption.value.trim()
+  };
 }
-
-function naskahText(d) {
-  const lines = [`JUDUL: ${d.judul || ''}`, '', 'HOOK:', ...d.hook.map((h, i) => `${i + 1}. ${h}`), '', 'ADEGAN:'];
-  d.adegan.forEach((a, i) => {
-    lines.push(`${i + 1}) ${a.detik || ''} detik`);
-    if (a.visual) lines.push(`   Visual: ${a.visual}`);
-    if (a.teks_layar) lines.push(`   Teks layar: ${a.teks_layar}`);
-    if (a.voiceover) lines.push(`   Voiceover: ${a.voiceover}`);
-    if (a.prompt_video) lines.push(`   Prompt video: ${a.prompt_video}`);
-  });
-  lines.push('', `CTA: ${d.cta || ''}`, '', `CAPTION: ${d.caption || ''}`, d.hashtag.join(' '));
-  return lines.join('\n');
+function naskahText(d = naskahData()) {
+  const out = [];
+  if (d.judul) out.push(`JUDUL: ${d.judul}`);
+  out.push(`PLATFORM: ${d.platform}${d.akun ? ` · ${d.akun}` : ''}`, '', `HOOK: ${d.hook || '-'}`, '', 'ISI VIDEO:', d.isi || '-', '', `CTA: ${d.cta || '-'}`);
+  if (d.caption) out.push('', `CAPTION: ${d.caption}`);
+  return out.join('\n');
+}
+function paintNaskahPreview() {
+  const d = naskahData();
+  $('#nPreview').textContent = naskahText(d);
+  const ada = d.hook || d.isi || d.cta;
+  for (const id of ['nCopy', 'nVoice', 'nJob']) $('#' + id).disabled = !ada;
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...d, akunVal: formNaskah.akun.value })); } catch {}
+}
+formNaskah.addEventListener('input', paintNaskahPreview);
+formNaskah.addEventListener('change', (e) => {
+  if (e.target.name === 'platform') paintHookCtaSelects();
+  for (const jenis of ['hook', 'cta']) {
+    if (e.target.name === jenis + 'Pilih' && e.target.value) {
+      const x = kState.bank.find((b) => b.id === e.target.value);
+      if (x) { formNaskah[jenis].value = x.teks; formNaskah[jenis].dataset.bank = x.id; }
+      e.target.value = '';
+    }
+  }
+  paintNaskahPreview();
+});
+formNaskah.addEventListener('submit', (e) => e.preventDefault());
+function hitungDipakai() {
+  const d = naskahData();
+  for (const jenis of ['hook', 'cta']) {
+    const x = kState.bank.find((b) => b.id === formNaskah[jenis].dataset.bank && b.teks === d[jenis]);
+    if (x && Team.connected) { Team.from('oa_konten_bank').update({ dipakai: (x.dipakai || 0) + 1 }).eq('id', x.id).then(() => {}); x.dipakai = (x.dipakai || 0) + 1; }
+    delete formNaskah[jenis].dataset.bank;
+  }
+}
+$('#nCopy').onclick = async () => { await window.api.copy(naskahText()); hitungDipakai(); const b = $('#nCopy'), o = b.textContent; b.textContent = 'Tersalin'; setTimeout(() => { b.textContent = o; }, 1200); };
+$('#nVoice').onclick = () => {
+  const d = naskahData();
+  $('#btnVoice').click();
+  formVoice.text.value = [d.hook, d.isi, d.cta].filter(Boolean).join(' ').slice(0, 4096);
+  formVoice.text.dispatchEvent(new Event('input'));
+};
+$('#nJob').onclick = () => {
+  const d = naskahData();
+  hitungDipakai();
+  openJob(null, { judul: d.judul || (d.hook || 'Konten').slice(0, 80), jenis: kState.jenis.find((x) => x.aktif)?.nama, naskah: naskahText(d), akun: formNaskah.akun.value });
+};
+$('#nReset').onclick = () => {
+  if ((formNaskah.isi.value || formNaskah.hook.value) && !confirm('Kosongkan naskah ini?')) return;
+  for (const n of ['judul', 'hook', 'isi', 'cta', 'caption']) formNaskah[n].value = '';
+  paintNaskahPreview();
+};
+for (const jenis of ['hook', 'cta']) {
+  $(`#nSave${jenis === 'hook' ? 'Hook' : 'Cta'}`).onclick = (e) => saveToBank(jenis, formNaskah[jenis].value, e.target);
 }
 const copyBtn = (label, text) => {
   const b = node('button', 'ghost sm', label);
@@ -232,113 +159,53 @@ const copyBtn = (label, text) => {
   return b;
 };
 async function saveToBank(jenis, teks, btn) {
+  kErr('nErr', '');
+  teks = String(teks || '').trim();
+  if (teks.length < 3) { kErr('nErr', `Tulis ${jenis === 'hook' ? 'hook' : 'CTA'}-nya dulu.`); return; }
   if (!Team.connected) { kErr('nErr', 'Hubungkan Mode tim dulu supaya bank hook & CTA bisa dipakai bersama.'); return; }
-  const kategori = (kState.last?.meta?.gaya || 'Umum').split(' (')[0].slice(0, 40);
+  if (kState.bank.some((x) => x.jenis === jenis && x.teks.toLowerCase() === teks.toLowerCase())) { kErr('nErr', 'Teks itu sudah ada di bank.'); return; }
   btn.disabled = true;
-  const { error } = await Team.from('oa_konten_bank').insert({ jenis, teks: String(teks).slice(0, 300), kategori, dibuat_oleh: Team.uid });
-  if (error) { btn.disabled = false; kErr('nErr', Team.friendly(error)); return; }
-  btn.textContent = 'Tersimpan';
+  const { error } = await Team.from('oa_konten_bank').insert({ jenis, teks: teks.slice(0, 300), kategori: 'Umum', platform: formNaskah.platform.value, dibuat_oleh: Team.uid });
+  btn.disabled = false;
+  if (error) { kErr('nErr', Team.friendly(error)); return; }
+  const o = btn.textContent; btn.textContent = 'Tersimpan'; setTimeout(() => { btn.textContent = o; }, 1500);
   kontenLoad();
 }
 
-function paintNaskah(d) {
-  const out = $('#nOut');
-  out.innerHTML = '';
-  const head = node('div', 'k-head');
-  head.appendChild(node('h3', '', d.judul || 'Naskah'));
-  const acts = node('div', 'k-acts');
-  acts.appendChild(copyBtn('Salin semua', () => naskahText(d)));
-  const vo = node('button', 'ghost sm', 'Buat voiceover');
-  vo.type = 'button';
-  vo.onclick = () => {
-    const teks = [d.hook[0], ...d.adegan.map((a) => a.voiceover), d.cta].filter(Boolean).join(' ');
-    $('#btnVoice').click();
-    formVoice.text.value = teks.slice(0, 4096);
-    formVoice.text.dispatchEvent(new Event('input'));
-  };
-  acts.appendChild(vo);
-  if (Team.connected && Team.isManager) {
-    const jb = node('button', 'primary sm', 'Jadikan jobdesk');
-    jb.type = 'button';
-    jb.onclick = () => openJob(null, { judul: d.judul, jenis: 'Buat video AI', naskah: naskahText(d), akun: d.meta?.akun ? `${d.meta.platform}|${d.meta.akun}` : '' });
-    acts.appendChild(jb);
-  }
-  head.appendChild(acts);
-  out.appendChild(head);
-
-  out.appendChild(node('h4', 'k-h', 'Pilihan hook'));
-  const hl = node('ul', 'k-list');
-  d.hook.forEach((h) => {
-    const li = node('li');
-    li.appendChild(node('span', 'k-text', h));
-    const s = node('button', 'ghost sm', 'Simpan ke bank'); s.type = 'button';
-    s.onclick = () => saveToBank('hook', h, s);
-    li.appendChild(s);
-    hl.appendChild(li);
-  });
-  out.appendChild(hl);
-
-  out.appendChild(node('h4', 'k-h', 'Adegan'));
-  d.adegan.forEach((a, i) => {
-    const c = node('div', 'k-scene');
-    const t = node('div', 'k-scene-h');
-    t.appendChild(node('b', '', `Adegan ${i + 1}`));
-    t.appendChild(node('span', 'k-dur', `${a.detik || ''} detik`));
-    c.appendChild(t);
-    if (a.visual) { const p = node('p'); p.appendChild(node('em', '', 'Visual: ')); p.append(a.visual); c.appendChild(p); }
-    if (a.teks_layar) { const p = node('p'); p.appendChild(node('em', '', 'Teks layar: ')); p.append(a.teks_layar); c.appendChild(p); }
-    if (a.voiceover) { const p = node('p'); p.appendChild(node('em', '', 'Voiceover: ')); p.append(a.voiceover); c.appendChild(p); }
-    if (a.prompt_video) {
-      const pv = node('div', 'k-prompt');
-      pv.appendChild(node('code', '', a.prompt_video));
-      pv.appendChild(copyBtn('Salin prompt', a.prompt_video));
-      c.appendChild(pv);
-    }
-    out.appendChild(c);
-  });
-
-  out.appendChild(node('h4', 'k-h', 'CTA'));
-  const cl = node('ul', 'k-list');
-  const li = node('li');
-  li.appendChild(node('span', 'k-text', d.cta || ''));
-  const s = node('button', 'ghost sm', 'Simpan ke bank'); s.type = 'button';
-  s.onclick = () => saveToBank('cta', d.cta, s);
-  li.appendChild(s);
-  cl.appendChild(li);
-  out.appendChild(cl);
-
-  out.appendChild(node('h4', 'k-h', 'Caption dan hashtag'));
-  const cap = node('div', 'k-prompt');
-  const full = `${d.caption || ''}\n\n${d.hashtag.join(' ')}`.trim();
-  cap.appendChild(node('code', '', full));
-  cap.appendChild(copyBtn('Salin caption', full));
-  out.appendChild(cap);
-}
-
 /* ---------- Bank hook & CTA ---------- */
+$('#bPlatFilter').addEventListener('click', (e) => {
+  const p = e.target.closest('button')?.dataset.p; if (!p) return;
+  kState.bankPlat = p;
+  paintBank();
+});
 function paintBank() {
   kErr('bErr', '');
   const on = Team.connected;
   $('#formBank').hidden = !on;
+  $('#bPlatFilter').hidden = !on;
+  document.querySelectorAll('#bPlatFilter button').forEach((b) => { b.classList.toggle('on', b.dataset.p === kState.bankPlat); b.setAttribute('aria-pressed', b.dataset.p === kState.bankPlat); });
+  const shown = kState.bank.filter((x) => kState.bankPlat === 'Semua' || cocokPlat(x, kState.bankPlat));
   $('#bInfo').textContent = on
-    ? `${kState.bank.filter((x) => x.jenis === 'hook').length} hook dan ${kState.bank.filter((x) => x.jenis === 'cta').length} CTA tersimpan untuk seluruh tim. Yang paling sering dipakai di atas.`
+    ? `${shown.filter((x) => x.jenis === 'hook').length} hook dan ${shown.filter((x) => x.jenis === 'cta').length} CTA${kState.bankPlat === 'Semua' ? '' : ` untuk ${kState.bankPlat}`}. Dipakai bersama seluruh tim, yang paling sering dipakai di atas.`
     : 'Bank hook & CTA dipakai bersama satu tim. Hubungkan Mode tim dulu (tombol Mode tim di atas).';
   for (const [jenis, el] of [['hook', $('#bankHook')], ['cta', $('#bankCta')]]) {
     el.innerHTML = '';
-    const list = kState.bank.filter((x) => x.jenis === jenis);
-    if (!list.length) { el.appendChild(node('li', 'none', on ? 'Belum ada. Tambah lewat kolom di atas, atau simpan dari hasil Buat naskah.' : '')); continue; }
+    const list = shown.filter((x) => x.jenis === jenis);
+    if (!list.length) { el.appendChild(node('li', 'none', on ? 'Belum ada. Tambah lewat kolom di atas.' : '')); continue; }
     list.forEach((x) => {
       const li = node('li');
       const tx = node('div', 'k-text');
-      tx.appendChild(node('small', '', `${x.kategori} · dipakai ${x.dipakai}x`));
+      tx.appendChild(node('small', '', `${platOf(x) === 'Semua' ? 'Semua platform' : platOf(x)} · ${x.kategori} · dipakai ${x.dipakai}x`));
       tx.appendChild(node('span', '', x.teks));
       li.appendChild(tx);
       li.appendChild(copyBtn('Salin', x.teks));
-      if (aiForMe()) {
-        const use = node('button', 'ghost sm', 'Pakai di naskah'); use.type = 'button';
-        use.onclick = () => { $('#formNaskah')[jenis].value = x.id; $('#kSeg [data-k="naskah"]').click(); };
-        li.appendChild(use);
-      }
+      const use = node('button', 'ghost sm', 'Pakai di naskah'); use.type = 'button';
+      use.onclick = () => {
+        formNaskah[jenis].value = x.teks; formNaskah[jenis].dataset.bank = x.id;
+        if (platOf(x) !== 'Semua') formNaskah.platform.value = platOf(x);
+        $('#kSeg [data-k="naskah"]').click(); paintNaskahPreview();
+      };
+      li.appendChild(use);
       if (Team.isManager) {
         const off = node('button', 'ghost sm', 'Sembunyikan'); off.type = 'button';
         off.onclick = async () => {
@@ -358,9 +225,11 @@ $('#formBank').addEventListener('submit', async (e) => {
   const f = $('#formBank');
   const teks = f.teks.value.trim();
   if (teks.length < 3) { kErr('bErr', 'Tulis hook atau CTA-nya dulu.'); return; }
-  const { error } = await Team.from('oa_konten_bank').insert({ jenis: f.jenis.value, teks, kategori: f.kategori.value.trim() || 'Umum', dibuat_oleh: Team.uid });
-  if (error) { kErr('bErr', Team.friendly(error)); return; }
+  if (kState.bank.some((x) => x.jenis === f.jenis.value && x.teks.toLowerCase() === teks.toLowerCase() && platOf(x) === f.platform.value)) { kErr('bErr', 'Teks itu sudah ada di bank.'); return; }
+  const { error } = await Team.from('oa_konten_bank').insert({ jenis: f.jenis.value, teks, kategori: f.kategori.value.trim() || 'Umum', platform: f.platform.value, dibuat_oleh: Team.uid });
+  if (error) { kErr('bErr', /platform/.test(error.message || '') ? 'Kolom platform belum ada di Supabase. Jalankan ulang file mode-tim.sql terbaru di SQL Editor.' : Team.friendly(error)); return; }
   f.teks.value = '';
+  f.teks.focus();
   kontenLoad();
 });
 
@@ -558,9 +427,18 @@ $('#formJenis').addEventListener('submit', async (e) => {
 $('#jNew').onclick = () => openJob(null, { jenis: kState.jenis.find((x) => x.aktif)?.nama });
 
 /* ---------- Mulai ---------- */
-appReady.then(async () => {
-  await aiPaint();
-  try { const d = JSON.parse(localStorage.getItem('naskah-terakhir') || 'null'); if (d && Array.isArray(d.adegan)) { kState.last = d; paintNaskah(d); } } catch {}
-  if (!kState.last) paintNaskahEmpty();
+appReady.then(() => {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+    if (d) {
+      for (const n of ['judul', 'hook', 'isi', 'cta', 'caption']) formNaskah[n].value = d[n] || '';
+      if (K_PLATFORMS.includes(d.platform)) formNaskah.platform.value = d.platform;
+      formNaskah.dataset.akun = d.akunVal || '';
+    }
+  } catch {}
+  paintAkunSelect(formNaskah.akun, true);
+  if (formNaskah.dataset.akun) formNaskah.akun.value = formNaskah.dataset.akun;
+  paintHookCtaSelects();
+  paintNaskahPreview();
   setTimeout(kontenLoad, 1500);
 });

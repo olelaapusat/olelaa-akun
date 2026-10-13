@@ -67,7 +67,7 @@
     <section class="konten" id="konten" aria-label="Studio konten">
       <div class="k-bar">
         <div class="seg" id="kSeg" role="group" aria-label="Bagian studio konten">
-          <button data-k="naskah" class="on" aria-pressed="true">Buat naskah</button>
+          <button data-k="naskah" class="on" aria-pressed="true">Susun naskah</button>
           <button data-k="bank" aria-pressed="false">Bank hook &amp; CTA</button>
           <button data-k="jobdesk" aria-pressed="false">Jobdesk</button>
         </div>
@@ -75,54 +75,50 @@
 
       <div id="kNaskah" class="k-grid">
         <form id="formNaskah" class="k-form" novalidate>
-          <details id="aiSet" class="k-ai">
-            <summary>Pengaturan AI <span id="aiState" class="k-state"></span></summary>
-            <label>Penyedia AI<select name="aiProv">
-              <option value="claude">Claude (Anthropic)</option>
-              <option value="openai">Lainnya, kompatibel OpenAI (misalnya xKiro)</option>
-            </select></label>
-            <p class="hint" id="aiHint"></p>
-            <label id="aiUrlRow">Base URL<input name="aiUrl" placeholder="https://api.contoh.com/v1" autocomplete="off" spellcheck="false"></label>
-            <label>Model<input name="aiModel" list="aiModels" placeholder="nama model, misalnya deepseek-v4-flash" autocomplete="off" spellcheck="false"></label>
-            <datalist id="aiModels"></datalist>
-            <label>Kunci API<input name="aiKey" type="password" placeholder="kosongkan kalau tidak diganti" autocomplete="off"></label>
-            <p class="form-err" id="aiErr" role="alert" hidden></p>
-            <div class="row">
-              <button type="button" class="ghost sm" id="aiList">Ambil daftar model</button>
-              <button type="button" class="primary sm" id="aiSave">Simpan</button>
-            </div>
-          </details>
-          <label>Produk / motif<input name="produk" maxlength="150" placeholder="Wallsticker sulur hijau kuning, paket hemat 5 roll"></label>
           <div class="two">
+            <label>Platform<select name="platform"><option>TikTok</option><option>Instagram</option><option>Facebook</option><option>Shopee</option><option>YouTube</option></select></label>
             <label>Akun brand<select name="akun"></select></label>
-            <label>Platform<select name="platform">
-              <option value="TikTok">TikTok</option><option value="Instagram Reels">Instagram Reels</option>
-              <option value="Facebook Reels">Facebook Reels</option><option value="Shopee Video">Shopee Video</option>
-            </select></label>
           </div>
-          <div class="two">
-            <label>Gaya konten<select name="gaya">
-              <option>Cara pasang (tutorial)</option><option>Sebelum dan sesudah</option><option>Promo paket</option>
-              <option>Inspirasi ruangan</option><option>Tips dekorasi</option>
-            </select></label>
-            <label>Durasi<select name="durasi"><option value="15">15 detik</option><option value="30" selected>30 detik</option><option value="45">45 detik</option></select></label>
-          </div>
-          <label>Hook <small>pilih dari bank, atau biarkan AI membuatkan</small><select name="hook"></select></label>
-          <label>CTA <small>pilih dari bank, atau biarkan AI membuatkan</small><select name="cta"></select></label>
-          <label>Catatan tambahan <small>opsional</small><textarea name="catatan" rows="3" maxlength="600" placeholder="Contoh: tekankan tanpa lem, bisa dipasang sendiri, harga mulai 25 ribu"></textarea></label>
+          <label>Judul <small>opsional, untuk nama jobdesk</small><input name="judul" maxlength="120" placeholder="Cara pasang wallsticker sulur"></label>
+          <label>Hook
+            <select name="hookPilih" aria-label="Pilih hook dari bank"></select>
+            <textarea name="hook" rows="2" maxlength="300" placeholder="Pilih dari bank di atas, atau tulis sendiri"></textarea>
+          </label>
+          <div class="k-mini"><button type="button" class="ghost sm" id="nSaveHook">Simpan hook ke bank</button></div>
+          <label>Isi video <small>adegan, teks layar, voiceover</small><textarea name="isi" rows="7" maxlength="8000" placeholder="0-3 detik: dinding kusam&#10;3-8 detik: kupas dan tempel wallsticker&#10;..."></textarea></label>
+          <label>CTA
+            <select name="ctaPilih" aria-label="Pilih CTA dari bank"></select>
+            <textarea name="cta" rows="2" maxlength="300" placeholder="Pilih dari bank di atas, atau tulis sendiri"></textarea>
+          </label>
+          <div class="k-mini"><button type="button" class="ghost sm" id="nSaveCta">Simpan CTA ke bank</button></div>
+          <label>Caption &amp; hashtag <small>opsional</small><textarea name="caption" rows="3" maxlength="2200"></textarea></label>
           <p class="form-err" id="nErr" role="alert" hidden></p>
-          <button class="primary" id="nGo">Buat naskah</button>
         </form>
-        <div class="k-out" id="nOut"></div>
+        <div class="k-out">
+          <div class="k-head">
+            <h3>Hasil naskah</h3>
+            <div class="k-acts">
+              <button type="button" class="ghost sm" id="nCopy">Salin semua</button>
+              <button type="button" class="ghost sm" id="nVoice">Buat voiceover</button>
+              <button type="button" class="primary sm" id="nJob">Jadikan jobdesk</button>
+              <button type="button" class="ghost sm" id="nReset">Kosongkan</button>
+            </div>
+          </div>
+          <pre class="k-preview" id="nPreview"></pre>
+        </div>
       </div>
 
       <div id="kBank" hidden>
         <form id="formBank" class="k-add" novalidate>
           <select name="jenis" aria-label="Jenis"><option value="hook">Hook</option><option value="cta">CTA</option></select>
+          <select name="platform" aria-label="Platform"><option value="Semua">Semua platform</option><option>TikTok</option><option>Instagram</option><option>Facebook</option><option>Shopee</option><option>YouTube</option></select>
           <input name="kategori" maxlength="40" placeholder="Kategori, misalnya Cara pasang" aria-label="Kategori">
           <input name="teks" maxlength="300" placeholder="Tulis hook atau CTA di sini" aria-label="Teks">
           <button class="primary sm">Tambah</button>
         </form>
+        <div class="seg" id="bPlatFilter" role="group" aria-label="Saring platform">
+          <button data-p="Semua" class="on" aria-pressed="true">Semua</button><button data-p="TikTok" aria-pressed="false">TikTok</button><button data-p="Instagram" aria-pressed="false">Instagram</button><button data-p="Facebook" aria-pressed="false">Facebook</button><button data-p="Shopee" aria-pressed="false">Shopee</button><button data-p="YouTube" aria-pressed="false">YouTube</button>
+        </div>
         <p class="form-err" id="bErr" role="alert" hidden></p>
         <p class="team-sum" id="bInfo"></p>
         <div class="k-cols">

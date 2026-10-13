@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 3: + bank hook & CTA, jobdesk konten)
+-- Olelaa Akun: Mode Tim (versi 4: + bank hook & CTA per platform, jobdesk konten)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -176,6 +176,11 @@ create table if not exists public.oa_konten_bank (
   created_at  timestamptz not null default now()
 );
 create index if not exists oa_konten_bank_jenis on public.oa_konten_bank (jenis) where aktif;
+-- hook/CTA per platform (versi 4)
+alter table public.oa_konten_bank add column if not exists platform text not null default 'Semua';
+alter table public.oa_konten_bank drop constraint if exists oa_konten_bank_platform_cek;
+alter table public.oa_konten_bank add constraint oa_konten_bank_platform_cek
+  check (platform in ('Semua', 'TikTok', 'Instagram', 'Facebook', 'Shopee', 'YouTube'));
 
 -- Jenis jobdesk (bisa ditambah Owner/Ketua)
 create table if not exists public.oa_jobdesk_jenis (
