@@ -113,13 +113,7 @@ function renderTeam() {
     $('#floors').appendChild(b);
   }
 
-  // ringkasan nyata
-  const all = [...Team.staff.values()];
-  const onlineAll = all.filter((s) => Team.staffStatus(s.user_id) !== 'mati').length;
-  const aktifAkun = all.reduce((n, s) => n + Team.accountsOf(s.user_id).filter((r) => r.status === 'aktif' || r.status === 'memuat').length, 0);
-  $('#teamSum').textContent = all.length
-    ? `${onlineAll} dari ${all.length} staff online · ${aktifAkun} akun sedang dibuka · klik staff untuk detail`
-    : '';
+  const all = paintTeamSum();
 
   const emptyHTML = all.length
     ? '<div class="empty"><b>Tidak ada staff di saringan ini</b>Pilih "Semua platform" di atas.</div>'
@@ -136,6 +130,17 @@ function onRemote(ev) {
     renderTeam();
     ev.recent.forEach((r) => pushTeamFeed(r, false));
     paintDuty(); paintTugasIfOpen();
+    return;
+  }
+  if (ev.type === 'segar') {
+    // hasil ambil ulang berkala: perbarui status tiap staff tanpa menggambar ulang kantor
+    if (ev.staffChanged) renderTeam();
+    else {
+      Team.staff.forEach((s) => { if (TeamOffice.has(s.user_id)) TeamOffice.setStatus(s.user_id, Team.staffStatus(s.user_id)); });
+      paintTeamSum();
+    }
+    paintTugasIfOpen();
+    if (stfOpen) paintStaff();
     return;
   }
   if (ev.type === 'tugas') { paintDuty(); paintTugasIfOpen(); if (stfOpen) paintStaff(); return; }
@@ -161,6 +166,16 @@ function onRemote(ev) {
   }
 }
 function paintTugasIfOpen() { if (document.body.dataset.view === 'tim' && tugasTab === 'tugas') renderTugas(); }
+// ringkasan nyata (dipakai juga saat ambil ulang berkala, tanpa menggambar ulang kantor)
+function paintTeamSum() {
+  const all = [...Team.staff.values()];
+  const onlineAll = all.filter((s) => Team.staffStatus(s.user_id) !== 'mati').length;
+  const aktifAkun = all.reduce((n, s) => n + Team.accountsOf(s.user_id).filter((r) => r.status === 'aktif' || r.status === 'memuat').length, 0);
+  $('#teamSum').textContent = all.length
+    ? `${onlineAll} dari ${all.length} staff online · ${aktifAkun} akun sedang dibuka · klik staff untuk detail`
+    : '';
+  return all;
+}
 function paintSummaryOnly() { if (document.body.dataset.view === 'tim') renderTeam(); }
 function paintFloorTabs() { if (document.body.dataset.view === 'tim') renderTeam(); }
 

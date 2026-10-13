@@ -15,6 +15,8 @@ const Team = (() => {
   const tugas = new Map();      // id -> baris oa_tugas yang aktif (staff: miliknya saja)
   const kirimHariIni = new Map(); // "staff|akun|platform" -> jumlah Kirim hari ini (Owner/Ketua)
   let bank = null;              // teks bank template tim, null kalau belum ada
+  const seenAkt = new Set();    // id aktivitas yang sudah diproses (realtime atau ambil ulang)
+  let lastAktAt = null, poll = 0, rtStatus = '';
   let dayKey = '';
 
   // Pesan ramah untuk pengguna; error mentah database tidak pernah ditampilkan.
@@ -93,6 +95,8 @@ const Team = (() => {
 
   async function logout() {
     clearInterval(hb);
+    clearInterval(poll);
+    seenAkt.clear(); lastAktAt = null;
     if (chan) { sb.removeChannel(chan); chan = null; }
     try { await sb?.auth.signOut(); } catch {}
     user = null; profile = null; bank = null;
@@ -168,6 +172,7 @@ const Team = (() => {
       (st.data || []).forEach((r) => statuses.set(r.id, r));
       const rc = await sb.from('oa_aktivitas').select('*').order('created_at', { ascending: false }).limit(40);
       recent = (rc.data || []).reverse();
+      recent.forEach(markAkt);
     }
     onRemote({ type: 'reset', recent });
     if (chan) sb.removeChannel(chan);
@@ -193,19 +198,54 @@ const Team = (() => {
           if (p.eventType === 'DELETE') statuses.delete(p.old.id); else statuses.set(p.new.id, p.new);
           onRemote({ type: 'status', staffId: (p.new || p.old).staff_id });
         })
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'oa_aktivitas' }, (p) => {
-          const r = p.new;
-          if (dayKey !== startOfToday().toDateString()) { kirimHariIni.clear(); dayKey = startOfToday().toDateString(); }
-          if (r.pos === 'kirim') kirimHariIni.set(kKey(r), (kirimHariIni.get(kKey(r)) || 0) + 1);
-          onRemote({ type: 'aksi', row: r });
-        });
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'oa_aktivitas' }, (p) => takeAkt(p.new));
     } else {
       // staff: ikuti perubahan profil sendiri (misalnya diangkat jadi Ketua)
       chan = chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'oa_staff', filter: `user_id=eq.${user.id}` }, (p) => {
         if (p.new.peran !== profile.peran) { profile = p.new; start(); onChange(); }
       });
     }
-    chan.subscribe();
+    chan.subscribe((st) => { rtStatus = st; });
+    // Cadangan kalau siaran langsung (realtime) Supabase tidak sampai: ambil ulang data secara berkala.
+    clearInterval(poll);
+    poll = setInterval(refresh, mgr ? 15000 : 60000);
+  }
+
+  function markAkt(r) {
+    seenAkt.add(r.id);
+    if (!lastAktAt || r.created_at > lastAktAt) lastAktAt = r.created_at;
+    if (seenAkt.size > 5000) seenAkt.clear();
+  }
+  function takeAkt(r) {
+    if (!r || seenAkt.has(r.id)) return;
+    markAkt(r);
+    if (dayKey !== startOfToday().toDateString()) { kirimHariIni.clear(); dayKey = startOfToday().toDateString(); }
+    if (r.pos === 'kirim') kirimHariIni.set(kKey(r), (kirimHariIni.get(kKey(r)) || 0) + 1);
+    onRemote({ type: 'aksi', row: r });
+  }
+
+  let refreshing = false;
+  async function refresh() {
+    if (!profile || refreshing) return;
+    refreshing = true;
+    try {
+      await loadTugas();
+      if (!isMgr()) { onRemote({ type: 'tugas' }); return; }
+      const since = lastAktAt || new Date(Date.now() - 3600e3).toISOString();
+      const [s, st, ak] = await Promise.all([
+        sb.from('oa_staff').select('*'),
+        sb.from('oa_status').select('*'),
+        sb.from('oa_aktivitas').select('*').gte('created_at', since).order('created_at', { ascending: true }).limit(200)
+      ]);
+      if (s.error || st.error) return;
+      const before = [...staff.keys()].sort().join();
+      staff.clear(); (s.data || []).forEach((r) => staff.set(r.user_id, r));
+      statuses.clear(); (st.data || []).forEach((r) => statuses.set(r.id, r));
+      const changed = before !== [...staff.keys()].sort().join();
+      onRemote({ type: 'segar', staffChanged: changed });
+      (ak.data || []).forEach(takeAkt);
+    } catch { /* jaringan putus sebentar: coba lagi di putaran berikutnya */ }
+    finally { refreshing = false; }
   }
 
   /* ---------- Tugas balas komentar (Owner & Ketua) ---------- */
@@ -264,6 +304,7 @@ const Team = (() => {
     get myTugas() { return user ? [...tugas.values()].filter((t) => t.staff_id === user.id) : []; },
     get bank() { return bank; },
     get uid() { return user?.id; },
+    get realtime() { return rtStatus; },
     get connected() { return !!profile; },
     get needsProfile() { return !!user && !profile; },
     get isOwner() { return profile?.peran === 'owner'; },
