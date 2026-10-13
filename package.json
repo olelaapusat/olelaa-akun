@@ -1,7 +1,7 @@
 {
   "name": "olelaa-akun",
   "productName": "Olelaa Akun",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Pengelola multi-akun marketplace & sosmed dengan sesi terpisah",
   "main": "main.js",
   "author": "PT Pusat Interior Indonesia",
@@ -28,10 +28,13 @@
       "target": [
         "portable"
       ],
-      "signAndEditExecutable": false
+      "icon": "build/icon.ico"
     },
     "portable": {
       "artifactName": "OlelaaAkun-Portable.exe"
+    },
+    "directories": {
+      "buildResources": "build"
     }
   }
 }

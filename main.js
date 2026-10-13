@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, session, shell, dialog, safeStorage, clipboard } = require('electron');
+const APP_ICON = require('path').join(__dirname, 'renderer', 'assets', 'icon.png');
 const path = require('path');
 const fs = require('fs');
 
@@ -90,7 +91,7 @@ function log(id, status, text) {
 function createDashboard() {
   dash = new BrowserWindow({
     width: 1280, height: 820, minWidth: 900, minHeight: 600,
-    title: 'Olelaa Akun', backgroundColor: '#0f1115',
+    title: 'Olelaa Akun', backgroundColor: '#0f1115', icon: APP_ICON,
     webPreferences: { preload: path.join(__dirname, 'preload.js') }
   });
   dash.removeMenu();
@@ -136,6 +137,7 @@ function openAccount(acc) {
   const win = new BrowserWindow({
     width: 1200, height: 800,
     title: `${acc.name} · ${PLATFORMS[acc.platform]?.name || ''}`,
+    icon: APP_ICON,
     webPreferences
   });
   win.removeMenu();
