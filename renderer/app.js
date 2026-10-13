@@ -46,10 +46,13 @@ applyTheme(getTheme());
 function applyView(v) {
   document.body.dataset.view = v;
   window.api.thumbWant({ view: v, liveId });
+  // Tim sekarang bagian dari Kantor: tombol Kantor tetap menyala saat melihat tim
+  const top = v === 'tim' ? 'kantor' : v;
   document.querySelectorAll('#viewSeg button').forEach((b) => {
-    b.classList.toggle('on', b.dataset.v === v);
-    b.setAttribute('aria-pressed', b.dataset.v === v);
+    b.classList.toggle('on', b.dataset.v === top);
+    b.setAttribute('aria-pressed', b.dataset.v === top);
   });
+  if (typeof paintKantorSeg === 'function') paintKantorSeg();
   if (v === 'kartu') requestAnimationFrame(() => accounts.forEach((a) => { const el = cardEl(a.id); if (el) placeBot(el, a.id); }));
 }
 $('#viewSeg').addEventListener('click', (e) => {
@@ -429,6 +432,7 @@ $('#btnBukaSemua').onclick = async () => {
   const list = accounts.filter((a) => visible(a) && st(a.id).status === 'mati');
   for (const a of list) { openAcc(a); await wait(900); }
 };
+$('#btnDokumen').onclick = () => window.api.openDokumen();
 $('#btnTutupSemua').onclick = () => accounts.forEach((a) => window.api.close(a.id));
 
 /* ---------- Live view besar ---------- */

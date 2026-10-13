@@ -737,3 +737,15 @@ body[data-view="konten"] .office-away, body[data-view="konten"] .duty, body[data
 #dlgJenis .k-add input { flex: 1; }
 input:disabled, select:disabled, textarea:disabled { opacity: .7; cursor: not-allowed; }
 @media (max-width: 900px) { .k-grid, .k-cols { grid-template-columns: 1fr; } }
+
+/* Kantor: Akun saya / Tim / Tugas jadi satu */
+.kantor-switch { padding: 12px 24px 0; }
+.kantor-switch[hidden] { display: none; }
+.kantor-switch .seg { display: inline-flex; }
+.kantor-switch .seg button { border: 0; background: transparent; border-radius: 6px; padding: 6px 14px; font-size: 13px; position: relative; }
+.kantor-switch .seg button.on { background: var(--accent-btn); color: var(--on-accent); }
+.kantor-switch small { font-size: 11.5px; opacity: .8; margin-left: 4px; }
+.kantor-switch button.news::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--err); }
+#teamSeg[hidden] { display: none; }
+body[data-view="tim"] .team { padding-top: 8px; }
+.dok-btn { border-color: var(--accent); color: var(--accent); }

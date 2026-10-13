@@ -19,6 +19,7 @@
     <div class="stat err"><b id="stErr">0</b><span>Error</span></div>
   </div>
   <div class="actions">
+    <button class="ghost dok-btn" id="btnDokumen" title="Buat surat jalan, invoice, dan penawaran harga. Terbuka di jendela sendiri, terpisah dari akun dan konten.">Surat jalan &amp; invoice</button>
     <button class="ghost" id="btnVoice">Voiceover</button>
     <button class="ghost" id="btnTim"><i class="tim-dot" id="timDot"></i><span id="timLabel">Mode tim</span></button>
     <button class="ghost" id="btnTema">Tema terang</button>
@@ -43,6 +44,13 @@
 
 <main class="layout">
   <div class="main-col">
+    <div class="kantor-switch" id="kantorSwitch" hidden>
+      <div class="seg" id="kantorSeg" role="group" aria-label="Isi kantor">
+        <button data-ks="saya" aria-pressed="true" class="on">Akun saya</button>
+        <button data-ks="tim" aria-pressed="false">Tim <small id="ksOnline"></small></button>
+        <button data-ks="tugas" aria-pressed="false">Tugas balas komentar</button>
+      </div>
+    </div>
     <div class="duty" id="duty" hidden role="status">
       <div class="duty-text"><b id="dutyTitle"></b><span id="dutyDesc"></span></div>
       <div class="duty-acts" id="dutyActs"></div>
@@ -150,7 +158,7 @@
     </section>
     <section class="team" id="team" aria-label="Kantor tim">
       <div class="team-bar">
-        <div class="seg" id="teamSeg" role="group" aria-label="Bagian tim">
+        <div class="seg" id="teamSeg" role="group" aria-label="Bagian tim" hidden>
           <button data-t="kantor" class="on" aria-pressed="true">Kantor</button>
           <button data-t="tugas" aria-pressed="false">Tugas balas komentar</button>
         </div>

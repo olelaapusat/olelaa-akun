@@ -16,9 +16,34 @@ function paintTimButton() {
   const on = Team.connected;
   $('#timDot').classList.toggle('on', on);
   $('#timLabel').textContent = on ? `Tim: ${Team.profile.nama}${Team.isManager ? ` (${peranLabel()})` : ''}` : 'Mode tim';
-  $('#viewTim').hidden = !Team.isManager;
+  $('#viewTim').hidden = true;   // Tim sekarang ada di dalam Kantor
   if (!Team.isManager && document.body.dataset.view === 'tim') applyView('kantor');
+  paintKantorSeg();
 }
+
+/* ---------- Kantor: Akun saya / Tim / Tugas dalam satu tempat ---------- */
+let kantorSub = (() => { try { return localStorage.getItem('kantor-isi') || ''; } catch { return ''; } })();
+function paintKantorSeg() {
+  const v = document.body.dataset.view;
+  $('#kantorSwitch').hidden = !(Team.isManager && (v === 'kantor' || v === 'tim'));
+  const cur = v === 'kantor' ? 'saya' : ($('#team').dataset.t === 'tugas' ? 'tugas' : 'tim');
+  document.querySelectorAll('#kantorSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.ks === cur); b.setAttribute('aria-pressed', b.dataset.ks === cur); });
+  if (cur !== 'saya') $('#kantorSeg [data-ks="tim"]').classList.remove('news');
+}
+function goKantor(sub) {
+  kantorSub = sub;
+  try { localStorage.setItem('kantor-isi', sub); localStorage.setItem('tampilan', sub === 'saya' ? 'kantor' : 'tim'); } catch {}
+  if (sub === 'saya' || !Team.isManager) { applyView('kantor'); return; }
+  applyView('tim');
+  floorNews.delete(floor);
+  $(`#teamSeg [data-t="${sub === 'tugas' ? 'tugas' : 'kantor'}"]`).click();
+  paintKantorSeg();
+}
+$('#kantorSeg').addEventListener('click', (e) => { const s = e.target.closest('button')?.dataset.ks; if (s) goKantor(s); });
+// klik "Kantor" di atas: kembali ke isi kantor terakhir yang dipilih (Akun saya / Tim / Tugas)
+$('#viewSeg').addEventListener('click', (e) => {
+  if (e.target.closest('button')?.dataset.v === 'kantor' && Team.isManager && (kantorSub === 'tim' || kantorSub === 'tugas')) goKantor(kantorSub);
+});
 
 function paintTimDialog() {
   timErr('');
@@ -157,6 +182,7 @@ function onRemote(ev) {
   if (ev.type === 'aksi') {
     const r = ev.row;
     pushTeamFeed(r, true);
+    if (document.body.dataset.view !== 'tim') $('#kantorSeg [data-ks="tim"]').classList.add('news');
     if (TeamOffice.has(r.staff_id)) TeamOffice.pulse(r.staff_id, { label: `${r.akun_nama}: ${r.aksi}`, kind: 'ok', st: r.pos });
     else {
       const f = floorOf(r.staff_id);
@@ -172,6 +198,7 @@ function paintTeamSum() {
   const all = [...Team.staff.values()];
   const onlineAll = all.filter((s) => Team.staffStatus(s.user_id) !== 'mati').length;
   const aktifAkun = all.reduce((n, s) => n + Team.accountsOf(s.user_id).filter((r) => r.status === 'aktif' || r.status === 'memuat').length, 0);
+  $('#ksOnline').textContent = all.length ? `${onlineAll}/${all.length} online` : '';
   $('#teamSum').textContent = all.length
     ? `${onlineAll} dari ${all.length} staff online · ${aktifAkun} akun sedang dibuka · klik staff untuk detail`
     : '';
@@ -284,6 +311,8 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     paintTimButton();
     paintDuty();
     if (Team.connected) await Team.syncAll(accounts, (id) => st(id).status);
+    if (Team.isManager && !kantorSub && document.body.dataset.view === 'kantor') goKantor('tim');   // pertama kali: langsung tampilkan tim
+    if (Team.isManager) paintTeamSum();
     if (Team.isManager && document.body.dataset.view === 'tim') { renderTeam(); paintTugasIfOpen(); }
   },
   onRemote

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
   onEvent: (fn) => ipcRenderer.on('acc-event', (e, d) => fn(d)),
   onThumb: (fn) => ipcRenderer.on('acc-thumb', (e, d) => fn(d)),
   thumbWant: (w) => ipcRenderer.send('thumb:want', w),
+  openDokumen: () => ipcRenderer.invoke('dok:open'),
   goto: (acc, label, url) => ipcRenderer.invoke('accounts:goto', acc, label, url),
   type: (id, text) => ipcRenderer.invoke('accounts:type', id, text),
   getTemplates: () => ipcRenderer.invoke('templates:get'),

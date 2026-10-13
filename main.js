@@ -473,5 +473,53 @@ ipcMain.handle('accounts:clearSession', async (e, id) => {
 });
 ipcMain.handle('open-external', (e, url) => shell.openExternal(url));
 
+/* ---------- Dokumen Penjualan (surat jalan, invoice, penawaran) ----------
+   Aplikasi yang sama dengan Dokumen Penjualan Olelaa (exe & link HP), dibuka di jendela terpisah
+   dari akun dan konten. Datanya tetap di Firebase milik toko, jadi sama dengan exe dan HP. */
+const http = require('http');
+const DOK_DIR = path.join(__dirname, 'dokumen');
+const DOK_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.json': 'application/json' };
+let dokPort = 0, dokWin = null, dokServer = null;
+function dokServe() {
+  if (dokPort) return Promise.resolve(dokPort);
+  return new Promise((resolve, reject) => {
+    dokServer = http.createServer((req, res) => {
+      let p = decodeURIComponent(String(req.url || '/').split('?')[0]);
+      if (p === '/') p = '/index.html';
+      const file = path.normalize(path.join(DOK_DIR, p));
+      if (!file.startsWith(DOK_DIR + path.sep)) { res.writeHead(403); return res.end(); }
+      fs.readFile(file, (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': DOK_TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+        res.end(data);
+      });
+    });
+    // port tetap supaya kode koneksi Firebase yang sudah ditempel tetap tersimpan
+    const tryListen = (port) => {
+      dokServer.once('error', (e) => { if (port) tryListen(0); else reject(e); });
+      dokServer.listen(port, '127.0.0.1', () => { dokPort = dokServer.address().port; resolve(dokPort); });
+    };
+    tryListen(48714);
+  });
+}
+async function openDokumen() {
+  if (dokWin && !dokWin.isDestroyed()) { if (dokWin.isMinimized()) dokWin.restore(); dokWin.focus(); return true; }
+  const port = await dokServe();
+  dokWin = new BrowserWindow({
+    width: 1280, height: 860, minWidth: 960, minHeight: 640, title: 'Dokumen Penjualan Olelaa', icon: APP_ICON,
+    backgroundColor: '#eef2f9', show: false,
+    webPreferences: { partition: 'persist:dokumen-penjualan', contextIsolation: true, sandbox: true }
+  });
+  dokWin.removeMenu();
+  dokWin.once('ready-to-show', () => dokWin.show());
+  dokWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  dokWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(`http://localhost:${port}/`)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
+  dokWin.on('page-title-updated', (e) => e.preventDefault());
+  dokWin.on('closed', () => { dokWin = null; });
+  await dokWin.loadURL(`http://localhost:${port}/`);
+  return true;
+}
+ipcMain.handle('dok:open', async () => { try { return await openDokumen(); } catch { return false; } });
+
 app.whenReady().then(createDashboard);
 app.on('window-all-closed', () => app.quit());

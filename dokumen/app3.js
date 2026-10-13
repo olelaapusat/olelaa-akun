@@ -1,0 +1,782 @@
+/* Dokumen Penjualan Olelaa — modal, master data, settings, pdf, event dispatch (part 3) */
+(function(){
+'use strict';
+const D = window.__DPO;
+const {App, DOC_TYPES, ROLES, uid, esc, toNum, rupiah, rupiahPlain, fmtTanggalIndo, todayISO,
+  terbilang, ic, actorLabel, computeItemJumlah, allowedModules} = D;
+
+let modalRoot, toastRootRef;
+
+/* ============================== MODAL ============================== */
+
+function openModal(html){
+  modalRoot = modalRoot || document.getElementById('modalRoot');
+  modalRoot.innerHTML = `<div class="modal-overlay" data-action="overlay-close"><div class="modal-card" role="dialog" aria-modal="true">${html}</div></div>`;
+  modalRoot.classList.add('open');
+}
+function closeModal(){
+  modalRoot = modalRoot || document.getElementById('modalRoot');
+  modalRoot.classList.remove('open');
+  modalRoot.innerHTML = '';
+}
+function openConfirmModal(title, body, onConfirm, confirmLabel, danger){
+  openModal(`
+    <h3>${esc(title)}</h3>
+    <p class="muted-text">${esc(body)}</p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-action="close-modal">Batal</button>
+      <button class="btn ${danger?'btn-danger':'btn-primary'}" id="modalConfirmBtn" type="button">${esc(confirmLabel||'Ya')}</button>
+    </div>
+  `);
+  document.getElementById('modalConfirmBtn').addEventListener('click', onConfirm);
+}
+
+function emptyBlock(iconName, text){
+  return `<div class="empty"><div class="empty-icon">${ic(iconName)}</div><p>${esc(text)}</p></div>`;
+}
+
+/* ============================== PELANGGAN MODULE ============================== */
+
+function renderPelangganModule(){
+  const list = App.pelangganList.slice().sort((a,b)=> (a.nama||'').localeCompare(b.nama||'', 'id'));
+  return `
+    <div class="panel">
+      <div class="panel-head"><div class="flex-spacer"></div>
+        <button class="btn btn-primary" data-action="new-pelanggan">${ic('plus')} Tambah Pelanggan</button>
+      </div>
+      ${list.length===0 ? emptyBlock('users','Belum ada data pelanggan. Tambahkan dari sini, atau langsung dari form dokumen.') : `
+      <div class="tablewrap"><table class="doctable">
+        <thead><tr><th>Nama</th><th>Alamat</th><th>Telepon</th><th>Status</th><th></th></tr></thead>
+        <tbody>${list.map(p=>`
+          <tr>
+            <td><strong>${esc(p.nama)}</strong>${p.npwp?`<div class="muted-text small">NPWP: ${esc(p.npwp)}</div>`:''}</td>
+            <td>${esc(p.alamat||'-')}</td>
+            <td>${esc(p.telepon||'-')}</td>
+            <td>${p.aktif!==false ? '<span class="badge tone-success">Aktif</span>' : '<span class="badge tone-muted">Nonaktif</span>'}</td>
+            <td class="rowactions">
+              <button class="iconbtn" data-action="edit-pelanggan" data-id="${p.id}" title="Edit">${ic('edit')}</button>
+              <button class="iconbtn" data-action="toggle-pelanggan" data-id="${p.id}" data-cur="${p.aktif!==false?'1':'0'}" title="${p.aktif!==false?'Nonaktifkan':'Aktifkan kembali'}">${p.aktif!==false?ic('ban'):ic('check')}</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`}
+    </div>
+  `;
+}
+
+function openPelangganModal(existingId){
+  const existing = existingId ? App.pelangganList.find(p=>p.id===existingId) : null;
+  openModal(`
+    <h3>${existing ? 'Edit Pelanggan' : 'Pelanggan Baru'}</h3>
+    <div class="field field-full"><label>Nama</label><input type="text" id="m_p_nama" value="${esc(existing?.nama||'')}" placeholder="Nama pelanggan / perusahaan"></div>
+    <div class="field field-full"><label>Alamat</label><input type="text" id="m_p_alamat" value="${esc(existing?.alamat||'')}"></div>
+    <div class="field"><label>Telepon</label><input type="text" id="m_p_telepon" value="${esc(existing?.telepon||'')}"></div>
+    <div class="field"><label>NPWP (opsional)</label><input type="text" id="m_p_npwp" value="${esc(existing?.npwp||'')}"></div>
+    <div class="field field-full"><label>Catatan</label><textarea id="m_p_catatan" rows="2">${esc(existing?.catatan||'')}</textarea></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-action="close-modal">Batal</button>
+      <button class="btn btn-primary" data-action="save-pelanggan" data-id="${existing?existing.id:''}" type="button">Simpan</button>
+    </div>
+  `);
+}
+
+function openQuickPelangganModal(){
+  openModal(`
+    <h3>Pelanggan Baru</h3>
+    <div class="field field-full"><label>Nama</label><input type="text" id="m_p_nama" placeholder="Nama pelanggan / perusahaan"></div>
+    <div class="field field-full"><label>Alamat</label><input type="text" id="m_p_alamat"></div>
+    <div class="field"><label>Telepon</label><input type="text" id="m_p_telepon"></div>
+    <div class="field"><label>NPWP (opsional)</label><input type="text" id="m_p_npwp"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-action="close-modal">Batal</button>
+      <button class="btn btn-primary" data-action="save-pelanggan" data-id="" data-quick="1" type="button">Simpan &amp; Pilih</button>
+    </div>
+  `);
+}
+
+async function savePelanggan(id, quick){
+  const val = elId => (document.getElementById(elId)||{}).value || '';
+  const nama = val('m_p_nama').trim();
+  if(!nama){ D.showToast('Nama pelanggan wajib diisi.', 'err'); return; }
+  const body = {nama, alamat:val('m_p_alamat'), telepon:val('m_p_telepon'), npwp:val('m_p_npwp'), catatan:val('m_p_catatan'), aktif:true};
+  try{
+    let refId = id;
+    if(id){
+      await App.claudeDb.collection('pelanggan').doc(id).update(body);
+    } else {
+      body.createdAt = new Date().toISOString();
+      const ref = await App.claudeDb.collection('pelanggan').add(body);
+      refId = ref.id;
+    }
+    closeModal();
+    D.showToast('Pelanggan disimpan.', 'ok');
+    if(quick){
+      const sel = document.getElementById('f_pelangganId');
+      if(sel){
+        if(!sel.querySelector(`option[value="${refId}"]`)){
+          const opt = document.createElement('option'); opt.value = refId; opt.textContent = nama; sel.appendChild(opt);
+        }
+        sel.value = refId;
+      }
+    } else {
+      D.renderAll(true);
+    }
+  }catch(e){ console.error(e); D.showToast('Gagal menyimpan pelanggan.', 'err'); }
+}
+
+async function togglePelangganAktif(id, curActive){
+  try{
+    await App.claudeDb.collection('pelanggan').doc(id).update({aktif: !curActive});
+    D.showToast(curActive ? 'Pelanggan dinonaktifkan.' : 'Pelanggan diaktifkan kembali.', 'ok');
+  }catch(e){ D.showToast('Gagal mengubah status pelanggan.', 'err'); }
+}
+
+/* ============================== PENERBIT MODULE ============================== */
+
+function renderPenerbitModule(){
+  const list = App.penerbitList.slice().sort((a,b)=> (a.nama||'').localeCompare(b.nama||'', 'id'));
+  return `
+    <div class="panel">
+      <div class="panel-head"><div class="flex-spacer"></div>
+        <button class="btn btn-primary" data-action="new-penerbit">${ic('plus')} Tambah Profil</button>
+      </div>
+      ${list.length===0 ? emptyBlock('building','Belum ada Profil Penerbit. Tambahkan minimal satu agar dokumen bisa dibuat.') : `
+      <div class="tablewrap"><table class="doctable">
+        <thead><tr><th></th><th>Nama Usaha</th><th>Alamat</th><th>Telepon</th><th>Status</th><th></th></tr></thead>
+        <tbody>${list.map(p=>`
+          <tr>
+            <td class="logocell">${p.logoUrl ? `<img src="${p.logoUrl}" alt="">` : ic('building')}</td>
+            <td><strong>${esc(p.nama)}</strong>${p.rekening?`<div class="muted-text small">${esc(p.rekening)}</div>`:''}</td>
+            <td>${esc(p.alamat||'-')}</td>
+            <td>${esc(p.telepon||'-')}</td>
+            <td>${p.aktif!==false ? '<span class="badge tone-success">Aktif</span>' : '<span class="badge tone-muted">Nonaktif</span>'}</td>
+            <td class="rowactions">
+              <button class="iconbtn" data-action="edit-penerbit" data-id="${p.id}" title="Edit">${ic('edit')}</button>
+              <button class="iconbtn" data-action="toggle-penerbit" data-id="${p.id}" data-cur="${p.aktif!==false?'1':'0'}" title="${p.aktif!==false?'Nonaktifkan':'Aktifkan kembali'}">${p.aktif!==false?ic('ban'):ic('check')}</button>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table></div>`}
+    </div>
+  `;
+}
+
+function openPenerbitModal(existingId){
+  const existing = existingId ? App.penerbitList.find(p=>p.id===existingId) : null;
+  openModal(`
+    <h3>${existing ? 'Edit Profil Penerbit' : 'Profil Penerbit Baru'}</h3>
+    <div class="field field-full"><label>Nama Usaha</label><input type="text" id="m_pen_nama" value="${esc(existing?.nama||'')}" placeholder="Contoh: Olelaa Wallsticker"></div>
+    <div class="field field-full"><label>Alamat</label><input type="text" id="m_pen_alamat" value="${esc(existing?.alamat||'')}"></div>
+    <div class="field"><label>Telepon</label><input type="text" id="m_pen_telepon" value="${esc(existing?.telepon||'')}"></div>
+    <div class="field"><label>Rekening Bank</label><input type="text" id="m_pen_rekening" value="${esc(existing?.rekening||'')}" placeholder="Bank, no. rekening, a.n."></div>
+    <div class="field field-full"><label>Teks Footer Cetak (opsional)</label><input type="text" id="m_pen_footer" value="${esc(existing?.footer||'')}"></div>
+    <div class="field field-full">
+      <label>Logo (opsional)</label>
+      <input type="hidden" id="m_pen_logoAssetId" value="${esc(existing?.logoAssetId||'')}">
+      <input type="hidden" id="m_pen_logoUrl" value="${esc(existing?.logoUrl||'')}">
+      <div id="m_pen_logoPreview" class="logo-preview">${existing?.logoUrl ? `<img src="${existing.logoUrl}" alt="">` : '<span class="muted-text small">Belum ada logo</span>'}</div>
+      <input type="file" id="m_pen_logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml">
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-action="close-modal">Batal</button>
+      <button class="btn btn-primary" data-action="save-penerbit" data-id="${existing?existing.id:''}" type="button">Simpan</button>
+    </div>
+  `);
+}
+
+async function handleLogoFileChange(fileInput){
+  if(!App.claudeAssets){ D.showToast('Upload logo tidak tersedia di tampilan ini.', 'err'); return; }
+  const file = fileInput.files && fileInput.files[0];
+  if(!file) return;
+  const preview = document.getElementById('m_pen_logoPreview');
+  if(preview) preview.innerHTML = '<span class="muted-text small">Mengunggah...</span>';
+  try{
+    const res = await App.claudeAssets.upload(file);
+    const hidden = document.getElementById('m_pen_logoAssetId');
+    if(hidden) hidden.value = res.id;
+    const hiddenUrl = document.getElementById('m_pen_logoUrl');
+    if(hiddenUrl) hiddenUrl.value = res.url;
+    if(preview) preview.innerHTML = `<img src="${res.url}" alt="">`;
+  }catch(e){
+    console.error(e);
+    if(preview) preview.innerHTML = '<span class="muted-text small">Gagal mengunggah logo.</span>';
+    D.showToast('Gagal mengunggah logo.', 'err');
+  }
+}
+
+async function savePenerbit(id){
+  const val = elId => (document.getElementById(elId)||{}).value || '';
+  const nama = val('m_pen_nama').trim();
+  if(!nama){ D.showToast('Nama usaha wajib diisi.', 'err'); return; }
+  const body = {
+    nama, alamat:val('m_pen_alamat'), telepon:val('m_pen_telepon'), rekening:val('m_pen_rekening'),
+    footer:val('m_pen_footer'), logoAssetId: val('m_pen_logoAssetId') || null, logoUrl: val('m_pen_logoUrl') || null, aktif:true,
+  };
+  try{
+    if(id){ await App.claudeDb.collection('penerbit').doc(id).update(body); }
+    else { body.createdAt = new Date().toISOString(); await App.claudeDb.collection('penerbit').add(body); }
+    closeModal();
+    D.showToast('Profil penerbit disimpan.', 'ok');
+    D.renderAll(true);
+  }catch(e){ console.error(e); D.showToast('Gagal menyimpan profil penerbit.', 'err'); }
+}
+
+async function togglePenerbitAktif(id, curActive){
+  try{
+    await App.claudeDb.collection('penerbit').doc(id).update({aktif: !curActive});
+    D.showToast(curActive ? 'Profil dinonaktifkan.' : 'Profil diaktifkan kembali.', 'ok');
+  }catch(e){ D.showToast('Gagal mengubah status profil.', 'err'); }
+}
+
+/* ============================== PENGATURAN MODULE ============================== */
+
+function marginBlock(typeKey, label){
+  const m = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
+  return `
+    <div class="margin-block">
+      <h5>${esc(label)}</h5>
+      <div class="margin-grid">
+        <label>Atas (mm)<input type="number" id="s_margin_${typeKey}_top" min="5" max="40" value="${m.top}"></label>
+        <label>Bawah (mm)<input type="number" id="s_margin_${typeKey}_bottom" min="5" max="40" value="${m.bottom}"></label>
+        <label>Kiri (mm)<input type="number" id="s_margin_${typeKey}_left" min="5" max="40" value="${m.left}"></label>
+        <label>Kanan (mm)<input type="number" id="s_margin_${typeKey}_right" min="5" max="40" value="${m.right}"></label>
+        <label>Ukuran Kertas
+          <select id="s_margin_${typeKey}_ukuran">
+            <option value="a4" ${m.ukuran==='a4'?'selected':''}>A4 (default)</option>
+            <option value="a5" ${m.ukuran==='a5'?'selected':''}>A5</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  `;
+}
+
+function renderPengaturanModule(){
+  const s = App.settings;
+  return `
+    <div class="panel settingspanel">
+      <h3 class="section-title">Pajak</h3>
+      <div class="formgrid">
+        <label class="chk field-full"><input type="checkbox" id="s_ppnAktif" ${s.ppnAktif?'checked':''}> Aktifkan PPN pada dokumen</label>
+        <div class="field"><label>Tarif PPN (%)</label><input type="number" id="s_ppnPersen" min="0" max="100" value="${s.ppnPersen}"></div>
+      </div>
+
+      <h3 class="section-title">Format Nomor Dokumen</h3>
+      <div class="formgrid">
+        <div class="field"><label>Prefiks Penawaran Harga</label><input type="text" id="s_prefix_penawaran" value="${esc(s.prefix.penawaran)}"></div>
+        <div class="field"><label>Prefiks Invoice</label><input type="text" id="s_prefix_invoice" value="${esc(s.prefix.invoice)}"></div>
+        <div class="field"><label>Prefiks Surat Jalan</label><input type="text" id="s_prefix_suratjalan" value="${esc(s.prefix.suratjalan)}"></div>
+        <div class="field"><label>Masa Berlaku Default Penawaran (hari)</label><input type="number" id="s_masaBerlakuHariDefault" min="1" value="${s.masaBerlakuHariDefault}"></div>
+      </div>
+      <p class="muted-text small">Contoh hasil: ${esc(s.prefix.penawaran)}/2026/10/0001 &middot; ${esc(s.prefix.invoice)}/2026/10/0001 &middot; ${esc(s.prefix.suratjalan)}/2026/10/0001</p>
+
+      <h3 class="section-title">Margin Cetak (per jenis dokumen)</h3>
+      <div class="margin-blocks">
+        ${marginBlock('penawaran','Penawaran Harga')}
+        ${marginBlock('invoice','Invoice')}
+        ${marginBlock('suratjalan','Surat Jalan')}
+      </div>
+      <label class="chk"><input type="checkbox" id="s_tampilkanLogo" ${s.tampilkanLogo?'checked':''}> Tampilkan logo penerbit pada cetak/PDF</label>
+
+      <h3 class="section-title">Syarat &amp; Ketentuan Default (Penawaran Harga)</h3>
+      <div class="field field-full"><textarea id="s_sk" rows="5">${esc(s.skDefault)}</textarea></div>
+
+      <h3 class="section-title">Backup Data</h3>
+      <p class="muted-text">Unduh semua data (Penawaran, Invoice, Surat Jalan, rincian barang, pembayaran, riwayat, pelanggan, profil penerbit) dalam satu file Excel. Disarankan dilakukan rutin, misalnya tiap akhir bulan.</p>
+      <div class="formactions" style="justify-content:flex-start">
+        <button class="btn btn-ghost" data-action="export-all" type="button">${ic('download')} Export Semua Data (Excel)</button>
+      </div>
+
+      <div class="formactions">
+        <button class="btn btn-ghost" data-action="copy-connection" type="button">Salin Kode Koneksi (untuk staf)</button>
+        <button class="btn btn-ghost" data-action="reset-connection" type="button">Ganti Koneksi Firebase</button>
+        <button class="btn btn-primary" data-action="save-settings" type="button">Simpan Pengaturan</button>
+      </div>
+    </div>
+  `;
+}
+
+async function saveSettings(){
+  const val = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  const chk = id => { const el = document.getElementById(id); return el ? el.checked : false; };
+  const next = D.deepMerge(App.settings, {
+    ppnAktif: chk('s_ppnAktif'),
+    ppnPersen: toNum(val('s_ppnPersen')),
+    prefix: {
+      penawaran: val('s_prefix_penawaran') || 'PH',
+      invoice: val('s_prefix_invoice') || 'INV',
+      suratjalan: val('s_prefix_suratjalan') || 'SJ',
+    },
+    masaBerlakuHariDefault: toNum(val('s_masaBerlakuHariDefault')) || 7,
+    tampilkanLogo: chk('s_tampilkanLogo'),
+    skDefault: val('s_sk'),
+    margin: {
+      penawaran: {top:toNum(val('s_margin_penawaran_top'))||15, bottom:toNum(val('s_margin_penawaran_bottom'))||15, left:toNum(val('s_margin_penawaran_left'))||15, right:toNum(val('s_margin_penawaran_right'))||15, ukuran: val('s_margin_penawaran_ukuran')||'a4'},
+      invoice: {top:toNum(val('s_margin_invoice_top'))||15, bottom:toNum(val('s_margin_invoice_bottom'))||15, left:toNum(val('s_margin_invoice_left'))||15, right:toNum(val('s_margin_invoice_right'))||15, ukuran: val('s_margin_invoice_ukuran')||'a4'},
+      suratjalan: {top:toNum(val('s_margin_suratjalan_top'))||15, bottom:toNum(val('s_margin_suratjalan_bottom'))||15, left:toNum(val('s_margin_suratjalan_left'))||15, right:toNum(val('s_margin_suratjalan_right'))||15, ukuran: val('s_margin_suratjalan_ukuran')||'a4'},
+    },
+  });
+  try{
+    await App.claudeDb.doc('settings/general').set(next);
+    D.showToast('Pengaturan disimpan.', 'ok');
+  }catch(e){ console.error(e); D.showToast('Gagal menyimpan pengaturan.', 'err'); }
+}
+
+/* ============================== UJI CETAK MODULE ============================== */
+
+function renderUjiCetakModule(){
+  const type = App._ujiCetakType && DOC_TYPES[App._ujiCetakType] ? App._ujiCetakType : 'penawaran';
+  App._ujiCetakType = type;
+  const m = (App.settings.margin||{})[type] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
+  const dims = m.ukuran==='a5' ? {w:148,h:210} : {w:210,h:297};
+  const scale = 1.15;
+  return `
+    <div class="panel">
+      <div class="panel-head">
+        <label class="field" style="max-width:240px;margin:0"><span>Margin untuk jenis dokumen</span>
+          <select id="ujiCetakType" data-action="uji-type">
+            ${Object.keys(DOC_TYPES).map(k=>`<option value="${k}" ${type===k?'selected':''}>${esc(DOC_TYPES[k].label)}</option>`).join('')}
+          </select>
+        </label>
+        <div class="flex-spacer"></div>
+        <button class="btn btn-primary" data-action="download-ujicetak-pdf" data-type="${type}">${ic('pdf')} Unduh PDF Uji Cetak</button>
+      </div>
+      <p class="muted-text">Cetak PDF ini di printer Epson LX-310 dengan kertas A4 lembar potong. Ukur jarak kotak tebal ke tepi kertas asli — kalau bergeser, sesuaikan margin di halaman Pengaturan untuk jenis dokumen ini, lalu uji cetak ulang.</p>
+      <div class="ujicetak-preview-wrap">
+        <div class="ujicetak-sheet" style="width:${dims.w*scale}px;height:${dims.h*scale}px;background-size:${10*scale}px ${10*scale}px">
+          <div class="ujicetak-marginbox" style="top:${m.top*scale}px;left:${m.left*scale}px;right:${m.right*scale}px;bottom:${m.bottom*scale}px"></div>
+          <div class="ujicetak-caption">${dims.w}&times;${dims.h} mm &middot; margin ${m.top}/${m.right}/${m.bottom}/${m.left} mm (atas/kanan/bawah/kiri)</div>
+        </div>
+      </div>
+      <div class="printnote">
+        <h4>Soal cetak langsung ke Epson LX-310</h4>
+        <p>Aplikasi ini berdiri sendiri (tidak tersambung ke OlelaaKeuangan/OlelaaGudang), jadi jalur cetak yang tersedia adalah <strong>Unduh PDF</strong> lalu dicetak lewat dialog cetak Windows biasa memakai driver LX-310. Hasilnya dicetak sebagai gambar, sedikit lebih lambat dan kurang tajam di dot matrix dibanding mode teks ESC/P asli. Mode teks langsung (ESC/P) butuh aplikasi yang punya akses langsung ke port printer di Windows &mdash; ini bisa ditambahkan belakangan sebagai pengembangan lanjutan khusus untuk versi desktop.</p>
+      </div>
+    </div>
+  `;
+}
+
+/* ============================== SETUP SCREEN ============================== */
+
+async function saveSetupScreen(){
+  const val = elId => (document.getElementById(elId)||{}).value?.trim() || '';
+  const cfg = {
+    apiKey: val('su_apiKey'),
+    authDomain: val('su_authDomain'),
+    projectId: val('su_projectId'),
+    storageBucket: val('su_storageBucket'),
+    messagingSenderId: val('su_messagingSenderId'),
+    appId: val('su_appId'),
+  };
+  const name = val('su_name');
+  if(!cfg.apiKey || !cfg.authDomain || !cfg.projectId || !cfg.appId){
+    D.showToast('Isi minimal apiKey, authDomain, projectId, dan appId.', 'err');
+    return;
+  }
+  if(!window.__dpoFirebase){
+    D.showToast('Modul Firebase belum termuat, coba muat ulang halaman.', 'err');
+    return;
+  }
+  window.__dpoFirebase.saveConfig(cfg);
+  if(name) window.__dpoFirebase.saveName(name);
+  App.setupError = null;
+  D.showToast('Konfigurasi disimpan, menyambungkan...', 'ok');
+  location.reload();
+}
+
+/* ============================== PDF GENERATION ============================== */
+
+async function assetUrlToDataUrl(url){
+  const res = await fetch(url);
+  if(!res.ok) throw new Error('asset fetch failed');
+  const blob = await res.blob();
+  return await new Promise((resolve,reject)=>{
+    const reader = new FileReader();
+    reader.onload = ()=>resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function pdfLibsReady(){ return !!(window.jspdf && window.jspdf.jsPDF); }
+
+async function downloadBlob(filename, blob){
+  if(!App.claudeDownloads){ D.showToast('Fitur unduh tidak tersedia di tampilan ini.', 'err'); return; }
+  try{
+    await App.claudeDownloads.save({filename, data: blob});
+    D.showToast('PDF siap diunduh.', 'ok');
+  }catch(e){
+    if(!(e && e.code==='declined')){ console.error(e); D.showToast('Gagal mengunduh PDF.', 'err'); }
+  }
+}
+
+async function generateDocPdf(typeKey, id){
+  const d = D.getDraftDoc(typeKey, id);
+  if(!d){ D.showToast('Dokumen tidak ditemukan.', 'err'); return; }
+  if(!pdfLibsReady()){ D.showToast('Pustaka PDF belum siap, coba lagi sebentar.', 'err'); return; }
+  const cfg = DOC_TYPES[typeKey];
+  const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
+  const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const pageW = pdf.internal.pageSize.getWidth();
+  const pageH = pdf.internal.pageSize.getHeight();
+  const left = marginSet.left, right = marginSet.right, top = marginSet.top, bottom = marginSet.bottom;
+  const contentW = pageW - left - right;
+  pdf.setTextColor(0); pdf.setDrawColor(0);
+
+  const penerbit = d.penerbitSnapshot || {};
+  const pelanggan = d.pelangganSnapshot || {};
+  let y = top;
+  let textX = left;
+
+  if(App.settings.tampilkanLogo && penerbit.logoUrl){
+    try{
+      const dataUrl = await assetUrlToDataUrl(penerbit.logoUrl);
+      // Pertahankan rasio asli logo, muat di kotak maks 28 x 16 mm.
+      let lw = 16, lh = 16;
+      try{ const pr = pdf.getImageProperties(dataUrl); const r = pr.width / pr.height; if(r >= 1){ lw = Math.min(28, 16*r); lh = lw / r; } else { lh = 16; lw = 16*r; } }catch(e){}
+      pdf.addImage(dataUrl, left, y-2, lw, lh);
+      textX = left + lw + 4;
+    }catch(e){ /* skip logo silently */ }
+  }
+
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
+  pdf.text(penerbit.nama || '(Profil penerbit belum diisi)', textX, y+4);
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
+  const alamatLines = penerbit.alamat ? pdf.splitTextToSize(penerbit.alamat, contentW*0.55) : [];
+  if(alamatLines.length) pdf.text(alamatLines, textX, y+9);
+  let afterKopY = y + 9 + alamatLines.length*4;
+  if(penerbit.telepon){ pdf.text('Telp: '+penerbit.telepon, textX, afterKopY); afterKopY += 4.5; }
+  if(typeKey==='invoice' && penerbit.rekening){ pdf.text('Rek: '+penerbit.rekening, textX, afterKopY); afterKopY += 4.5; }
+
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
+  pdf.text(cfg.label.toUpperCase(), left+contentW, y+4, {align:'right'});
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
+  pdf.text(d.nomor || '-', left+contentW, y+9, {align:'right'});
+  pdf.text('Tanggal: '+fmtTanggalIndo(d.tanggal), left+contentW, y+13.5, {align:'right'});
+  if(typeKey==='invoice') pdf.text('Jatuh Tempo: '+fmtTanggalIndo(d.jatuhTempo), left+contentW, y+18, {align:'right'});
+  if(typeKey==='penawaran') pdf.text('Berlaku s.d.: '+fmtTanggalIndo(d.masaBerlakuSampai), left+contentW, y+18, {align:'right'});
+
+  y = Math.max(afterKopY, y+22) + 3;
+  pdf.setLineWidth(0.4); pdf.line(left, y, left+contentW, y); y += 6;
+
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(9.5);
+  const pihakLabel = typeKey==='suratjalan' ? 'Dikirim kepada' : (typeKey==='penawaran' ? 'Kepada Yth' : 'Ditagihkan kepada');
+  pdf.text(pihakLabel+':', left, y);
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(9.5);
+  const namaPihak = typeKey==='suratjalan' ? (d.penerima || pelanggan.nama || '-') : (d.kepada || pelanggan.nama || '-');
+  pdf.text(namaPihak, left, y+5);
+  const alamatPihakRaw = typeKey==='suratjalan' ? (d.penerimaAlamat || pelanggan.alamat || '') : (pelanggan.alamat || '');
+  const alamatPihakLines = alamatPihakRaw ? pdf.splitTextToSize(alamatPihakRaw, contentW*0.55) : [];
+  if(alamatPihakLines.length) pdf.text(alamatPihakLines, left, y+10);
+  if(typeKey==='penawaran' && d.perihal){
+    pdf.setFont('helvetica','bold'); pdf.text('Perihal:', left+contentW*0.6, y);
+    pdf.setFont('helvetica','normal'); pdf.text(d.perihal, left+contentW*0.6+14, y);
+  }
+  if(typeKey==='suratjalan' && (d.ekspedisi||d.noResi||d.noKendaraan||d.namaSopir)){
+    let infoY = y;
+    const infoX = left+contentW*0.58;
+    pdf.setFontSize(8.5);
+    if(d.ekspedisi){ pdf.text('Ekspedisi: '+d.ekspedisi, infoX, infoY); infoY+=4; }
+    if(d.noResi){ pdf.text('No. Resi: '+d.noResi, infoX, infoY); infoY+=4; }
+    if(d.noKendaraan){ pdf.text('No. Kendaraan: '+d.noKendaraan, infoX, infoY); infoY+=4; }
+    if(d.namaSopir){ pdf.text('Sopir: '+d.namaSopir, infoX, infoY); infoY+=4; }
+  }
+  y += 10 + alamatPihakLines.length*4 + 5;
+
+  let head, body, columnStyles;
+  if(typeKey==='suratjalan'){
+    head = [['No','Nama Barang','Qty','Satuan','Keterangan']];
+    body = (d.items||[]).map((it,idx)=>[String(idx+1), it.nama||'', rupiahPlain(it.qty), it.satuan||'', it.keterangan||'']);
+    columnStyles = {0:{cellWidth:9},2:{cellWidth:18,halign:'right'},3:{cellWidth:20}};
+  } else {
+    head = [['No','Nama Barang','Qty','Satuan','Harga Satuan','Diskon','Jumlah']];
+    body = (d.items||[]).map((it,idx)=>[String(idx+1), it.nama||'', rupiahPlain(it.qty), it.satuan||'', rupiahPlain(it.harga), rupiahPlain(it.diskon), rupiahPlain(computeItemJumlah(it))]);
+    columnStyles = {0:{cellWidth:9},2:{cellWidth:14,halign:'right'},3:{cellWidth:16},4:{cellWidth:25,halign:'right'},5:{cellWidth:20,halign:'right'},6:{cellWidth:25,halign:'right'}};
+  }
+  pdf.autoTable({
+    startY:y, head, body, margin:{left,right,bottom:bottom+14}, theme:'grid',
+    styles:{fontSize:9, textColor:20, lineColor:0, lineWidth:0.25, cellPadding:1.8},
+    headStyles:{fillColor:255, textColor:0, fontStyle:'bold', lineColor:0, lineWidth:0.35},
+    columnStyles,
+  });
+  let afterTableY = pdf.lastAutoTable.finalY + 6;
+
+  if(cfg.hasPrice){
+    if(afterTableY > pageH - bottom - 50){ pdf.addPage(); afterTableY = top; }
+    const totX = left+contentW-58;
+    let ty = afterTableY;
+    pdf.setFontSize(9);
+    [['Subtotal', rupiah(d.subtotal)], ['Diskon Total', rupiah(d.diskonTotal)], ['Ongkir', rupiah(d.ongkir)], ['PPN', rupiah(d.ppn)]].forEach(([lab,v])=>{
+      pdf.setFont('helvetica','normal'); pdf.text(lab, totX, ty); pdf.text(v, left+contentW, ty, {align:'right'}); ty += 5;
+    });
+    pdf.setLineWidth(0.3); pdf.line(totX, ty-2, left+contentW, ty-2);
+    pdf.setFont('helvetica','bold'); pdf.setFontSize(11);
+    pdf.text('TOTAL', totX, ty+2.5); pdf.text(rupiah(d.total), left+contentW, ty+2.5, {align:'right'});
+    ty += 9;
+    pdf.setFont('helvetica','normal'); pdf.setFontSize(8.5);
+    const terLines = pdf.splitTextToSize('Terbilang: '+(d.terbilang||terbilang(d.total)), contentW);
+    pdf.text(terLines, left, ty);
+    afterTableY = ty + terLines.length*4 + 4;
+  }
+
+  let noteY = afterTableY;
+  if(noteY > pageH - bottom - 55){ pdf.addPage(); noteY = top; }
+  if(d.catatan){
+    pdf.setFont('helvetica','bold'); pdf.setFontSize(8.5); pdf.text('Catatan:', left, noteY);
+    pdf.setFont('helvetica','normal');
+    const cLines = pdf.splitTextToSize(d.catatan, contentW);
+    pdf.text(cLines, left, noteY+4);
+    noteY += 4 + cLines.length*4 + 3;
+  }
+  if(typeKey==='penawaran' && d.sk){
+    pdf.setFont('helvetica','bold'); pdf.setFontSize(8.5); pdf.text('Syarat & Ketentuan:', left, noteY);
+    pdf.setFont('helvetica','normal');
+    const sLines = pdf.splitTextToSize(d.sk, contentW);
+    pdf.text(sLines, left, noteY+4);
+    noteY += 4 + sLines.length*4 + 3;
+  }
+
+  let sigY = noteY + 14;
+  if(sigY + 26 > pageH - bottom){ pdf.addPage(); sigY = top + 12; }
+  pdf.setFontSize(9); pdf.setFont('helvetica','normal');
+  const sigCols = typeKey==='suratjalan' ? ['Pengirim','Pembawa / Sopir','Penerima'] : ['Hormat kami,', (typeKey==='penawaran'?'Menyetujui,':'Pelanggan,')];
+  const colW = contentW / sigCols.length;
+  sigCols.forEach((lab,i)=>{
+    const cx = left + colW*i + colW/2;
+    pdf.text(lab, cx, sigY, {align:'center'});
+    pdf.line(cx-20, sigY+18, cx+20, sigY+18);
+    pdf.text('( ........................ )', cx, sigY+22, {align:'center'});
+  });
+
+  const totalPages = pdf.internal.getNumberOfPages();
+  for(let i=1;i<=totalPages;i++){
+    pdf.setPage(i);
+    pdf.setFontSize(8); pdf.setFont('helvetica','normal'); pdf.setTextColor(0);
+    pdf.text(`Hal. ${i}/${totalPages}`, left+contentW, pageH - bottom + 8, {align:'right'});
+    if(penerbit.footer) pdf.text(penerbit.footer, left, pageH - bottom + 8);
+  }
+
+  const blob = pdf.output('blob');
+  const filename = (d.nomor || cfg.label).replace(/[\/\\?%*:|"<>\s]+/g,'_') + '.pdf';
+  await downloadBlob(filename, blob);
+}
+
+async function generateUjiCetakPdf(typeKey){
+  if(!pdfLibsReady()){ D.showToast('Pustaka PDF belum siap, coba lagi sebentar.', 'err'); return; }
+  const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
+  const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const w = pdf.internal.pageSize.getWidth();
+  const h = pdf.internal.pageSize.getHeight();
+  pdf.setDrawColor(0); pdf.setTextColor(0);
+  pdf.setLineWidth(0.1);
+  for(let x=0; x<=w; x+=10) pdf.line(x,0,x,h);
+  for(let yy=0; yy<=h; yy+=10) pdf.line(0,yy,w,yy);
+  pdf.setFontSize(6); pdf.setFont('helvetica','normal');
+  for(let x=10; x<=w; x+=10) pdf.text(String(x/10), x+0.4, 2.6);
+  for(let yy=10; yy<=h; yy+=10) pdf.text(String(yy/10), 0.4, yy-0.3);
+  pdf.setLineWidth(0.6);
+  pdf.rect(marginSet.left, marginSet.top, w-marginSet.left-marginSet.right, h-marginSet.top-marginSet.bottom);
+  pdf.setFont('helvetica','bold'); pdf.setFontSize(8.5);
+  pdf.text(`Area aman cetak - margin atas ${marginSet.top}mm, bawah ${marginSet.bottom}mm, kiri ${marginSet.left}mm, kanan ${marginSet.right}mm`, marginSet.left, marginSet.top>6?marginSet.top-2.5:marginSet.top+6);
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(8);
+  pdf.text(`Halaman Uji Cetak - ${DOC_TYPES[typeKey].label} - kertas ${format.toUpperCase()} - setiap kotak = 1 cm`, marginSet.left, h-marginSet.bottom+6);
+  const blob = pdf.output('blob');
+  await downloadBlob(`uji-cetak-${typeKey}.pdf`, blob);
+}
+
+/* ============================== EVENT DISPATCH ============================== */
+
+function val(id){ const el = document.getElementById(id); return el ? el.value : ''; }
+
+function handleRootClick(e){
+  const el = e.target.closest('[data-action]');
+  if(!el) return;
+  const action = el.getAttribute('data-action');
+  const type = el.getAttribute('data-type');
+  const id = el.getAttribute('data-id');
+  switch(action){
+    case 'save-setup': saveSetupScreen(); break;
+    case 'nav': D.goNav(el.getAttribute('data-mod')); break;
+    case 'new-doc': D.goSub('form', null); break;
+    case 'open-doc': D.goSub('detail', id); break;
+    case 'back-list': D.goSub('list', null); break;
+    case 'edit-doc': D.goSub('form', id); break;
+    case 'go-finalize': D.finalizeDoc(type, id); break;
+    case 'add-row': addItemRow(); break;
+    case 'remove-row': removeItemRow(el); break;
+    case 'quick-pelanggan': openQuickPelangganModal(); break;
+    case 'save-draft': D.saveDraft(type, id || null); break;
+    case 'finalize-doc': D.finalizeDoc(type, id || null); break;
+    case 'discard-draft': D.discardDraft(type, id); break;
+    case 'set-status': D.setStatus(type, id, el.getAttribute('data-status')); break;
+    case 'revise-doc': D.reviseDoc(type, id); break;
+    case 'open-cancel': D.openCancelModal(type, id); break;
+    case 'open-payment': D.openPaymentModal(type, id); break;
+    case 'download-pdf': generateDocPdf(type, id); break;
+    case 'toggle-copy': toggleCopyDropdown(id); break;
+    case 'copy-to': D.copyToOtherType(type, id, el.getAttribute('data-target')); break;
+    case 'new-pelanggan': openPelangganModal(null); break;
+    case 'edit-pelanggan': openPelangganModal(id); break;
+    case 'toggle-pelanggan': togglePelangganAktif(id, el.getAttribute('data-cur')==='1'); break;
+    case 'new-penerbit': openPenerbitModal(null); break;
+    case 'edit-penerbit': openPenerbitModal(id); break;
+    case 'toggle-penerbit': togglePenerbitAktif(id, el.getAttribute('data-cur')==='1'); break;
+    case 'save-settings': saveSettings(); break;
+    case 'copy-connection': copyConnectionCode(); break;
+    case 'reset-connection':
+      openConfirmModal('Ganti koneksi Firebase?', 'Konfigurasi di perangkat ini akan dihapus dan layar Pengaturan Awal muncul lagi. Data di database tidak terhapus.', ()=>{
+        if(window.__dpoFirebase) window.__dpoFirebase.clearConfig();
+        location.reload();
+      });
+      break;
+    case 'download-ujicetak-pdf': generateUjiCetakPdf(type); break;
+    case 'close-modal': closeModal(); break;
+    default: if(D.handleExportAction) D.handleExportAction(action, el); break;
+  }
+}
+
+function handleModalClick(e){
+  const overlay = e.target.closest('[data-action="overlay-close"]');
+  if(overlay && e.target === overlay){ closeModal(); return; }
+  const el = e.target.closest('[data-action]');
+  if(!el) return;
+  const action = el.getAttribute('data-action');
+  const type = el.getAttribute('data-type');
+  const id = el.getAttribute('data-id');
+  switch(action){
+    case 'close-modal': closeModal(); break;
+    case 'confirm-cancel': D.confirmCancel(type, id); break;
+    case 'confirm-payment': D.confirmPayment(type, id); break;
+    case 'save-pelanggan': savePelanggan(id || null, el.getAttribute('data-quick')==='1'); break;
+    case 'save-penerbit': savePenerbit(id || null); break;
+    default: if(D.handleExportAction) D.handleExportAction(action, el); break;
+  }
+}
+
+const SETUP_KEYS = ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'];
+function parseConnectionText(text){
+  const out = {};
+  const t = String(text||'').trim();
+  // 1) kode koneksi (base64 JSON) dari tombol "Salin Kode Koneksi"
+  if(/^DPO1:/.test(t)){
+    try{ const j = JSON.parse(decodeURIComponent(escape(atob(t.slice(5).trim())))); SETUP_KEYS.forEach(k=>{ if(j[k]) out[k]=String(j[k]); }); return out; }catch(e){}
+  }
+  // 2) potongan kode firebaseConfig / JSON biasa
+  SETUP_KEYS.forEach(k=>{
+    const m = t.match(new RegExp('["\']?'+k+'["\']?\\s*:\\s*["\']([^"\']+)["\']'));
+    if(m) out[k] = m[1].trim();
+  });
+  return out;
+}
+function applySetupPaste(text){
+  const found = parseConnectionText(text);
+  let n = 0;
+  SETUP_KEYS.forEach(k=>{ if(found[k]){ const el = document.getElementById('su_'+k); if(el){ el.value = found[k]; n++; } } });
+  const sig = SETUP_KEYS.map(k=>found[k]||'').join('|');
+  if(n && sig !== applySetupPaste._last){ applySetupPaste._last = sig; D.showToast(n+' kolom terisi otomatis.', 'ok'); }
+}
+async function copyConnectionCode(){
+  const cfg = window.__dpoFirebase && window.__dpoFirebase.getSavedConfig();
+  if(!cfg){ D.showToast('Belum ada koneksi tersimpan.', 'err'); return; }
+  const code = 'DPO1:' + btoa(unescape(encodeURIComponent(JSON.stringify(cfg))));
+  try{ await navigator.clipboard.writeText(code); D.showToast('Kode koneksi disalin. Kirim ke staf, lalu mereka tempel di layar Pengaturan Awal.', 'ok'); }
+  catch(e){
+    openModal(`<h3>Kode Koneksi</h3><p class="muted-text">Salin kode di bawah ini lalu kirim ke staf.</p><textarea rows="5" readonly style="width:100%" onclick="this.select()">${esc(code)}</textarea><div class="modal-actions"><button class="btn btn-primary" data-action="close-modal">Tutup</button></div>`);
+  }
+}
+
+function handleRootInput(e){
+  if(e.target.id === 'su_paste'){ applySetupPaste(e.target.value); return; }
+  if(e.target.id === 'listSearch'){
+    App.listFilter.q = e.target.value;
+    D.refreshDocListResults(App.nav);
+    return;
+  }
+  if(e.target.classList && e.target.classList.contains('rf')){
+    D.recomputeFormTotals();
+  }
+}
+
+function handleRootChange(e){
+  if(e.target.matches && e.target.matches('[data-action="setrole"]')){
+    App.role = e.target.value;
+    try{ localStorage.setItem('dpo_role', App.role); }catch(err){}
+    D.goNav(allowedModules()[0]);
+    return;
+  }
+  if(e.target.id === 'listStatusFilter'){
+    App.listFilter.status = e.target.value;
+    D.refreshDocListResults(App.nav);
+    return;
+  }
+  if(e.target.id === 'ujiCetakType'){
+    App._ujiCetakType = e.target.value;
+    D.renderAll(true);
+    return;
+  }
+}
+
+function handleModalChange(e){
+  if(e.target.id === 'm_pen_logoFile'){
+    handleLogoFileChange(e.target);
+  }
+}
+
+function addItemRow(){
+  const typeKey = (document.getElementById('docForm')||{}).getAttribute && document.getElementById('docForm').getAttribute('data-type');
+  const cfg = DOC_TYPES[typeKey];
+  const tbody = document.getElementById('itemRows');
+  if(!tbody || !cfg) return;
+  const idx = tbody.querySelectorAll('.itemrow').length;
+  const row = D.emptyItemRow(cfg.hasPrice);
+  tbody.insertAdjacentHTML('beforeend', D.itemRowHtml(cfg, row, idx));
+  renumberRows();
+  D.recomputeFormTotals();
+}
+function removeItemRow(btn){
+  const tr = btn.closest('.itemrow');
+  const tbody = document.getElementById('itemRows');
+  if(!tr || !tbody) return;
+  if(tbody.querySelectorAll('.itemrow').length <= 1){ D.showToast('Minimal satu baris barang.', 'err'); return; }
+  tr.remove();
+  renumberRows();
+  D.recomputeFormTotals();
+}
+function renumberRows(){
+  Array.from(document.querySelectorAll('#itemRows .itemrow')).forEach((tr,idx)=>{
+    const cell = tr.querySelector('.col-no');
+    if(cell) cell.textContent = String(idx+1);
+  });
+}
+
+function toggleCopyDropdown(id){
+  const dd = document.getElementById('copydd_'+id);
+  if(!dd) return;
+  const willOpen = dd.classList.contains('hidden');
+  document.querySelectorAll('.copy-dropdown').forEach(x=>x.classList.add('hidden'));
+  if(willOpen) dd.classList.remove('hidden');
+}
+
+function syncDatalists(){
+  const unitDl = document.getElementById('unitList');
+  if(unitDl && !unitDl.childElementCount){
+    unitDl.innerHTML = D.UNITS.map(u=>`<option value="${esc(u)}"></option>`).join('');
+  }
+  const barangDl = document.getElementById('barangList');
+  if(barangDl){
+    barangDl.innerHTML = (App.barangList||[]).map(b=>`<option value="${esc(b.nama)}"></option>`).join('');
+  }
+}
+
+Object.assign(window.__DPO, {
+  openModal, closeModal, openConfirmModal,
+  renderPelangganModule, renderPenerbitModule, renderPengaturanModule, renderUjiCetakModule,
+  handleRootClick, handleRootInput, handleRootChange, handleModalClick, handleModalChange,
+  syncDatalists,
+});
+
+})();
