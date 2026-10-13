@@ -218,7 +218,9 @@ function paintStaff() {
   const pill = $('#stfStatus');
   pill.className = 'pill ' + status;
   pill.innerHTML = `<i></i><em>${status === 'mati' ? 'Offline' : status === 'jeda' ? 'Online, belum buka akun' : STATUS_LABEL[status]}</em>`;
+  const balas = Team.accountsOf(stfOpen).reduce((n, r) => n + Team.kirimOf(stfOpen, r.akun_nama, r.platform), 0);
   $('#stfInfo').textContent = `Tim ${platforms[s.tim]?.name || s.tim} · ${s.email || ''} · terakhir aktif ${new Date(s.last_seen).toLocaleString('id-ID')}`;
+  $('#stfHariIni').textContent = `Hari ini: ${Team.postOf(stfOpen)} konten diposting · ${balas} balasan terkirim`;
   // Peran: hanya Owner yang bisa mengangkat / menurunkan Ketua. Owner tidak bisa diubah dari sini.
   const canSet = Team.isOwner && s.peran !== 'owner' && s.user_id !== Team.uid;
   $('#stfPeranRow').hidden = !canSet;

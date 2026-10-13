@@ -13,7 +13,9 @@ const Team = (() => {
   const statuses = new Map();  // id -> baris oa_status
   const sentStatus = new Map(); // id akun lokal -> status terakhir yang dikirim
   const tugas = new Map();      // id -> baris oa_tugas yang aktif (staff: miliknya saja)
-  const kirimHariIni = new Map(); // "staff|akun|platform" -> jumlah Kirim hari ini (Owner/Ketua)
+  const kirimHariIni = new Map(); // "staff|akun|platform" -> jumlah Kirim (balasan) hari ini (Owner/Ketua)
+  const postHariIni = new Map();  // staff_id -> jumlah "Posting konten" hari ini
+  const isPost = (r) => /^Posting konten/.test(r.aksi || '');
   let bank = null;              // teks bank template tim, null kalau belum ada
   const seenAkt = new Set();    // id aktivitas yang sudah diproses (realtime atau ambil ulang)
   let lastAktAt = null, poll = 0, rtStatus = '';
@@ -100,7 +102,7 @@ const Team = (() => {
     if (chan) { sb.removeChannel(chan); chan = null; }
     try { await sb?.auth.signOut(); } catch {}
     user = null; profile = null; bank = null;
-    staff.clear(); statuses.clear(); sentStatus.clear(); tugas.clear(); kirimHariIni.clear();
+    staff.clear(); statuses.clear(); sentStatus.clear(); tugas.clear(); kirimHariIni.clear(); postHariIni.clear();
     onChange();
   }
 
@@ -151,11 +153,11 @@ const Team = (() => {
     bank = r.data?.teks ?? null;
   }
   async function loadKirimHariIni() {
-    kirimHariIni.clear();
+    kirimHariIni.clear(); postHariIni.clear();
     dayKey = startOfToday().toDateString();
-    const r = await sb.from('oa_aktivitas').select('staff_id,akun_nama,platform,pos,created_at')
+    const r = await sb.from('oa_aktivitas').select('staff_id,akun_nama,platform,pos,aksi,created_at')
       .eq('pos', 'kirim').gte('created_at', startOfToday().toISOString()).limit(20000);
-    (r.data || []).forEach((x) => kirimHariIni.set(kKey(x), (kirimHariIni.get(kKey(x)) || 0) + 1));
+    (r.data || []).forEach(countKirim);
   }
 
   async function watch() {
@@ -211,6 +213,14 @@ const Team = (() => {
     poll = setInterval(refresh, mgr ? 15000 : 60000);
   }
 
+  function newDay() {
+    if (dayKey !== startOfToday().toDateString()) { kirimHariIni.clear(); postHariIni.clear(); dayKey = startOfToday().toDateString(); }
+  }
+  function countKirim(r) {
+    if (r.pos !== 'kirim' || (r.created_at && r.created_at < startOfToday().toISOString())) return;
+    if (isPost(r)) postHariIni.set(r.staff_id, (postHariIni.get(r.staff_id) || 0) + 1);
+    else kirimHariIni.set(kKey(r), (kirimHariIni.get(kKey(r)) || 0) + 1);
+  }
   function markAkt(r) {
     seenAkt.add(r.id);
     if (!lastAktAt || r.created_at > lastAktAt) lastAktAt = r.created_at;
@@ -219,8 +229,8 @@ const Team = (() => {
   function takeAkt(r) {
     if (!r || seenAkt.has(r.id)) return;
     markAkt(r);
-    if (dayKey !== startOfToday().toDateString()) { kirimHariIni.clear(); dayKey = startOfToday().toDateString(); }
-    if (r.pos === 'kirim') kirimHariIni.set(kKey(r), (kirimHariIni.get(kKey(r)) || 0) + 1);
+    newDay();
+    countKirim(r);
     onRemote({ type: 'aksi', row: r });
   }
 
@@ -278,8 +288,9 @@ const Team = (() => {
     if (error) throw new Error(friendly(error));
     bank = teks;
   }
+  const postOf = (uid) => { if (dayKey) newDay(); return postHariIni.get(uid) || 0; };
   const kirimOf = (uid, akun, platform) => {
-    if (dayKey && dayKey !== startOfToday().toDateString()) { kirimHariIni.clear(); dayKey = startOfToday().toDateString(); }
+    if (dayKey) newDay();
     return kirimHariIni.get(`${uid}|${akun.toLowerCase()}|${platform}`) || 0;
   };
 
@@ -296,7 +307,7 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, saveBank, kirimOf,
+    addTugas, deactivateTugas, setPeran, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },

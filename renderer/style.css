@@ -674,3 +674,5 @@ body[data-view="tim"] .duty, body[data-view="analitik"] .duty { display: none; }
 .vs-remote summary { cursor: pointer; color: var(--accent); }
 .vs-remote[open] { display: flex; flex-direction: column; gap: 10px; }
 .vs-remote .hint { margin: 0; }
+
+.stf-today { margin: 6px 0 0; font-size: 13px; font-weight: 600; }

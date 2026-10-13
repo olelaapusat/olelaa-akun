@@ -14,9 +14,16 @@ const RULES = [
   [/\b(save|simpan)\b/i, 'Simpan', 'reaksi']
 ];
 
+// Halaman membuat/mengunggah konten (TikTok Studio upload, Business Suite composer, Seller Center video, dll.).
+// Di halaman ini tombol Post/Posting/Unggah/Publish dicatat sebagai "Posting konten", bukan "Kirim" chat.
+const UPLOAD_PAGE = /upload|composer|\/create|creator|content\/(new|post)|video\/(new|upload|post)|reels?\/create|publish/i;
+const POST_BUTTON = /\b(post|posting|posted|publish|publikasikan|terbitkan|unggah|upload|bagikan sekarang|share now|schedule|jadwalkan)\b/i;
+const onUploadPage = () => UPLOAD_PAGE.test(location.pathname + location.search + location.hash);
+
 function actionOf(el) {
   const raw = [el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('data-e2e'), (el.innerText || '').slice(0, 30)]
     .filter(Boolean).join(' ');
+  if (onUploadPage() && POST_BUTTON.test(raw) && !/\b(reply|balas|comment|komen)/i.test(raw)) return { name: 'Posting konten', st: 'kirim' };
   for (const [re, name, st] of RULES) if (re.test(raw)) return { name, st };
   return null;
 }
@@ -44,4 +51,12 @@ window.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
   const a = document.activeElement;
   if (a && (a.isContentEditable || a.tagName === 'TEXTAREA')) report({ name: 'Kirim (Enter)', st: 'kirim' });
+}, true);
+
+// Memilih file video/foto untuk diunggah. Hanya kejadiannya yang dicatat; nama dan isi file tidak dikirim.
+window.addEventListener('change', (e) => {
+  const el = e.target;
+  if (el && el.tagName === 'INPUT' && el.type === 'file' && el.files && el.files.length) {
+    report({ name: el.files.length > 1 ? `Pilih ${el.files.length} file konten` : 'Pilih file konten', st: 'ketik' });
+  }
 }, true);
