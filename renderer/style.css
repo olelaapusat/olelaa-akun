@@ -982,3 +982,30 @@ td .bk-chip { display: block; width: fit-content; }
 .cp-form[hidden] { display: none; }
 .hj-form label:not(.inline) { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
 .hj-form label small { color: var(--muted); font-size: 12px; }
+
+/* ---------- Peringatan pekerjaan belum selesai ---------- */
+.warn-bar { margin: 10px 24px 0; padding: 10px 14px; display: flex; align-items: center; gap: 12px; border-radius: 10px;
+  background: rgba(217,119,6,.12); border: 1px solid rgba(217,119,6,.55); }
+.warn-bar[hidden] { display: none; }
+.warn-bar.merah { background: rgba(224,69,123,.12); border-color: rgba(224,69,123,.6); animation: pw-denyut 2.4s ease-in-out infinite; }
+.warn-text { display: flex; flex-direction: column; gap: 2px; margin-right: auto; font-size: 13px; min-width: 0; }
+.warn-text b { color: #b45f05; font-size: 14px; }
+.warn-bar.merah .warn-text b { color: #c0325f; }
+.warn-text span { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@keyframes pw-denyut { 50% { box-shadow: 0 0 0 4px rgba(224,69,123,.15); } }
+@media (prefers-reduced-motion: reduce) { .warn-bar.merah { animation: none; } }
+.pw { display: flex; flex-direction: column; gap: 10px; }
+.pw h2 { margin: 0; }
+.pw-h { margin: 6px 0 0; font-size: 13.5px; }
+.pw-h.telat { color: #c0325f; }
+.pw-h.sekarang { color: #b45f05; }
+.pw-h.hariini { color: var(--muted); }
+.pw-ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.pw-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 8px; }
+.pw-item.telat { border-left-color: #e0457b; background: rgba(224,69,123,.06); }
+.pw-item.sekarang { border-left-color: #d97706; }
+.pw-tx { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pw-t1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pw-tx small { color: var(--muted); font-size: 12px; }
+.pw-jenis { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); }
+.pw-notif { font-size: 12.5px; color: var(--muted); }

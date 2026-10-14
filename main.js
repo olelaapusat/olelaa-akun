@@ -436,5 +436,8 @@ ipcMain.handle('keu:open', (e, url) => {
 });
 ipcMain.handle('dok:open', async () => { try { return await openDokumen(); } catch { return false; } });
 
+// Notifikasi Windows perlu identitas aplikasi yang sama dengan pemasang
+if (process.platform === 'win32') app.setAppUserModelId('id.olelaa.akun');
+ipcMain.on('app:fokus', () => { if (dash && !dash.isDestroyed()) { if (dash.isMinimized()) dash.restore(); dash.show(); dash.focus(); } });
 app.whenReady().then(createDashboard);
 app.on('window-all-closed', () => app.quit());

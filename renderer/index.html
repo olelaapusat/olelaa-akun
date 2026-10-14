@@ -43,6 +43,11 @@
   <div id="filters" class="chips"></div>
 </nav>
 
+<div class="warn-bar" id="warnBar" hidden role="alert">
+  <div class="warn-text"><b id="warnTitle"></b><span id="warnDesc"></span></div>
+  <button class="primary sm" id="warnLihat">Lihat &amp; kerjakan</button>
+</div>
+
 <main class="layout">
   <div class="main-col">
     <div class="kantor-switch" id="kantorSwitch" hidden>
@@ -299,6 +304,15 @@
     <img id="bkImg" alt="Screenshot bukti posting">
     <p class="hint" id="bkInfo"></p>
     <div class="row"><button type="button" class="ghost" id="bkPrev">‹ Sebelumnya</button><span id="bkPos"></span><button type="button" class="ghost" id="bkNext">Berikutnya ›</button><span class="grow"></span><button type="button" class="primary" id="bkTutup">Tutup</button></div>
+  </div>
+</dialog>
+<dialog id="dlgWarn" class="wide">
+  <div class="pw">
+    <h2 id="pwJudul">Pekerjaan yang belum selesai</h2>
+    <p class="hint" id="pwSub"></p>
+    <div id="pwList"></div>
+    <label class="check pw-notif"><input type="checkbox" id="pwNotif"> Ingatkan juga lewat notifikasi Windows (setiap jam kalau ada yang terlambat)</label>
+    <div class="row"><button type="button" class="primary" id="pwTutup">Mengerti</button></div>
   </div>
 </dialog>
 <dialog id="dlgKeu">
@@ -593,6 +607,7 @@
 <script src="bukti.js"></script>
 <script src="posting.js"></script>
 <script src="chatperf.js"></script>
+<script src="peringatan.js"></script>
 <script src="analytics.js"></script>
 </body>
 </html>

@@ -1,0 +1,149 @@
+/*
+  Peringatan pekerjaan yang belum selesai, untuk setiap staff (dan Owner/Ketua untuk dirinya sendiri).
+  Mengumpulkan: Tugas harian yang lewat jamnya, Jobdesk lewat tenggat / tenggat hari ini / belum dimulai,
+  dan jadwal posting yang menjadi tanggung jawabnya. Tampil sebagai bar merah/kuning di atas,
+  jendela daftar saat aplikasi dibuka, dan notifikasi Windows setiap jam kalau ada yang terlambat.
+*/
+const PW = { items: [], seenTelat: new Set(), lastNotif: 0, popupDay: '' };
+const PW_LVL = { telat: 'Terlambat, kerjakan sekarang', sekarang: 'Waktunya sekarang', hariini: 'Jangan lupa' };
+const pwMenit = (jam) => { const m = /(\d{1,2})[.:](\d{2})/.exec(jam || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+const pwNotifOn = () => { try { return localStorage.getItem('pw-notif') !== '0'; } catch { return true; } };
+
+function pwBuka(view, sub) {
+  if (typeof applyView === 'function') applyView(view);
+  try { localStorage.setItem('tampilan', view); } catch {}
+  if (view === 'harian') hjLoad(true);
+  if (view === 'konten' && sub) { const b = document.querySelector(`#kSeg [data-k="${sub}"]`); if (b) b.click(); kontenLoad(); }
+}
+
+function pwKumpul() {
+  const items = [];
+  if (!Team.connected || !Team.profile) return items;
+  const now = new Date(), mnt = now.getHours() * 60 + now.getMinutes(), today = hjTgl(now);
+
+  // 1. Tugas harian
+  if (HJ.data && !HJ.data.error) {
+    const done = new Set(HJ.data.cek.filter((c) => c.staff_id === Team.uid && c.tanggal === today && c.selesai).map((c) => c.sop_id));
+    hjSopFor(Team.profile, hjHariKe(today)).filter((s) => !done.has(s.id)).forEach((s) => {
+      const m = pwMenit(s.jam);
+      let lvl = 'hariini';
+      if (m != null) { if (mnt >= m + 30) lvl = 'telat'; else if (mnt >= m - 15) lvl = 'sekarang'; else return; }
+      else if (mnt >= 15 * 60) lvl = 'sekarang';
+      items.push({ id: 'sop:' + s.id + ':' + today, lvl, jenis: 'Tugas harian', judul: s.judul,
+        ket: s.jam ? `Jadwal jam ${s.jam}${lvl === 'telat' ? ', sudah lewat' : ''}. Centang setelah selesai.` : 'Centang setelah selesai.',
+        go: () => pwBuka('harian') });
+    });
+  }
+
+  // 2. Jobdesk
+  (kState.jobs || []).filter((j) => j.staff_id === Team.uid && ['baru', 'dikerjakan'].includes(j.status)).forEach((j) => {
+    let lvl = null, ket = '';
+    if (j.tenggat && j.tenggat < today) {
+      const hari = Math.round((new Date(today + 'T00:00') - new Date(j.tenggat + 'T00:00')) / 86400e3);
+      lvl = 'telat'; ket = `Lewat tenggat ${hari} hari.`;
+    } else if (j.tenggat === today) { lvl = 'sekarang'; ket = 'Tenggat hari ini.'; }
+    else if (j.status === 'baru') { lvl = 'hariini'; ket = j.tenggat ? `Belum dimulai. Tenggat ${new Date(j.tenggat + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })}.` : 'Belum dimulai.'; }
+    if (!lvl) return;
+    if (bkTikTok(j.platform)) ket += ' Lampirkan screenshot setelah video tayang.';
+    items.push({ id: 'job:' + j.id + ':' + lvl, lvl, jenis: 'Jobdesk', judul: j.judul, ket: `${ket}${j.akun_nama ? ' Akun: ' + j.akun_nama + '.' : ''}`, go: () => pwBuka('konten', 'jobdesk') });
+  });
+
+  // 3. Jadwal posting yang saya pegang
+  if (PS.data && !PS.data.error) {
+    PS.data.jadwal.filter((j) => j.staff_id === Team.uid && psTerjadwal(j, today)).forEach((j) => {
+      const n = psJumlah(j, today); if (n >= j.jumlah) return;
+      const m = pwMenit(j.jam);
+      const lvl = m != null ? (mnt >= m + 60 ? 'telat' : mnt >= m - 30 ? 'sekarang' : 'hariini') : (mnt >= 17 * 60 ? 'telat' : mnt >= 12 * 60 ? 'sekarang' : 'hariini');
+      items.push({ id: 'post:' + j.id + ':' + today + ':' + lvl, lvl, jenis: 'Posting', judul: `Posting ${j.akun_nama} (${psPlat(j.platform)})`,
+        ket: `Baru ${n} dari ${j.jumlah} video hari ini${j.jam ? `, jadwal jam ${j.jam}` : ''}.${bkTikTok(j.platform) ? ' Tandai dengan screenshot.' : ''}`,
+        go: () => pwBuka('konten', 'posting') });
+    });
+  }
+  const urut = { telat: 0, sekarang: 1, hariini: 2 };
+  return items.sort((a, b) => urut[a.lvl] - urut[b.lvl]);
+}
+
+function pwPaint() {
+  PW.items = pwKumpul();
+  const bar = $('#warnBar');
+  const telat = PW.items.filter((i) => i.lvl === 'telat');
+  const mendesak = PW.items.filter((i) => i.lvl !== 'hariini');
+  bar.hidden = !mendesak.length;
+  if (mendesak.length) {
+    bar.classList.toggle('merah', telat.length > 0);
+    $('#warnTitle').textContent = telat.length
+      ? `${telat.length} pekerjaan kamu TERLAMBAT${PW.items.length > telat.length ? `, ${PW.items.length - telat.length} lainnya menunggu` : ''}`
+      : `${mendesak.length} pekerjaan harus dikerjakan sekarang`;
+    $('#warnDesc').textContent = mendesak.slice(0, 3).map((i) => `${i.jenis}: ${i.judul}`).join('  ·  ') + (mendesak.length > 3 ? `  ·  +${mendesak.length - 3} lagi` : '');
+  }
+  if ($('#dlgWarn').open) pwDaftar();
+
+  // jendela daftar: sekali sehari saat ada pekerjaan, dan setiap ada yang baru terlambat
+  const today = hjTgl(new Date());
+  const baruTelat = telat.filter((i) => !PW.seenTelat.has(i.id));
+  telat.forEach((i) => PW.seenTelat.add(i.id));
+  if (!$('#dlgWarn').open && !document.querySelector('dialog[open]')) {
+    let shown = ''; try { shown = localStorage.getItem('pw-popup') || ''; } catch {}
+    if ((PW.items.length && shown !== today) || baruTelat.length) {
+      try { localStorage.setItem('pw-popup', today); } catch {}
+      pwDaftar(); $('#dlgWarn').showModal();
+    }
+  }
+  // notifikasi Windows
+  if (telat.length && pwNotifOn() && typeof Notification !== 'undefined' && (baruTelat.length || Date.now() - PW.lastNotif > 3600e3)) {
+    PW.lastNotif = Date.now();
+    try {
+      const n = new Notification(`Olelaa Akun: ${telat.length} pekerjaan terlambat`, { body: telat.slice(0, 3).map((i) => `${i.jenis}: ${i.judul}`).join('\n'), silent: false });
+      n.onclick = () => { window.api.fokus(); pwDaftar(); if (!$('#dlgWarn').open) $('#dlgWarn').showModal(); };
+    } catch {}
+  }
+}
+
+function pwDaftar() {
+  const box = $('#pwList'); box.innerHTML = '';
+  const telat = PW.items.filter((i) => i.lvl === 'telat').length;
+  $('#pwJudul').textContent = PW.items.length ? `${Team.profile?.nama || 'Kamu'}, ada ${PW.items.length} pekerjaan yang belum selesai` : 'Semua pekerjaan beres';
+  $('#pwSub').textContent = PW.items.length
+    ? (telat ? `${telat} sudah terlambat. Kerjakan dari yang paling atas, lalu tandai selesai supaya hilang dari daftar ini.` : 'Kerjakan dari yang paling atas, lalu tandai selesai supaya hilang dari daftar ini.')
+    : 'Tidak ada tugas harian, jobdesk, atau posting yang tertunda. Terima kasih!';
+  $('#pwNotif').checked = pwNotifOn();
+  ['telat', 'sekarang', 'hariini'].forEach((lvl) => {
+    const list = PW.items.filter((i) => i.lvl === lvl); if (!list.length) return;
+    box.appendChild(node('h3', 'pw-h ' + lvl, `${PW_LVL[lvl]} (${list.length})`));
+    const ul = node('ul', 'pw-ul');
+    list.forEach((i) => {
+      const li = node('li', 'pw-item ' + lvl);
+      const tx = node('div', 'pw-tx');
+      const t1 = node('div', 'pw-t1'); t1.appendChild(node('span', 'pw-jenis', i.jenis)); t1.appendChild(node('b', '', i.judul));
+      tx.appendChild(t1); tx.appendChild(node('small', '', i.ket));
+      li.appendChild(tx);
+      const b = node('button', lvl === 'telat' ? 'primary sm' : 'ghost sm', 'Kerjakan'); b.type = 'button';
+      b.onclick = () => { $('#dlgWarn').close(); i.go(); };
+      li.appendChild(b);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  });
+}
+
+$('#warnLihat').onclick = () => { pwDaftar(); $('#dlgWarn').showModal(); };
+$('#pwTutup').onclick = () => $('#dlgWarn').close();
+$('#pwNotif').onchange = (e) => {
+  try { localStorage.setItem('pw-notif', e.target.checked ? '1' : '0'); } catch {}
+  if (e.target.checked && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+};
+
+// pastikan datanya ada (tugas harian, jobdesk, posting), lalu periksa setiap 30 detik
+setInterval(() => {
+  if (!Team.connected) { $('#warnBar').hidden = true; return; }
+  if (!kState.at && !kState.loading) kontenLoad();
+  if (!HJ.data && !HJ.loading) hjLoad(true);
+  if (!PS.data && !PS.loading) psLoad(true);
+  pwPaint();
+}, 30000);
+// pertama kali: tunggu semua data termuat dulu supaya daftar langsung lengkap
+setTimeout(async () => {
+  if (!Team.connected) return;
+  try { await Promise.all([kState.at ? null : kontenLoad(), HJ.data ? null : hjLoad(true), PS.data ? null : psLoad(true)]); } catch {}
+  pwPaint();
+}, 6000);

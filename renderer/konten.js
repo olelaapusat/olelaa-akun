@@ -56,7 +56,7 @@ async function kontenLoad() {
     if (err) { const m = Team.friendly(err); kErr('bErr', m); kErr('bhErr', m); $('#jInfo').textContent = m; }
     [kState.bank, kState.jenis, kState.jobs, kState.naskah, kState.bahan] = res.slice(0, 5).map((r) => r.data || []);
     await bkLoad(true);
-  } finally { kState.loading = false; }
+  } finally { kState.loading = false; kState.at = Date.now(); }
   kontenRender();
 }
 let kTimer = 0;

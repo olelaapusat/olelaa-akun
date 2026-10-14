@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
   openKeuangan: (url) => ipcRenderer.invoke('keu:open', url),
   onChat: (fn) => ipcRenderer.on('acc-chat', (e, d) => fn(d)),
   chatLatar: (acc) => ipcRenderer.invoke('chat:latar', { id: acc.id }),
+  fokus: () => ipcRenderer.send('app:fokus'),
   onDownload: (fn) => ipcRenderer.on('dl-done', (e, d) => fn(d)),
   showDownload: (file) => ipcRenderer.invoke('dl:show', file),
   goto: (acc, label, url) => ipcRenderer.invoke('accounts:goto', acc, label, url),
