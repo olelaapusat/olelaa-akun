@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 5: + naskah & bank hook/CTA (Owner), bahan konten foto/video, jobdesk)
+-- Olelaa Akun: Mode Tim (versi 6: + akses surat jalan per staff, link Google Drive untuk bahan konten)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -350,11 +350,56 @@ create policy oa_bahan_unggah on storage.objects for insert to authenticated
 create policy oa_bahan_hapus on storage.objects for delete to authenticated
   using (bucket_id = 'oa-bahan' and (owner_id = auth.uid()::text or public.oa_is_owner()));
 
+
+-- =====================================================================
+-- 7d. AKSES SURAT JALAN & GOOGLE DRIVE (versi 6)
+-- =====================================================================
+
+-- Owner menentukan staff mana yang boleh membuka Surat jalan & invoice di Olelaa Akun
+alter table public.oa_staff add column if not exists akses_dokumen boolean not null default false;
+create or replace function public.oa_staff_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    if not public.oa_is_owner() then new.akses_dokumen := false; end if;
+  elsif new.akses_dokumen is distinct from old.akses_dokumen and not public.oa_is_owner() then
+    raise exception 'Hanya Owner yang boleh mengatur akses surat jalan';
+  end if;
+  return new;
+end $$;
+drop trigger if exists oa_staff_jaga on public.oa_staff;
+create trigger oa_staff_jaga before insert or update on public.oa_staff
+  for each row execute function public.oa_staff_jaga();
+
+-- Pengaturan tim sederhana (misalnya alamat folder Google Drive untuk mentahan video)
+create table if not exists public.oa_pengaturan (
+  kunci      text primary key check (length(kunci) <= 40),
+  nilai      text check (nilai is null or length(nilai) <= 500),
+  updated_at timestamptz not null default now()
+);
+alter table public.oa_pengaturan enable row level security;
+drop policy if exists oa_pg_baca  on public.oa_pengaturan;
+drop policy if exists oa_pg_tulis on public.oa_pengaturan;
+drop policy if exists oa_pg_ubah  on public.oa_pengaturan;
+create policy oa_pg_baca on public.oa_pengaturan for select to authenticated using (public.oa_is_member());
+create policy oa_pg_tulis on public.oa_pengaturan for insert to authenticated with check (public.oa_is_owner());
+create policy oa_pg_ubah on public.oa_pengaturan for update to authenticated
+  using (public.oa_is_owner()) with check (public.oa_is_owner());
+grant select, insert, update on public.oa_pengaturan to authenticated;
+
+-- Bahan konten boleh berupa link Google Drive (file besar tetap di Drive)
+alter table public.oa_bahan add column if not exists url text;
+alter table public.oa_bahan drop constraint if exists oa_bahan_tipe_check;
+alter table public.oa_bahan add constraint oa_bahan_tipe_check check (tipe in ('foto', 'video', 'lain', 'drive'));
+alter table public.oa_bahan drop constraint if exists oa_bahan_url_cek;
+alter table public.oa_bahan add constraint oa_bahan_url_cek
+  check (url is null or (length(url) <= 500 and url ~ '^https://(drive|docs)\.google\.com/'));
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

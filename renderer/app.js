@@ -432,7 +432,7 @@ $('#btnBukaSemua').onclick = async () => {
   const list = accounts.filter((a) => visible(a) && st(a.id).status === 'mati');
   for (const a of list) { openAcc(a); await wait(900); }
 };
-$('#btnDokumen').onclick = () => window.api.openDokumen();
+$('#btnDokumen').onclick = () => { if (Team.canDokumen) window.api.openDokumen(); };
 $('#btnTutupSemua').onclick = () => accounts.forEach((a) => window.api.close(a.id));
 
 /* ---------- Live view besar ---------- */
@@ -580,3 +580,28 @@ formTpl.addEventListener('submit', async (e) => {
 window.addEventListener('resize', () => accounts.forEach((a) => { const el = cardEl(a.id); if (el) placeBot(el, a.id); }));
 
 const appReady = init();
+
+/* ---------- Surat jalan & invoice: tampil di Kantor ----------
+   Jendela Dokumen Penjualan melapor saat dibuka/ditutup dan saat membuat, menyimpan,
+   memfinalkan, atau mencetak dokumen. Owner melihatnya di feed dan di Kantor tim. */
+const DOK_ACC = { id: 'dokumen-penjualan', name: 'Dokumen Penjualan', platform: 'lainnya', jenis: 'brand' };
+let dokOpen = false;
+function feedDokumen(text, status) {
+  const li = document.createElement('li');
+  li.tabIndex = 0;
+  li.innerHTML = `<i class="dot ${status}"></i><div><b>Dokumen Penjualan</b><span>${esc(text)}</span><time>${clock(Date.now())}</time></div>`;
+  li.onclick = () => { if (Team.canDokumen) window.api.openDokumen(); };
+  feed.prepend(li);
+  while (feed.children.length > 120) feed.lastChild.remove();
+}
+window.api.onDokumen((ev) => {
+  if (ev.type === 'status') {
+    dokOpen = !!ev.open;
+    feedDokumen(ev.open ? 'Membuka surat jalan & invoice' : 'Menutup surat jalan & invoice', ev.open ? 'aktif' : 'mati');
+    Team.sendStatus(DOK_ACC, ev.open ? 'aktif' : 'mati');
+    if (ev.open) Team.sendAction(DOK_ACC, 'Membuka surat jalan & invoice', 'buka');
+    return;
+  }
+  feedDokumen(ev.label, 'aktif');
+  Team.sendAction(DOK_ACC, ev.label, ev.pos);
+});

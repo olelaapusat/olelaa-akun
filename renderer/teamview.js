@@ -19,6 +19,7 @@ function paintTimButton() {
   $('#viewTim').hidden = true;   // Tim sekarang ada di dalam Kantor
   if (!Team.isManager && document.body.dataset.view === 'tim') applyView('kantor');
   paintKantorSeg();
+  $('#btnDokumen').hidden = !Team.canDokumen;
 }
 
 /* ---------- Kantor: Akun saya / Tim / Tugas dalam satu tempat ---------- */
@@ -253,6 +254,8 @@ function paintStaff() {
   const canSet = Team.isOwner && s.peran !== 'owner' && s.user_id !== Team.uid;
   $('#stfPeranRow').hidden = !canSet;
   if (canSet) $('#stfPeran').value = s.peran;
+  $('#stfAksesRow').hidden = !canSet;
+  $('#stfAkses').checked = !!s.akses_dokumen;
   stfErr('');
   const tg = [...Team.tugas.values()].filter((t) => t.staff_id === stfOpen);
   const now = slotNow();
@@ -298,6 +301,13 @@ $('#stfPeran').addEventListener('change', async (e) => {
   catch (err) { e.target.value = s.peran; stfErr(err.message); }
   finally { e.target.disabled = false; }
 });
+$('#stfAkses').addEventListener('change', async (e) => {
+  const s = Team.staff.get(stfOpen); if (!s) return;
+  e.target.disabled = true;
+  try { await Team.setAksesDokumen(s.user_id, e.target.checked); paintStaff(); }
+  catch (err) { e.target.checked = !!s.akses_dokumen; stfErr(err.message); }
+  finally { e.target.disabled = false; }
+});
 $('#stfTutup').onclick = () => dlgStaff.close();
 dlgStaff.addEventListener('close', () => { stfOpen = null; });
 
@@ -311,6 +321,7 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     paintTimButton();
     paintDuty();
     if (Team.connected) await Team.syncAll(accounts, (id) => st(id).status);
+    if (Team.connected && typeof DOK_ACC === 'object') Team.sendStatus(DOK_ACC, dokOpen ? 'aktif' : 'mati', true);
     if (Team.isManager && !kantorSub && document.body.dataset.view === 'kantor') goKantor('tim');   // pertama kali: langsung tampilkan tim
     if (Team.isManager) paintTeamSum();
     if (Team.isManager && document.body.dataset.view === 'tim') { renderTeam(); paintTugasIfOpen(); }

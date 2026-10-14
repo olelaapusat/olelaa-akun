@@ -46,11 +46,13 @@ async function kontenLoad() {
       Team.from('oa_jobdesk_jenis').select('*').order('nama', { ascending: true }),
       Team.from('oa_jobdesk').select('*').order('created_at', { ascending: false }).limit(500),
       Team.from('oa_naskah').select('*').eq('aktif', true).order('updated_at', { ascending: false }).limit(500),
-      Team.from('oa_bahan').select('*').order('created_at', { ascending: false }).limit(500)
+      Team.from('oa_bahan').select('*').order('created_at', { ascending: false }).limit(500),
+      Team.from('oa_pengaturan').select('*').eq('kunci', 'drive_bahan').maybeSingle()
     ]);
-    const err = res.find((r) => r.error)?.error;
+    kState.driveUrl = res[5].data?.nilai || '';
+    const err = res.slice(0, 5).find((r) => r.error)?.error;
     if (err) { const m = Team.friendly(err); kErr('bErr', m); kErr('bhErr', m); $('#jInfo').textContent = m; }
-    [kState.bank, kState.jenis, kState.jobs, kState.naskah, kState.bahan] = res.map((r) => r.data || []);
+    [kState.bank, kState.jenis, kState.jobs, kState.naskah, kState.bahan] = res.slice(0, 5).map((r) => r.data || []);
   } finally { kState.loading = false; }
   kontenRender();
 }
@@ -354,6 +356,16 @@ $('#bhCari').addEventListener('input', () => paintBahan());
 async function paintBahan() {
   const on = Team.connected;
   $('#bhDrop').hidden = !on;
+  $('#bhDrive').hidden = !on;
+  $('#bhLinkForm').hidden = !on;
+  const owner = isOwner();
+  $('#bhDriveUrl').hidden = !owner;
+  $('#bhDriveSave').hidden = !owner;
+  if (owner && document.activeElement !== $('#bhDriveUrl')) $('#bhDriveUrl').value = kState.driveUrl || '';
+  $('#bhDriveOpen').disabled = !kState.driveUrl;
+  $('#bhDriveInfo').textContent = kState.driveUrl
+    ? 'Mentahan video besar disimpan di folder Google Drive tim. Klik Buka folder Drive untuk upload atau download, lalu simpan link file-nya di bawah supaya mudah dicari.'
+    : (owner ? 'Tempel link folder Google Drive tim (folder yang sudah dibagikan ke staff), lalu klik Simpan folder.' : 'Owner belum mengatur folder Google Drive tim.');
   document.querySelectorAll('#bhFilter button').forEach((b) => { b.classList.toggle('on', b.dataset.t === kState.bhTipe); b.setAttribute('aria-pressed', b.dataset.t === kState.bhTipe); });
   const q = $('#bhCari').value.trim().toLowerCase();
   const list = kState.bahan.filter((x) => (kState.bhTipe === 'semua' || x.tipe === kState.bhTipe) && (!q || `${x.nama} ${x.keterangan || ''}`.toLowerCase().includes(q)));
@@ -362,24 +374,25 @@ async function paintBahan() {
   const box = $('#bhList');
   if (!on) { box.innerHTML = ''; const e = node('div', 'empty'); e.appendChild(node('b', '', 'Bahan konten butuh Mode tim')); e.append('Hubungkan Mode tim dulu lewat tombol Mode tim di atas.'); box.appendChild(e); return; }
   if (!list.length) { box.innerHTML = ''; const e = node('div', 'empty'); e.appendChild(node('b', '', kState.bahan.length ? 'Tidak ada bahan yang cocok' : 'Belum ada bahan konten')); e.append('Klik "Pilih file" di atas untuk menambah foto atau video.'); box.appendChild(e); return; }
-  try { await signedUrls(list.filter((x) => x.tipe !== 'lain').map((x) => x.path)); } catch {}
+  try { await signedUrls(list.filter((x) => x.tipe === 'foto' || x.tipe === 'video').map((x) => x.path)); } catch {}
   box.innerHTML = '';
   list.forEach((x) => {
     const card = node('div', 'k-bh');
     const media = node('div', 'k-bh-media');
     const url = bhUrl.get(x.path)?.url;
-    if (url && x.tipe === 'foto') { const img = node('img'); img.loading = 'lazy'; img.alt = x.nama; img.src = url; media.appendChild(img); }
+    if (x.tipe === 'drive') media.appendChild(node('span', 'k-bh-ico k-bh-drive', 'Google Drive'));
+    else if (url && x.tipe === 'foto') { const img = node('img'); img.loading = 'lazy'; img.alt = x.nama; img.src = url; media.appendChild(img); }
     else if (url && x.tipe === 'video') { const v = node('video'); v.src = url + '#t=0.5'; v.preload = 'metadata'; v.muted = true; v.controls = true; media.appendChild(v); }
     else media.appendChild(node('span', 'k-bh-ico', x.tipe === 'video' ? 'Video' : 'File'));
     card.appendChild(media);
     const info = node('div', 'k-bh-info');
     info.appendChild(node('b', '', x.nama));
-    info.appendChild(node('small', '', `${x.tipe === 'video' ? 'Video' : 'Foto'} · ${ukuranTeks(Number(x.ukuran || 0))} · ${namaOrang(x.dibuat_oleh)} · ${tglTeks(x.created_at)}`));
+    info.appendChild(node('small', '', `${x.tipe === 'drive' ? 'Link Google Drive' : `${x.tipe === 'video' ? 'Video' : 'Foto'} · ${ukuranTeks(Number(x.ukuran || 0))}`} · ${namaOrang(x.dibuat_oleh)} · ${tglTeks(x.created_at)}`));
     if (x.keterangan) info.appendChild(node('span', '', x.keterangan));
     card.appendChild(info);
     const acts = node('div', 'k-bh-acts');
-    const dl = node('button', 'primary sm', 'Unduh'); dl.type = 'button';
-    dl.onclick = () => unduhBahan(x, dl);
+    const dl = node('button', 'primary sm', x.tipe === 'drive' ? 'Buka di Drive' : 'Unduh'); dl.type = 'button';
+    dl.onclick = () => (x.tipe === 'drive' ? window.api.openLink(x.url) : unduhBahan(x, dl));
     acts.appendChild(dl);
     if (x.dibuat_oleh === Team.uid || isOwner()) {
       const del = node('button', 'ghost sm', 'Hapus'); del.type = 'button';
@@ -403,9 +416,9 @@ async function unduhBahan(x, btn) {
   setTimeout(() => { btn.textContent = 'Unduh'; }, 2500);
 }
 async function hapusBahan(x) {
-  if (!confirm(`Hapus "${x.nama}" untuk seluruh tim? File ini akan hilang dari penyimpanan.`)) return;
+  if (!confirm(x.tipe === 'drive' ? `Hapus link "${x.nama}" dari daftar? File di Google Drive tidak ikut terhapus.` : `Hapus "${x.nama}" untuk seluruh tim? File ini akan hilang dari penyimpanan.`)) return;
   kErr('bhErr', '');
-  const s = await Team.storage('oa-bahan').remove([x.path]);
+  const s = x.tipe === 'drive' ? {} : await Team.storage('oa-bahan').remove([x.path]);
   if (s.error) { kErr('bhErr', 'File tidak bisa dihapus. Hanya pengunggah atau Owner yang boleh menghapus.'); return; }
   const { error } = await Team.from('oa_bahan').delete().eq('id', x.id);
   if (error) { kErr('bhErr', Team.friendly(error)); return; }
@@ -446,6 +459,30 @@ async function unggahBahan(files) {
   if (notes.length) kErr('bhErr', (ok ? `${ok} file terunggah. ` : '') + notes.join('. ') + '.');
   paintBahan();
 }
+const DRIVE_RE = /^https:\/\/(drive|docs)\.google\.com\//;
+$('#bhDriveOpen').onclick = () => { if (kState.driveUrl) window.api.openLink(kState.driveUrl); };
+$('#bhDriveSave').onclick = async () => {
+  kErr('bhErr', '');
+  const url = $('#bhDriveUrl').value.trim();
+  if (url && !DRIVE_RE.test(url)) { kErr('bhErr', 'Link harus dari Google Drive (diawali https://drive.google.com/).'); return; }
+  const { error } = await Team.from('oa_pengaturan').upsert({ kunci: 'drive_bahan', nilai: url || null, updated_at: new Date().toISOString() });
+  if (error) { kErr('bhErr', /oa_pengaturan/.test(error.message || '') ? 'Tabel pengaturan belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : Team.friendly(error)); return; }
+  kState.driveUrl = url;
+  paintBahan();
+  const b = $('#bhDriveSave'), o = b.textContent; b.textContent = 'Tersimpan'; setTimeout(() => { b.textContent = o; }, 1300);
+};
+$('#bhLinkForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  kErr('bhErr', '');
+  const f = e.target, nama = f.nama.value.trim(), url = f.url.value.trim();
+  if (!nama) { kErr('bhErr', 'Isi nama bahannya dulu.'); f.nama.focus(); return; }
+  if (!DRIVE_RE.test(url)) { kErr('bhErr', 'Tempel link Google Drive (diawali https://drive.google.com/).'); f.url.focus(); return; }
+  const { data, error } = await Team.from('oa_bahan').insert({ nama: nama.slice(0, 200), path: `drive:${Team.uid}:${Date.now()}`, tipe: 'drive', url, ukuran: 0, keterangan: $('#bhKet').value.trim().slice(0, 300) || null, dibuat_oleh: Team.uid }).select().single();
+  if (error) { kErr('bhErr', /url|tipe_check/.test(error.message || '') ? 'Database belum mendukung link Drive. Jalankan ulang mode-tim.sql terbaru di Supabase.' : Team.friendly(error)); return; }
+  kState.bahan.unshift(data);
+  f.reset();
+  paintBahan();
+});
 $('#bhFile').addEventListener('change', (e) => { if (e.target.files.length) unggahBahan(e.target.files); e.target.value = ''; });
 const drop = $('#bhDrop');
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });

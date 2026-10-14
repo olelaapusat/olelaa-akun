@@ -142,12 +142,27 @@
           <input id="bhKet" maxlength="300" placeholder="Keterangan (opsional), misalnya motif sulur, buat konten TikTok">
           <label class="primary sm k-filebtn">Pilih file<input type="file" id="bhFile" accept="image/*,video/*" multiple hidden></label>
         </div>
+        <div class="k-drive" id="bhDrive">
+          <div class="k-drive-txt">
+            <b>Google Drive tim</b>
+            <span id="bhDriveInfo">Untuk mentahan video yang besar. File tetap di Google Drive, di sini cukup simpan link-nya.</span>
+          </div>
+          <input id="bhDriveUrl" type="url" placeholder="Link folder Google Drive tim" aria-label="Link folder Google Drive tim">
+          <button type="button" class="ghost sm" id="bhDriveSave">Simpan folder</button>
+          <button type="button" class="primary sm" id="bhDriveOpen">Buka folder Drive</button>
+        </div>
+        <form class="k-add" id="bhLinkForm" novalidate>
+          <input name="nama" maxlength="200" placeholder="Nama bahan, misalnya Mentahan video motif sulur" aria-label="Nama bahan">
+          <input name="url" type="url" placeholder="Tempel link Google Drive (file atau folder)" aria-label="Link Google Drive">
+          <button class="primary sm">Simpan link Drive</button>
+        </form>
         <p class="form-err" id="bhErr" role="alert" hidden></p>
         <div class="k-jbar">
           <div class="seg" id="bhFilter" role="group" aria-label="Saring jenis">
             <button data-t="semua" class="on" aria-pressed="true">Semua</button>
             <button data-t="foto" aria-pressed="false">Foto</button>
             <button data-t="video" aria-pressed="false">Video</button>
+            <button data-t="drive" aria-pressed="false">Google Drive</button>
           </div>
           <input id="bhCari" type="search" placeholder="Cari nama atau keterangan" aria-label="Cari bahan">
           <span class="grow"></span>
@@ -349,6 +364,7 @@
     </label>
     <span class="form-err" id="stfErr" role="alert" hidden></span>
   </div>
+  <label class="check stf-akses" id="stfAksesRow" hidden><input type="checkbox" id="stfAkses"> Boleh membuat surat jalan &amp; invoice</label>
   <h3 class="sub">Tugas balas komentar</h3>
   <ul class="stf-akun" id="stfTugas"></ul>
   <h3 class="sub">Akun yang dipegang</h3>

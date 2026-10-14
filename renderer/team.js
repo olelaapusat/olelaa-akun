@@ -210,6 +210,7 @@ const Team = (() => {
       // staff: ikuti perubahan profil sendiri (misalnya diangkat jadi Ketua)
       chan = chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'oa_staff', filter: `user_id=eq.${user.id}` }, (p) => {
         if (p.new.peran !== profile.peran) { profile = p.new; start(); onChange(); }
+        else if (p.new.akses_dokumen !== profile.akses_dokumen) { profile = p.new; onChange(); }
       });
     }
     chan.subscribe((st) => { rtStatus = st; });
@@ -289,6 +290,12 @@ const Team = (() => {
     if (error) throw new Error(/row-level|permission/i.test(error.message || '') ? 'Hanya Owner yang bisa mengubah peran staff.' : friendly(error));
     staff.set(uid, data);
   }
+  async function setAksesDokumen(uid, boleh) {
+    if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur akses surat jalan.');
+    const { data, error } = await sb.from('oa_staff').update({ akses_dokumen: !!boleh }).eq('user_id', uid).select().single();
+    if (error) throw new Error(/akses_dokumen/.test(error.message || '') ? 'Kolom akses belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : friendly(error));
+    staff.set(uid, data);
+  }
   async function saveBank(teks) {
     const { error } = await sb.from('oa_template_bank').upsert({ id: 1, teks, updated_by: user.id, updated_at: new Date().toISOString() });
     if (error) throw new Error(friendly(error));
@@ -313,7 +320,7 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, saveBank, kirimOf, postOf,
+    addTugas, deactivateTugas, setPeran, setAksesDokumen, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },
@@ -328,6 +335,8 @@ const Team = (() => {
     get connected() { return !!profile; },
     get needsProfile() { return !!user && !profile; },
     get isOwner() { return profile?.peran === 'owner'; },
+    // Surat jalan & invoice: tanpa Mode tim boleh; di Mode tim hanya Owner dan staff yang diberi akses
+    get canDokumen() { return !profile || profile.peran === 'owner' || !!profile.akses_dokumen; },
     get profile() { return profile; },
     get email() { return user?.email; },
     get cfg() { return cfg; },

@@ -366,17 +366,27 @@ async function openDokumen() {
   dokWin = new BrowserWindow({
     width: 1280, height: 860, minWidth: 960, minHeight: 640, title: 'Dokumen Penjualan Olelaa', icon: APP_ICON,
     backgroundColor: '#eef2f9', show: false,
-    webPreferences: { partition: 'persist:dokumen-penjualan', contextIsolation: true, sandbox: true }
+    webPreferences: { partition: 'persist:dokumen-penjualan', contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'dokumen-preload.js') }
   });
   dokWin.removeMenu();
   dokWin.once('ready-to-show', () => dokWin.show());
   dokWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   dokWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(`http://localhost:${port}/`)) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
   dokWin.on('page-title-updated', (e) => e.preventDefault());
-  dokWin.on('closed', () => { dokWin = null; });
+  dokWin.on('closed', () => { dokWin = null; send('dok-status', { open: false }); });
+  send('dok-status', { open: true });
   await dokWin.loadURL(`http://localhost:${port}/`);
   return true;
 }
+ipcMain.on('dok:aksi', (e, a) => {
+  if (!dokWin || e.sender !== dokWin.webContents) return;
+  send('dok-aksi', { label: String(a?.label || '').slice(0, 60), pos: a?.pos === 'kirim' ? 'kirim' : 'ketik' });
+});
+// buka link Google Drive di browser (hanya alamat Drive/Docs)
+ipcMain.handle('link:open', (e, url) => {
+  if (typeof url === 'string' && /^https:\/\/(drive|docs)\.google\.com\//.test(url)) { shell.openExternal(url); return true; }
+  return false;
+});
 ipcMain.handle('dok:open', async () => { try { return await openDokumen(); } catch { return false; } });
 
 app.whenReady().then(createDashboard);
