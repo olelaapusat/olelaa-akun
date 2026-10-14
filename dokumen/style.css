@@ -298,3 +298,11 @@ td.chev{ width:24px; color:var(--muted); }
 /* ---------- export ---------- */
 .chiprow{ display:flex; flex-wrap:wrap; gap:6px; }
 .modal-card .chk{ margin-top:10px; }
+
+/* ---------- kategori surat jalan ---------- */
+.sj-chip { display:flex; align-items:center; gap:8px; padding:8px 12px; border:1px solid var(--border); border-radius:10px; cursor:pointer; background:var(--surface-2); }
+.sj-chip input { width:16px; height:16px; margin:0; }
+.sj-chip span { display:flex; flex-direction:column; line-height:1.25; }
+.sj-chip small { color:var(--muted); font-size:11.5px; }
+.sj-chip:has(input:checked) { border-color:var(--accent); background:var(--accent-soft); }
+#docForm:not([data-kat="nota"]) .sj-nota { display:none; }
