@@ -103,8 +103,9 @@ $('#teamSeg').addEventListener('click', (e) => {
   tugasTab = t;
   $('#team').dataset.t = t;
   $('#tugasPanel').hidden = t !== 'tugas';
+  $('#hrdPanel').hidden = t !== 'hrd';
   document.querySelectorAll('#teamSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.t === t); b.setAttribute('aria-pressed', b.dataset.t === t); });
-  if (t === 'tugas') renderTugas(); else renderTeam();
+  if (t === 'tugas') renderTugas(); else if (t === 'hrd') renderHRD(); else renderTeam();
 });
 
 // Akun brand yang dikenal: dari status semua staff + akun brand di aplikasi ini + yang sudah punya tugas

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 6: + akses surat jalan per staff, link Google Drive untuk bahan konten)
+-- Olelaa Akun: Mode Tim (versi 7: + divisi staff, absensi & izin (HRD), akses surat jalan, link Google Drive)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -357,13 +357,16 @@ create policy oa_bahan_hapus on storage.objects for delete to authenticated
 
 -- Owner menentukan staff mana yang boleh membuka Surat jalan & invoice di Olelaa Akun
 alter table public.oa_staff add column if not exists akses_dokumen boolean not null default false;
+alter table public.oa_staff add column if not exists divisi text not null default 'Lainnya';
+alter table public.oa_staff drop constraint if exists oa_staff_divisi_cek;
+alter table public.oa_staff add constraint oa_staff_divisi_cek check (length(trim(divisi)) between 1 and 30);
 create or replace function public.oa_staff_jaga() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
-    if not public.oa_is_owner() then new.akses_dokumen := false; end if;
-  elsif new.akses_dokumen is distinct from old.akses_dokumen and not public.oa_is_owner() then
-    raise exception 'Hanya Owner yang boleh mengatur akses surat jalan';
+    if not public.oa_is_owner() then new.akses_dokumen := false; new.divisi := 'Lainnya'; end if;
+  elsif not public.oa_is_owner() and (new.akses_dokumen is distinct from old.akses_dokumen or new.divisi is distinct from old.divisi) then
+    raise exception 'Hanya Owner yang boleh mengatur akses surat jalan dan divisi';
   end if;
   return new;
 end $$;
@@ -395,11 +398,76 @@ alter table public.oa_bahan drop constraint if exists oa_bahan_url_cek;
 alter table public.oa_bahan add constraint oa_bahan_url_cek
   check (url is null or (length(url) <= 500 and url ~ '^https://(drive|docs)\.google\.com/'));
 
+
+-- =====================================================================
+-- 7e. HRD: ABSENSI OTOMATIS & IZIN (versi 7)
+-- Jam masuk & pulang dicatat server dari aplikasi yang menyala (tidak bisa diatur staff).
+-- Staff boleh mengajukan izin/sakit/cuti untuk tanggal tertentu.
+-- =====================================================================
+create table if not exists public.oa_absen (
+  id         uuid primary key default gen_random_uuid(),
+  staff_id   uuid not null references public.oa_staff(user_id) on delete cascade,
+  tanggal    date not null,
+  masuk      timestamptz,
+  pulang     timestamptz,
+  status     text not null default 'hadir' check (status in ('hadir', 'izin', 'sakit', 'cuti', 'libur')),
+  catatan    text check (catatan is null or length(catatan) <= 300),
+  updated_at timestamptz not null default now(),
+  unique (staff_id, tanggal)
+);
+create index if not exists oa_absen_tgl on public.oa_absen (tanggal);
+
+-- tanda hadir dari aplikasi (dipanggil berkala selama Olelaa Akun menyala)
+create or replace function public.oa_absen_hadir(tgl date) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.oa_is_member() then return; end if;
+  if tgl < (now() at time zone 'Asia/Jakarta')::date - 1 or tgl > (now() at time zone 'Asia/Jakarta')::date + 1 then return; end if;
+  perform set_config('oa.hadir', '1', true);   -- tanda bagi penjaga: jam ini dari server
+  insert into public.oa_absen (staff_id, tanggal, masuk, pulang, status)
+  values (auth.uid(), tgl, now(), now(), 'hadir')
+  on conflict (staff_id, tanggal) do update
+    set pulang = now(), masuk = coalesce(public.oa_absen.masuk, now()), updated_at = now();
+end $$;
+grant execute on function public.oa_absen_hadir(date) to authenticated;
+
+-- staff hanya boleh mengubah status izin & catatan miliknya; jam dijaga server
+create or replace function public.oa_absen_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.oa_is_manager() and coalesce(current_setting('oa.hadir', true), '') <> '1' then
+    if tg_op = 'INSERT' then
+      new.masuk := null; new.pulang := null;
+      if new.status = 'hadir' then raise exception 'Kehadiran dicatat otomatis oleh aplikasi'; end if;
+    else
+      new.masuk := old.masuk; new.pulang := old.pulang; new.staff_id := old.staff_id; new.tanggal := old.tanggal;
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_absen_jaga on public.oa_absen;
+create trigger oa_absen_jaga before insert or update on public.oa_absen
+  for each row execute function public.oa_absen_jaga();
+
+alter table public.oa_absen enable row level security;
+drop policy if exists oa_ab_baca  on public.oa_absen;
+drop policy if exists oa_ab_tulis on public.oa_absen;
+drop policy if exists oa_ab_ubah  on public.oa_absen;
+create policy oa_ab_baca on public.oa_absen for select to authenticated
+  using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_ab_tulis on public.oa_absen for insert to authenticated
+  with check ((staff_id = auth.uid() and public.oa_is_member()) or public.oa_is_manager());
+create policy oa_ab_ubah on public.oa_absen for update to authenticated
+  using (staff_id = auth.uid() or public.oa_is_manager())
+  with check (staff_id = auth.uid() or public.oa_is_manager());
+grant select, insert, update on public.oa_absen to authenticated;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

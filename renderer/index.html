@@ -48,6 +48,7 @@
         <button data-ks="saya" aria-pressed="true" class="on">Akun saya</button>
         <button data-ks="tim" aria-pressed="false">Tim <small id="ksOnline"></small></button>
         <button data-ks="tugas" aria-pressed="false">Tugas balas komentar</button>
+        <button data-ks="hrd" aria-pressed="false">HRD</button>
       </div>
     </div>
     <div class="duty" id="duty" hidden role="status">
@@ -107,9 +108,11 @@
             <div class="k-acts">
               <button type="button" class="primary" id="nSimpan">Simpan naskah</button>
               <button type="button" class="ghost" id="nJob">Jadikan jobdesk</button>
+              <button type="button" class="ghost" id="nPeriksa">Periksa naskah</button>
               <button type="button" class="ghost" id="nCopy">Salin semua</button>
               <button type="button" class="ghost" id="nHapus">Sembunyikan</button>
             </div>
+            <div class="k-nilai" id="nNilai" hidden aria-live="polite"></div>
           </form>
           <div class="k-read" id="nRead" hidden></div>
         </div>
@@ -206,11 +209,13 @@
         <div class="seg" id="teamSeg" role="group" aria-label="Bagian tim" hidden>
           <button data-t="kantor" class="on" aria-pressed="true">Kantor</button>
           <button data-t="tugas" aria-pressed="false">Tugas balas komentar</button>
+          <button data-t="hrd" aria-pressed="false">HRD</button>
         </div>
         <div class="team-sum-row"><p class="team-sum" id="teamSum" aria-live="polite"></p><button class="ghost sm k3d-btn" id="btn3DTim">Tampilan 2D</button></div>
         <div class="floors" id="floors" role="tablist" aria-label="Lantai"></div>
       </div>
       <div class="team-office" id="teamOffice"></div>
+      <div class="hrd" id="hrdPanel" hidden></div>
       <div class="tugas" id="tugasPanel" hidden>
         <div class="tugas-bar">
           <p class="team-sum" id="tugasSum"></p>
@@ -302,6 +307,16 @@
     <div id="timInfo" hidden>
       <p class="tim-who"><b id="timNama"></b><span id="timRole"></span></p>
       <p class="hint" id="timDesc"></p>
+      <div class="izin" id="timIzin">
+        <h3 class="sub">Ajukan izin / sakit / cuti</h3>
+        <div class="izin-row">
+          <select id="izJenis" aria-label="Jenis"><option value="izin">Izin</option><option value="sakit">Sakit</option><option value="cuti">Cuti</option></select>
+          <input id="izTgl" type="date" aria-label="Tanggal">
+          <input id="izCatatan" maxlength="300" placeholder="Keterangan singkat" aria-label="Keterangan">
+          <button type="button" class="ghost sm" id="izKirim">Kirim</button>
+        </div>
+        <p class="hint" id="izInfo"></p>
+      </div>
     </div>
     <p class="form-err" id="timErr" role="alert" hidden></p>
     <div class="row">
@@ -365,6 +380,7 @@
     </label>
     <span class="form-err" id="stfErr" role="alert" hidden></span>
   </div>
+  <label class="inline stf-div" id="stfDivRow" hidden>Divisi <select id="stfDivisi"></select></label>
   <label class="check stf-akses" id="stfAksesRow" hidden><input type="checkbox" id="stfAkses"> Boleh membuat surat jalan &amp; invoice</label>
   <h3 class="sub">Tugas balas komentar</h3>
   <ul class="stf-akun" id="stfTugas"></ul>
@@ -547,7 +563,9 @@
 <script src="app.js"></script>
 <script src="teamview.js"></script>
 <script src="tugas.js"></script>
+<script src="hrd.js"></script>
 <script src="konten.js"></script>
+<script src="penilai.js"></script>
 <script src="analytics.js"></script>
 </body>
 </html>

@@ -831,3 +831,50 @@ body.kantor-3d #btnEditLayout, body.kantor-3d #btnBg, body.kantor-3d #btnBgReset
 .o3d-hint { position: absolute; right: 12px; bottom: 10px; font-size: 11px; color: #6c6458; pointer-events: none; }
 :root:not([data-theme="light"]) .o3d-hint { color: #a59e93; }
 .o3d-load { padding: 60px 20px; text-align: center; color: var(--muted); }
+
+/* ---------- HRD ---------- */
+.team[data-t="hrd"] .floors, .team[data-t="hrd"] .team-office, .team[data-t="hrd"] .team-sum-row { display: none; }
+.hrd { display: flex; flex-direction: column; gap: 8px; }
+.hrd[hidden] { display: none; }
+.hrd-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hrd-bar .seg button { border: 0; background: transparent; border-radius: 6px; padding: 5px 12px; font-size: 12.5px; }
+.hrd-bar .seg button.on { background: var(--accent-btn); color: var(--on-accent); }
+.hrd-bar select { font-size: 13px; }
+.hrd-gap { flex: 1; }
+.hrd-divs { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.hrd-div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--pc); border-radius: 8px; cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.hrd-div:hover { background: var(--hover, rgba(127,127,127,.08)); }
+.hrd-div b { color: var(--text); font-size: 14px; }
+.hrd-div-skor { color: var(--text); }
+.hrd-st.hadir { color: #10a37f; font-weight: 600; }
+.hrd-st.izin, .hrd-st.cuti { color: #d97706; font-weight: 600; }
+.hrd-st.sakit { color: #e0457b; font-weight: 600; }
+.hrd-st.belum, .hrd-st.libur { color: var(--muted); }
+.hrd-skor { display: inline-block; min-width: 34px; text-align: center; padding: 2px 6px; border-radius: 999px; font-weight: 700; font-size: 12px; }
+.hrd-skor.baik { background: rgba(16,163,127,.15); color: #0d8a6b; }
+.hrd-skor.cukup { background: rgba(217,119,6,.15); color: #b45f05; }
+.hrd-skor.kurang { background: rgba(224,69,123,.15); color: #c0325f; }
+.izin { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.izin[hidden] { display: none; }
+.izin-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.izin-row input[type=date] { width: 140px; }
+.izin-row #izCatatan { flex: 1; min-width: 160px; }
+.stf-div select { margin-left: 6px; }
+
+/* ---------- Tim penilai naskah ---------- */
+.k-nilai { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.k-nilai[hidden] { display: none !important; }
+.k-nilai.basi { opacity: .55; }
+.k-nilai-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.k-nilai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.k-persona { border: 1px solid var(--line); border-top: 3px solid #10a37f; border-radius: 8px; padding: 10px; font-size: 12.5px; }
+.k-persona.perbaiki { border-top-color: #d97706; }
+.k-persona-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.k-persona small { color: var(--muted); }
+.k-verdict { font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: rgba(16,163,127,.15); color: #0d8a6b; white-space: nowrap; }
+.k-persona.perbaiki .k-verdict { background: rgba(217,119,6,.15); color: #b45f05; }
+.k-persona ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.k-persona li { padding-left: 18px; position: relative; line-height: 1.4; }
+.k-persona li::before { position: absolute; left: 0; font-weight: 700; }
+.k-persona li.ok::before { content: "✓"; color: #10a37f; }
+.k-persona li.no::before { content: "!"; color: #d97706; left: 4px; }

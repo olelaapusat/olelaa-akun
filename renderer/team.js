@@ -93,6 +93,9 @@ const Team = (() => {
   async function beat() {
     if (!profile) return;
     await sb.from('oa_staff').update({ last_seen: new Date().toISOString() }).eq('user_id', user.id);
+    // absensi: jam masuk & pulang dicatat server selama aplikasi menyala
+    const d = new Date(); const tgl = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    try { Promise.resolve(sb.rpc('oa_absen_hadir', { tgl })).catch(() => {}); } catch { /* absensi belum aktif */ }
   }
 
   async function logout() {
@@ -290,6 +293,12 @@ const Team = (() => {
     if (error) throw new Error(/row-level|permission/i.test(error.message || '') ? 'Hanya Owner yang bisa mengubah peran staff.' : friendly(error));
     staff.set(uid, data);
   }
+  async function setDivisi(uid, divisi) {
+    if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur divisi.');
+    const { data, error } = await sb.from('oa_staff').update({ divisi }).eq('user_id', uid).select().single();
+    if (error) throw new Error(/divisi/.test(error.message || '') ? 'Kolom divisi belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : friendly(error));
+    staff.set(uid, data);
+  }
   async function setAksesDokumen(uid, boleh) {
     if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur akses surat jalan.');
     const { data, error } = await sb.from('oa_staff').update({ akses_dokumen: !!boleh }).eq('user_id', uid).select().single();
@@ -320,7 +329,7 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, setAksesDokumen, saveBank, kirimOf, postOf,
+    addTugas, deactivateTugas, setPeran, setDivisi, setAksesDokumen, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },

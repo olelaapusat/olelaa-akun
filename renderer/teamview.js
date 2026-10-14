@@ -27,7 +27,8 @@ let kantorSub = (() => { try { return localStorage.getItem('kantor-isi') || ''; 
 function paintKantorSeg() {
   const v = document.body.dataset.view;
   $('#kantorSwitch').hidden = !(Team.isManager && (v === 'kantor' || v === 'tim'));
-  const cur = v === 'kantor' ? 'saya' : ($('#team').dataset.t === 'tugas' ? 'tugas' : 'tim');
+  const t = $('#team').dataset.t;
+  const cur = v === 'kantor' ? 'saya' : (t === 'tugas' || t === 'hrd' ? t : 'tim');
   document.querySelectorAll('#kantorSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.ks === cur); b.setAttribute('aria-pressed', b.dataset.ks === cur); });
   if (cur !== 'saya') $('#kantorSeg [data-ks="tim"]').classList.remove('news');
 }
@@ -37,13 +38,13 @@ function goKantor(sub) {
   if (sub === 'saya' || !Team.isManager) { applyView('kantor'); return; }
   applyView('tim');
   floorNews.delete(floor);
-  $(`#teamSeg [data-t="${sub === 'tugas' ? 'tugas' : 'kantor'}"]`).click();
+  $(`#teamSeg [data-t="${sub === 'tugas' || sub === 'hrd' ? sub : 'kantor'}"]`).click();
   paintKantorSeg();
 }
 $('#kantorSeg').addEventListener('click', (e) => { const s = e.target.closest('button')?.dataset.ks; if (s) goKantor(s); });
 // klik "Kantor" di atas: kembali ke isi kantor terakhir yang dipilih (Akun saya / Tim / Tugas)
 $('#viewSeg').addEventListener('click', (e) => {
-  if (e.target.closest('button')?.dataset.v === 'kantor' && Team.isManager && (kantorSub === 'tim' || kantorSub === 'tugas')) goKantor(kantorSub);
+  if (e.target.closest('button')?.dataset.v === 'kantor' && Team.isManager && ['tim', 'tugas', 'hrd'].includes(kantorSub)) goKantor(kantorSub);
 });
 
 function paintTimDialog() {
@@ -65,7 +66,8 @@ function paintTimDialog() {
   if (step === 'info') {
     const p = Team.profile;
     $('#timNama').textContent = p.nama;
-    $('#timRole').textContent = ` · ${peranLabel()} · Tim ${platforms[p.tim]?.name || p.tim} · ${Team.email}`;
+    $('#timRole').textContent = ` · ${peranLabel()} · Divisi ${p.divisi || 'Lainnya'} · ${Team.email}`;
+    hrdIzinReset();
     $('#timDesc').textContent = Team.isManager
       ? `Terhubung sebagai ${peranLabel()}. Buka tampilan "Tim" untuk melihat semua staff per lantai dan membagi tugas balas komentar.`
       : 'Terhubung. Status akun dan aksi di aplikasi ini (Suka, Komen, Kirim, dll.) otomatis tampil di kantor Owner. Isi chat dan komentar tidak pernah dikirim.';
@@ -144,9 +146,9 @@ function renderTeam() {
   const emptyHTML = all.length
     ? '<div class="empty"><b>Tidak ada staff di saringan ini</b>Pilih "Semua platform" di atas.</div>'
     : '<div class="empty"><b>Belum ada staff yang terhubung</b>Minta staff membuka Olelaa Akun, klik "Mode tim", lalu login dengan email Supabase masing-masing.</div>';
-  const people = here.map((s) => ({ id: s.user_id, name: s.nama, platform: s.tim }));
+  const people = here.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya' }));
   TeamOffice.mount($('#teamOffice'), people, {
-    colors: COLORS, statusOf: (id) => Team.staffStatus(id), onClick: openStaff, emptyHTML, all: people,
+    colors: { ...COLORS, ...DIV_COLORS }, statusOf: (id) => Team.staffStatus(id), onClick: openStaff, emptyHTML, all: people,
     countOf: (id) => Team.accountsOf(id).reduce((n, r) => n + Team.kirimOf(id, r.akun_nama, r.platform), 0),
     onLayout: () => {}
   });
@@ -249,13 +251,20 @@ function paintStaff() {
   pill.className = 'pill ' + status;
   pill.innerHTML = `<i></i><em>${status === 'mati' ? 'Offline' : status === 'jeda' ? 'Online, belum buka akun' : STATUS_LABEL[status]}</em>`;
   const balas = Team.accountsOf(stfOpen).reduce((n, r) => n + Team.kirimOf(stfOpen, r.akun_nama, r.platform), 0);
-  $('#stfInfo').textContent = `Tim ${platforms[s.tim]?.name || s.tim} · ${s.email || ''} · terakhir aktif ${new Date(s.last_seen).toLocaleString('id-ID')}`;
+  $('#stfInfo').textContent = `Divisi ${s.divisi || 'Lainnya'} · ${s.email || ''} · terakhir aktif ${new Date(s.last_seen).toLocaleString('id-ID')}`;
   $('#stfHariIni').textContent = `Hari ini: ${Team.postOf(stfOpen)} konten diposting · ${balas} balasan terkirim`;
   // Peran: hanya Owner yang bisa mengangkat / menurunkan Ketua. Owner tidak bisa diubah dari sini.
   const canSet = Team.isOwner && s.peran !== 'owner' && s.user_id !== Team.uid;
   $('#stfPeranRow').hidden = !canSet;
   if (canSet) $('#stfPeran').value = s.peran;
   $('#stfAksesRow').hidden = !canSet;
+  $('#stfDivRow').hidden = !Team.isOwner;
+  if (Team.isOwner) {
+    const sel = $('#stfDivisi');
+    sel.innerHTML = '';
+    [...new Set([...DIVISI, s.divisi || 'Lainnya'])].forEach((d) => sel.appendChild(new Option(d, d)));
+    sel.value = s.divisi || 'Lainnya';
+  }
   $('#stfAkses').checked = !!s.akses_dokumen;
   stfErr('');
   const tg = [...Team.tugas.values()].filter((t) => t.staff_id === stfOpen);
@@ -300,6 +309,13 @@ $('#stfPeran').addEventListener('change', async (e) => {
   e.target.disabled = true;
   try { await Team.setPeran(s.user_id, to); paintStaff(); }
   catch (err) { e.target.value = s.peran; stfErr(err.message); }
+  finally { e.target.disabled = false; }
+});
+$('#stfDivisi').addEventListener('change', async (e) => {
+  const s = Team.staff.get(stfOpen); if (!s) return;
+  e.target.disabled = true;
+  try { await Team.setDivisi(s.user_id, e.target.value); paintStaff(); renderTeam(); }
+  catch (err) { e.target.value = s.divisi || 'Lainnya'; stfErr(err.message); }
   finally { e.target.disabled = false; }
 });
 $('#stfAkses').addEventListener('change', async (e) => {

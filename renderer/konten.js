@@ -166,6 +166,7 @@ function paintEditor() {
     formNaskah.akun.value = [...formNaskah.akun.options].some((o) => o.value === akunVal) ? akunVal : '';
     if (src.akun_nama && !formNaskah.akun.value) { formNaskah.akun.appendChild(new Option(src.akun_nama, `|${src.akun_nama}`)); formNaskah.akun.value = `|${src.akun_nama}`; }
     kErr('nErr', '');
+    $('#nNilai').hidden = true;
   }
   $('#nTitle').textContent = n ? 'Ubah naskah' : 'Naskah baru';
   $('#nSaved').textContent = n ? `tersimpan ${new Date(n.updated_at).toLocaleString('id-ID')}` : '';
