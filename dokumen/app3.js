@@ -906,6 +906,7 @@ function handleRootClick(e){
     case 'open-doc': D.goSub('detail', id); break;
     case 'back-list': D.goSub('list', null); break;
     case 'edit-doc': D.goSub('form', id); break;
+    case 'back-detail-ubah': App.sub.ubahFinal = null; D.goSub('detail', id); break;
     case 'go-finalize': D.finalizeDoc(type, id); break;
     case 'add-row': addItemRow(); break;
     case 'remove-row': removeItemRow(el); break;

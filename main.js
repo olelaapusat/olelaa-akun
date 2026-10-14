@@ -427,7 +427,7 @@ function dokCfgBersih(c) {
   const o = {}; DOK_CFG_KEYS.forEach((k) => { if (typeof c[k] === 'string' && c[k].length <= 200) o[k] = c[k]; });
   return o.apiKey && o.projectId && o.appId ? o : null;
 }
-ipcMain.on('dok:cfg', (e) => { const d = readJSON('dok-cfg.json', {}); e.returnValue = { cfg: dokCfgBersih(d.cfg), nama: typeof d.nama === 'string' ? d.nama.slice(0, 60) : '' }; });
+ipcMain.on('dok:cfg', (e) => { const d = readJSON('dok-cfg.json', {}); e.returnValue = { cfg: dokCfgBersih(d.cfg), nama: typeof d.nama === 'string' ? d.nama.slice(0, 60) : '', owner: !!d.owner }; });
 ipcMain.on('dok:cfg-simpan', (e, c) => {
   if (!dokWin || e.sender !== dokWin.webContents) return;
   const cfg = dokCfgBersih(c); if (!cfg) return;
@@ -437,7 +437,7 @@ ipcMain.on('dok:cfg-simpan', (e, c) => {
 ipcMain.handle('dok:cfg-set', (e, d) => {
   const cur = readJSON('dok-cfg.json', {});
   const cfg = dokCfgBersih(d?.cfg) || cur.cfg || null;
-  writeJSON('dok-cfg.json', { cfg, nama: typeof d?.nama === 'string' ? d.nama.slice(0, 60) : cur.nama || '' });
+  writeJSON('dok-cfg.json', { cfg, nama: typeof d?.nama === 'string' ? d.nama.slice(0, 60) : cur.nama || '', owner: !!d?.owner });
   return true;
 });
 ipcMain.on('dok:aksi', (e, a) => {

@@ -254,8 +254,8 @@ function paintStaff() {
   const balas = Team.accountsOf(stfOpen).reduce((n, r) => n + Team.kirimOf(stfOpen, r.akun_nama, r.platform), 0);
   $('#stfInfo').textContent = `Divisi ${s.divisi || 'Lainnya'} · ${s.email || ''} · terakhir aktif ${new Date(s.last_seen).toLocaleString('id-ID')}`;
   $('#stfHariIni').textContent = `Hari ini: ${Team.postOf(stfOpen)} konten diposting · ${balas} balasan terkirim`;
-  // Peran: hanya Owner yang bisa mengangkat / menurunkan Ketua. Owner tidak bisa diubah dari sini.
-  const canSet = Team.isOwner && s.peran !== 'owner' && s.user_id !== Team.uid;
+  // Peran: hanya Owner yang bisa mengubah peran orang lain (termasuk mengangkat Owner kedua). Peran sendiri tidak bisa diubah.
+  const canSet = Team.isOwner && s.user_id !== Team.uid;
   $('#stfPeranRow').hidden = !canSet;
   if (canSet) $('#stfPeran').value = s.peran;
   $('#stfAksesRow').hidden = !canSet;
@@ -303,7 +303,9 @@ const stfErr = (m) => { $('#stfErr').textContent = m || ''; $('#stfErr').hidden 
 $('#stfPeran').addEventListener('change', async (e) => {
   const s = Team.staff.get(stfOpen); if (!s) return;
   const to = e.target.value;
-  const ok = confirm(to === 'ketua'
+  const ok = confirm(to === 'owner'
+    ? `Jadikan ${s.nama} Owner? Owner punya SEMUA akses seperti Anda: mengubah peran, divisi, akses surat jalan, naskah, target & bonus semua staff, dan pengaturan. Di Surat jalan & invoice dia juga otomatis berperan Owner.`
+    : to === 'ketua'
     ? `Jadikan ${s.nama} Ketua? Ketua bisa melihat semua staff, membagi tugas balas komentar, dan mengatur template tim.`
     : `Kembalikan ${s.nama} jadi Staff biasa?`);
   if (!ok) { e.target.value = s.peran; return; }

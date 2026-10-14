@@ -325,3 +325,13 @@ td.chev{ width:24px; color:var(--muted); }
 .p4-chk{ display:flex; align-items:center; gap:6px; font-size:.85rem; color:var(--muted); }
 .p4-imp{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:6px 0 12px; }
 .p4-imp label.btn{ cursor:pointer; }
+/* ---------- alur dokumen ---------- */
+.alur{ display:flex; flex-direction:column; gap:8px; margin:0 0 16px; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-2); }
+.alur-list{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.alur-panah{ color:var(--muted); font-weight:700; }
+.alur-item{ display:flex; flex-direction:column; align-items:flex-start; gap:1px; padding:7px 12px; border-radius:10px; border:1px solid var(--border); background:var(--surface); cursor:pointer; font:inherit; color:var(--text); text-align:left; }
+.alur-item:hover:not([disabled]){ border-color:var(--accent); }
+.alur-item small{ color:var(--muted); font-size:.72rem; text-transform:uppercase; letter-spacing:.03em; }
+.alur-item em{ font-style:normal; font-size:.75rem; color:var(--muted); }
+.alur-item.aktif{ border-color:var(--accent); background:var(--info-bg); cursor:default; }
+.alur-item.batal{ opacity:.55; text-decoration:line-through; }

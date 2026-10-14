@@ -8,7 +8,7 @@
 */
 (function(){
 const D = window.__DPO;
-const {App, esc, toNum, rupiah, rupiahPlain, fmtTanggalIndo, todayISO, ic, subscribeDocs} = D;
+const {App, DOC_TYPES, esc, toNum, rupiah, rupiahPlain, fmtTanggalIndo, todayISO, ic, subscribeDocs} = D;
 const emptyBlock = (icon, text) => `<div class="empty"><div class="empty-icon">${ic(icon)}</div><p>${esc(text)}</p></div>`;
 const P4 = { filter:'tawari', q:'', followup:{}, fuSub:false, bulan:'', tab:'reseller', tampilNilai:false, aff:{}, affSub:{}, tplKey:'dpo_wa_tpl' };
 const TIPE = ['Umum','Reseller','Kontraktor','Desainer interior','Toko'];
@@ -332,5 +332,69 @@ document.addEventListener('change', (e) => {
   if(k==='impor'){ imporAffiliate(e.target.files[0]); e.target.value = ''; }
 });
 
-Object.assign(window.__DPO, { renderPembeliModule, renderPeringkatModule, TIPE_PELANGGAN: TIPE, _p4: P4, _pembeliList: pembeliList });
+/* ---------- Alur dokumen: Penawaran -> Invoice -> Surat Jalan (tetap bisa diubah) ---------- */
+const JENIS_LABEL = { penawaran:'Penawaran', invoice:'Invoice', suratjalan:'Surat Jalan' };
+function semuaDok(){ return ['penawaran','invoice','suratjalan'].flatMap(t => App.docsByType[t] || []); }
+function alurTombol(typeKey, d){
+  ['penawaran','invoice','suratjalan'].forEach(t => subscribeDocs(t));
+  const anak = semuaDok().filter(x => x.copiedFromId === d.id && x.status !== 'dibatalkan');
+  const ada = (t) => anak.some(x => x.type === t);
+  const b = (t, label, utama) => `<button class="btn ${utama?'btn-primary':'btn-ghost'}" data-action="copy-to" data-type="${typeKey}" data-id="${d.id}" data-target="${t}">${esc(ada(t) ? label + ' lagi' : label)}</button>`;
+  const out = [];
+  if(typeKey==='penawaran' && d.status!=='ditolak') { out.push(b('invoice', 'Lanjut ke Invoice', !ada('invoice'))); out.push(b('suratjalan', 'Buat Surat Jalan', false)); }
+  if(typeKey==='invoice') out.push(b('suratjalan', 'Buat Surat Jalan', !ada('suratjalan')));
+  if(typeKey==='suratjalan' && (d.kategoriSJ||'faktur')==='faktur') out.push(b('invoice', 'Buat Invoice (tagihan)', !ada('invoice')));
+  out.push(`<button class="btn btn-ghost" data-a4="ubah" data-type="${typeKey}" data-id="${d.id}">${ic('edit')} Ubah</button>`);
+  return out.join('');
+}
+function renderAlur(typeKey, d){
+  ['penawaran','invoice','suratjalan'].forEach(t => subscribeDocs(t));
+  const all = semuaDok(), byId = new Map(all.map(x => [x.id, x]));
+  let root = d, guard = 0;
+  while(root.copiedFromId && byId.has(root.copiedFromId) && guard++ < 10) root = byId.get(root.copiedFromId);
+  const urut = [], lihat = new Set();
+  const jalan = (x, lvl) => { if(lihat.has(x.id) || lvl > 6) return; lihat.add(x.id); urut.push(x); all.filter(c => c.copiedFromId === x.id).sort((a,b)=> String(a.createdAt).localeCompare(String(b.createdAt))).forEach(c => jalan(c, lvl+1)); };
+  jalan(root, 0);
+  if(urut.length < 2) return d.copiedFromId && !byId.has(d.copiedFromId) ? `<div class="alur"><b>Alur dokumen</b><span class="muted-text small">Dibuat dari ${esc(JENIS_LABEL[d.copiedFromType]||'dokumen')} ${esc(d.copiedFromNomor||'')}</span></div>` : '';
+  return `<div class="alur"><b>Alur dokumen</b><div class="alur-list">${urut.map((x,i) => {
+    const cfg = DOC_TYPES[x.type] || {};
+    const st = (cfg.statusLabel||{})[x.status] || x.status || '';
+    return `${i ? '<span class="alur-panah">&rarr;</span>' : ''}<button class="alur-item ${x.id===d.id?'aktif':''} ${x.status==='dibatalkan'?'batal':''}" data-a4="buka" data-type="${x.type}" data-id="${x.id}" ${x.id===d.id?'disabled':''}><small>${esc(JENIS_LABEL[x.type]||x.type)}</small><span class="mono">${esc(x.nomor || 'Draft')}</span><em>${esc(st)}</em></button>`;
+  }).join('')}</div></div>`;
+}
+async function simpanUbah(typeKey, id){
+  const existing = D.getDraftDoc(typeKey, id); if(!existing) return;
+  const cfg = DOC_TYPES[typeKey];
+  const draft = D.collectForm(typeKey, existing);
+  const errs = D.validateDraft(typeKey, draft);
+  if(errs.length){ D.showToast(errs[0], 'err'); return; }
+  const now = new Date().toISOString();
+  const body = { ...draft };
+  ['nomor','seqNumber','finalized','finalizedAt','status','pembayaran','copiedFromId','copiedFromType','copiedFromNomor','revisi','parentDocId'].forEach(k => { if(existing[k] !== undefined) body[k] = existing[k]; });
+  body.penerbitSnapshot = D.snapshotPenerbit(App.penerbitList.find(p => p.id === draft.penerbitId)) || existing.penerbitSnapshot || null;
+  body.pelangganSnapshot = D.snapshotPelanggan(App.pelangganList.find(p => p.id === draft.pelangganId)) || existing.pelangganSnapshot || null;
+  if(typeKey==='penawaran') body.masaBerlakuSampai = D.addDaysISO(draft.tanggal, draft.masaBerlakuHari || App.settings.masaBerlakuHariDefault);
+  if(cfg.hasPrice){
+    const t = D.computeTotals(draft.items, draft.diskonTotal||0, draft.ongkir||0, App.settings.ppnAktif, App.settings.ppnPersen);
+    body.subtotal = t.subtotal; body.ppn = t.ppn; body.total = t.total; body.terbilang = D.terbilang(t.total);
+  }
+  body.updatedAt = now;
+  body.history = [...(existing.history||[]), D.historyEntry(existing.status, 'Diubah setelah final (nomor tetap)')];
+  Object.keys(body).forEach(k => { if(body[k] === undefined) delete body[k]; });
+  try{
+    await App.claudeDb.collection('documents').doc(id).update(body);
+    App.sub.ubahFinal = null;
+    D.showToast(`${cfg.label} ${existing.nomor||''} diperbarui.`, 'ok');
+    D.goSub('detail', id);
+  }catch(e){ console.error(e); D.showToast('Gagal menyimpan perubahan.', 'err'); }
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a4]'); if(!el || el.disabled) return;
+  const a = el.getAttribute('data-a4'), t = el.getAttribute('data-type'), id = el.getAttribute('data-id');
+  if(a==='ubah'){ App.nav = t; App.sub = { mode:'form', id, draft:null, ubahFinal:id }; D.renderAll(true); }
+  if(a==='simpan-ubah'){ simpanUbah(t, id); }
+  if(a==='buka'){ if(App.nav !== t){ App.nav = t; subscribeDocs(t); } App.sub = { mode:'detail', id, draft:null }; D.renderAll(true); }
+});
+
+Object.assign(window.__DPO, { alurTombol, renderAlur, renderPembeliModule, renderPeringkatModule, TIPE_PELANGGAN: TIPE, _p4: P4, _pembeliList: pembeliList });
 })();

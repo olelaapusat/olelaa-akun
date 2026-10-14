@@ -294,7 +294,7 @@ function getDraftDoc(typeKey, id){
 function renderDocForm(typeKey, id){
   const cfg = DOC_TYPES[typeKey];
   const existing = getDraftDoc(typeKey, id);
-  if(existing && existing.finalized){
+  if(existing && existing.finalized && App.sub.ubahFinal !== id){
     // locked documents aren't edited directly; bounce to detail
     setTimeout(()=> goSub('detail', id), 0);
     return `<div class="panel"><div class="empty"><p>Dokumen ini sudah difinalkan.</p></div></div>`;
@@ -423,11 +423,14 @@ function renderDocForm(typeKey, id){
       </div>
 
       <div class="formactions">
+        ${existing && existing.finalized ? `
+        <button class="btn btn-ghost" data-action="back-detail-ubah" data-type="${typeKey}" data-id="${id}">Batal</button>
+        <button class="btn btn-primary" data-a4="simpan-ubah" data-type="${typeKey}" data-id="${id}">Simpan perubahan (nomor ${esc(existing.nomor||'')} tetap)</button>` : `
         <button class="btn btn-ghost" data-action="save-draft" data-type="${typeKey}" data-id="${id||''}">Simpan Draft</button>
         <button class="btn btn-primary" data-action="finalize-doc" data-type="${typeKey}" data-id="${id||''}">
           ${typeKey==='invoice' ? 'Finalkan' : 'Finalkan &amp; Kirim'}
         </button>
-        ${!existing ? '' : `<button class="btn btn-danger-ghost" data-action="discard-draft" data-type="${typeKey}" data-id="${id}">${ic('trash')} Buang Draft</button>`}
+        ${!existing ? '' : `<button class="btn btn-danger-ghost" data-action="discard-draft" data-type="${typeKey}" data-id="${id}">${ic('trash')} Buang Draft</button>`}`}
       </div>
     </div>
   `;
@@ -675,6 +678,7 @@ function renderDocDetail(typeKey, id){
         <div class="detail-actions">${renderDetailActions(typeKey, d)}</div>
       </div>
 
+      ${D.renderAlur ? D.renderAlur(typeKey, d) : ''}
       <div class="detailgrid">
         <div class="detailcard">
           <h4>Penerbit</h4>
@@ -776,6 +780,7 @@ function renderDetailActions(typeKey, d){
     return btns.join('');
   }
   btns.push(`<button class="btn btn-ghost" data-action="download-pdf" data-type="${typeKey}" data-id="${d.id}">${ic('pdf')} Unduh PDF</button>`);
+  if(d.status!=='dibatalkan' && D.alurTombol) btns.push(D.alurTombol(typeKey, d));
 
   if(typeKey==='penawaran'){
     if(d.status==='terkirim'){
@@ -914,16 +919,22 @@ async function copyToOtherType(sourceType, id, targetType){
   const draftBody = {
     type: targetType, tanggal: todayISO(), penerbitId: d.penerbitId, pelangganId: d.pelangganId,
     items, diskonTotal:0, ongkir:0, catatan:'Disalin dari '+(d.nomor||targetCfg.label),
-    status:'draft', finalized:false, copiedFromId: d.id,
+    status:'draft', finalized:false, copiedFromId: d.id, copiedFromType: sourceType, copiedFromNomor: d.nomor || '',
     history:[historyEntry('draft', `Disalin dari ${d.nomor||'-'}`)],
     createdAt: new Date().toISOString(),
   };
   if(targetType==='penawaran'){ draftBody.kepada = d.pelangganSnapshot?.nama||''; draftBody.perihal=''; draftBody.masaBerlakuHari = App.settings.masaBerlakuHariDefault; draftBody.sk = App.settings.skDefault; }
   if(targetType==='invoice'){ draftBody.kepada = d.pelangganSnapshot?.nama||''; draftBody.jatuhTempo = addDaysISO(todayISO(),14); }
   if(targetType==='suratjalan'){ draftBody.penerima = d.pelangganSnapshot?.nama||''; draftBody.penerimaAlamat = d.pelangganSnapshot?.alamat||''; draftBody.penerimaTelepon = d.pelangganSnapshot?.telepon||''; }
+  if(targetType==='suratjalan' && sourceType==='invoice'){ draftBody.kategoriSJ = 'resmi'; draftBody.catatan = 'Untuk invoice '+(d.nomor||''); }
+  if(targetType==='invoice' && sourceType!=='penawaran'){ draftBody.catatan = 'Tagihan untuk '+(DOC_TYPES[sourceType].label)+' '+(d.nomor||''); }
   try{
     const ref = await App.claudeDb.collection('documents').add(draftBody);
-    showToast(`Disalin ke draft ${targetCfg.label}.`, 'ok');
+    // penawaran yang dilanjutkan ke invoice otomatis dianggap disetujui
+    if(sourceType==='penawaran' && targetType==='invoice' && d.status==='terkirim'){
+      try{ await App.claudeDb.collection('documents').doc(d.id).update({ status:'disetujui', updatedAt:new Date().toISOString(), history:[...(d.history||[]), historyEntry('disetujui', 'Disetujui, dilanjutkan ke invoice')] }); }catch(e){}
+    }
+    showToast(`Draft ${targetCfg.label} dibuat dari ${d.nomor||'dokumen'}. Silakan cek dan ubah bila perlu, lalu finalkan.`, 'ok');
     App.nav = targetType;
     subscribeDocs(targetType);
     goSub('form', ref.id);

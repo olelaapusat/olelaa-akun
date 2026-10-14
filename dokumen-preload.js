@@ -22,6 +22,7 @@ try {
   const d = ipcRenderer.sendSync('dok:cfg') || {};
   if (d.cfg && !localStorage.getItem(CFG_KEY)) localStorage.setItem(CFG_KEY, JSON.stringify(d.cfg));
   if (d.nama && !localStorage.getItem(NAME_KEY)) localStorage.setItem(NAME_KEY, d.nama);
+  if (d.owner) localStorage.setItem('dpo_role', 'owner');   // Owner di Olelaa Akun = Owner di sini (bisa buka Pengaturan)
 } catch {}
 let cfgTerakhir = '';
 // kode yang sudah tersimpan di komputer ini juga dilaporkan sekali (supaya Owner bisa membagikannya ke tim)

@@ -643,7 +643,7 @@ async function dokCfgSinkron() {
   try {
     const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', 'dokumen_firebase').maybeSingle();
     let cfg = null; try { cfg = data?.nilai ? JSON.parse(data.nilai) : null; } catch {}
-    await window.api.setDokCfg({ cfg, nama: Team.profile?.nama || '' });
+    await window.api.setDokCfg({ cfg, nama: Team.profile?.nama || '', owner: !!Team.isOwner });
   } catch {}
 }
 window.api.onDokCfg(async (cfg) => {
