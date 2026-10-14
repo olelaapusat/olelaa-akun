@@ -910,12 +910,13 @@ async function copyToOtherType(sourceType, id, targetType){
   const d = getDraftDoc(sourceType, id);
   if(!d) return;
   const targetCfg = DOC_TYPES[targetType];
-  const items = (d.items||[]).map(it=>({
-    rid:undefined, nama:it.nama, qty:it.qty, satuan:it.satuan,
-    harga: targetCfg.hasPrice ? toNum(it.harga) : undefined,
-    diskon: targetCfg.hasPrice ? toNum(it.diskon) : undefined,
-    keterangan: !targetCfg.hasPrice ? (it.keterangan || '') : undefined,
-  }));
+  // Firestore menolak nilai "undefined", jadi kolom yang tidak dipakai tidak ditulis sama sekali
+  const items = (d.items||[]).map(it=>{
+    const r = { nama: it.nama || '', qty: it.qty ?? 0, satuan: it.satuan || '' };
+    if(targetCfg.hasPrice || targetType==='suratjalan'){ r.harga = toNum(it.harga); r.diskon = toNum(it.diskon); }
+    if(!targetCfg.hasPrice) r.keterangan = it.keterangan || '';
+    return r;
+  });
   const draftBody = {
     type: targetType, tanggal: todayISO(), penerbitId: d.penerbitId, pelangganId: d.pelangganId,
     items, diskonTotal:0, ongkir:0, catatan:'Disalin dari '+(d.nomor||targetCfg.label),
@@ -929,6 +930,7 @@ async function copyToOtherType(sourceType, id, targetType){
   if(targetType==='suratjalan' && sourceType==='invoice'){ draftBody.kategoriSJ = 'resmi'; draftBody.catatan = 'Untuk invoice '+(d.nomor||''); }
   if(targetType==='invoice' && sourceType!=='penawaran'){ draftBody.catatan = 'Tagihan untuk '+(DOC_TYPES[sourceType].label)+' '+(d.nomor||''); }
   try{
+    Object.keys(draftBody).forEach(k => { if(draftBody[k] === undefined) delete draftBody[k]; });
     const ref = await App.claudeDb.collection('documents').add(draftBody);
     // penawaran yang dilanjutkan ke invoice otomatis dianggap disetujui
     if(sourceType==='penawaran' && targetType==='invoice' && d.status==='terkirim'){
@@ -938,7 +940,7 @@ async function copyToOtherType(sourceType, id, targetType){
     App.nav = targetType;
     subscribeDocs(targetType);
     goSub('form', ref.id);
-  }catch(e){ showToast('Gagal menyalin dokumen.', 'err'); }
+  }catch(e){ console.error(e); showToast('Gagal menyalin dokumen: '+((e&&e.message)||e), 'err'); }
 }
 
 /* exported so part3 (pdf/master data/modal/events) can call into these */
