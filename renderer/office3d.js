@@ -449,7 +449,7 @@ function makeOffice3D(kind) {
 }
 
 /* Kantor yang dipakai aplikasi: bisa 3D (bawaan) atau 2D, dipilih lewat tombol di atas kantor */
-let kantor3D = (() => { try { return localStorage.getItem('kantor-3d') !== '0'; } catch { return true; } })();
+let kantor3D = (() => { try { return localStorage.getItem('kantor-3d') === '1'; } catch { return false; } })();
 function makeKantor(o2d, kind) {
   const o3d = makeOffice3D(kind);
   let last = null;
