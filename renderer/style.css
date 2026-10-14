@@ -878,3 +878,53 @@ body.kantor-3d #btnEditLayout, body.kantor-3d #btnBg, body.kantor-3d #btnBgReset
 .k-persona li::before { position: absolute; left: 0; font-weight: 700; }
 .k-persona li.ok::before { content: "✓"; color: #10a37f; }
 .k-persona li.no::before { content: "!"; color: #d97706; left: 4px; }
+
+/* ---------- Tugas harian (SOP) ---------- */
+body:not([data-view="harian"]) .harian { display: none; }
+body[data-view="harian"] .grid, body[data-view="harian"] .office, body[data-view="harian"] .office-bar,
+body[data-view="harian"] .office-away, body[data-view="harian"] .duty, body[data-view="harian"] #filtersJenis, body[data-view="harian"] #filters { display: none; }
+.harian { padding: 12px 24px 32px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
+.hj-seg { align-self: flex-start; }
+.hj-seg button { border: 0; background: transparent; border-radius: 6px; padding: 5px 12px; font-size: 12.5px; }
+.hj-seg button.on { background: var(--accent-btn); color: var(--on-accent); }
+.hj-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.hj-head h2 { margin: 0; font-size: 19px; }
+.hj-head .team-sum { margin: 2px 0 0; }
+.hj-prog { display: flex; flex-direction: column; gap: 5px; min-width: 220px; text-align: right; }
+.hj-bar { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--muted) 22%, transparent); overflow: hidden; }
+.hj-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent-btn); transition: width .25s; }
+.hj-bar.full i { background: #10a37f; }
+.hj-bar.mid i { background: #d97706; }
+.hj-bar.low i { background: #e0457b; }
+.hj-selamat { margin: 0; padding: 10px 14px; border-radius: 8px; background: rgba(16,163,127,.12); color: #0d8a6b; font-weight: 600; }
+.hj-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.hj-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card, transparent); display: flex; flex-direction: column; gap: 8px; }
+.hj-item.ok { border-color: rgba(16,163,127,.45); }
+.hj-item.ok .hj-t1 b { text-decoration: line-through; color: var(--muted); }
+.hj-item.off { opacity: .6; }
+.hj-row { display: flex; align-items: center; gap: 12px; }
+.hj-row input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: #10a37f; cursor: pointer; }
+.hj-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hj-tx small { color: var(--muted); font-size: 12px; }
+.hj-t1 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hj-jam { font-size: 11.5px; font-weight: 700; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+.hj-steps { margin: 0 0 0 34px; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.45; }
+.hj-sop .hj-steps { margin-left: 0; color: var(--muted); }
+.hj-cat { margin-left: 34px; font-size: 12.5px; padding: 5px 8px; }
+.hj-target { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.hj-ukur { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.hj-ukur-h { display: flex; justify-content: space-between; gap: 8px; }
+.hj-ukur-h span { color: var(--muted); }
+.hj-bonus { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; background: color-mix(in srgb, var(--accent-btn) 10%, transparent); font-size: 14px; }
+.hj-sopbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hj-sopbar .team-sum { margin: 0 auto 0 0; }
+.hj-form { border: 1px solid var(--accent-btn); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; list-style: none; }
+.hj-hari { display: flex; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+.hj-non summary { cursor: pointer; color: var(--muted); font-size: 13px; margin: 6px 0; }
+.hj-cell-prog { min-width: 110px; }
+.hj-cell-prog span { font-size: 12.5px; }
+.hj-sisa { white-space: normal !important; font-size: 12px; color: var(--muted); max-width: 320px; }
+.hj-num { width: 64px; text-align: right; padding: 4px 6px; font-size: 13px; }
+.hj-num.rp { width: 104px; }
+.harian > button { align-self: flex-start; }
+.harian .tbl th, .harian .tbl td { padding: 7px 6px; }

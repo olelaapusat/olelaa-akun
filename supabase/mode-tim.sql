@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 7: + divisi staff, absensi & izin (HRD), akses surat jalan, link Google Drive)
+-- Olelaa Akun: Mode Tim (versi 8: + tugas harian (SOP) per divisi, target & bonus staff)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -463,11 +463,100 @@ create policy oa_ab_ubah on public.oa_absen for update to authenticated
   with check (staff_id = auth.uid() or public.oa_is_manager());
 grant select, insert, update on public.oa_absen to authenticated;
 
+-- =====================================================================
+-- 7f. TUGAS HARIAN (SOP) PER DIVISI, TARGET & BONUS (versi 8)
+-- Owner & Ketua menulis SOP per divisi; staff mencentang yang sudah dikerjakan tiap hari.
+-- Target & bonus hanya diatur Owner; staff hanya bisa melihat miliknya sendiri.
+-- =====================================================================
+create table if not exists public.oa_sop (
+  id          uuid primary key default gen_random_uuid(),
+  divisi      text not null check (length(divisi) between 1 and 30),
+  staff_id    uuid references public.oa_staff(user_id) on delete cascade,   -- kosong = semua orang di divisi
+  judul       text not null check (length(trim(judul)) between 2 and 120),
+  jam         text check (jam is null or length(jam) <= 20),
+  hari        int[] not null default '{1,2,3,4,5,6}',
+  langkah     text check (langkah is null or length(langkah) <= 4000),
+  urutan      int not null default 0,
+  aktif       boolean not null default true,
+  dibuat_oleh uuid references public.oa_staff(user_id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists oa_sop_divisi on public.oa_sop (divisi, aktif);
+
+create table if not exists public.oa_sop_cek (
+  id         uuid primary key default gen_random_uuid(),
+  sop_id     uuid not null references public.oa_sop(id) on delete cascade,
+  staff_id   uuid not null references public.oa_staff(user_id) on delete cascade,
+  tanggal    date not null,
+  selesai    boolean not null default true,
+  catatan    text check (catatan is null or length(catatan) <= 300),
+  selesai_at timestamptz not null default now(),
+  unique (sop_id, staff_id, tanggal)
+);
+create index if not exists oa_sop_cek_tgl on public.oa_sop_cek (tanggal);
+
+-- staff hanya boleh mencentang hari ini / kemarin, dan tidak bisa memindahkan centangan
+create or replace function public.oa_sop_cek_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.sop_id := old.sop_id; new.staff_id := old.staff_id; new.tanggal := old.tanggal;
+  end if;
+  if not public.oa_is_manager()
+     and new.tanggal not between (now() at time zone 'Asia/Jakarta')::date - 1 and (now() at time zone 'Asia/Jakarta')::date then
+    raise exception 'Centang tugas hanya untuk hari ini';
+  end if;
+  new.selesai_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_sop_cek_jaga on public.oa_sop_cek;
+create trigger oa_sop_cek_jaga before insert or update on public.oa_sop_cek
+  for each row execute function public.oa_sop_cek_jaga();
+
+create table if not exists public.oa_target (
+  staff_id       uuid primary key references public.oa_staff(user_id) on delete cascade,
+  balas_hari     int not null default 0 check (balas_hari between 0 and 100000),
+  posting_minggu int not null default 0 check (posting_minggu between 0 and 1000),
+  cek_persen     int not null default 90 check (cek_persen between 0 and 100),
+  hadir_persen   int not null default 95 check (hadir_persen between 0 and 100),
+  bonus          bigint not null default 0 check (bonus between 0 and 1000000000),
+  catatan        text check (catatan is null or length(catatan) <= 300),
+  updated_at     timestamptz not null default now()
+);
+
+alter table public.oa_sop     enable row level security;
+alter table public.oa_sop_cek enable row level security;
+alter table public.oa_target  enable row level security;
+drop policy if exists oa_sop_baca  on public.oa_sop;
+drop policy if exists oa_sop_tulis on public.oa_sop;
+drop policy if exists oa_sop_ubah  on public.oa_sop;
+create policy oa_sop_baca  on public.oa_sop for select to authenticated using (public.oa_is_member());
+create policy oa_sop_tulis on public.oa_sop for insert to authenticated with check (public.oa_is_manager());
+create policy oa_sop_ubah  on public.oa_sop for update to authenticated using (public.oa_is_manager()) with check (public.oa_is_manager());
+grant select, insert, update on public.oa_sop to authenticated;
+
+drop policy if exists oa_sc_baca  on public.oa_sop_cek;
+drop policy if exists oa_sc_tulis on public.oa_sop_cek;
+drop policy if exists oa_sc_ubah  on public.oa_sop_cek;
+create policy oa_sc_baca  on public.oa_sop_cek for select to authenticated using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_sc_tulis on public.oa_sop_cek for insert to authenticated with check (staff_id = auth.uid() and public.oa_is_member());
+create policy oa_sc_ubah  on public.oa_sop_cek for update to authenticated using (staff_id = auth.uid()) with check (staff_id = auth.uid());
+grant select, insert, update on public.oa_sop_cek to authenticated;
+
+drop policy if exists oa_tg_baca  on public.oa_target;
+drop policy if exists oa_tg_tulis on public.oa_target;
+drop policy if exists oa_tg_ubah  on public.oa_target;
+create policy oa_tg_baca  on public.oa_target for select to authenticated using (staff_id = auth.uid() or public.oa_is_owner());
+create policy oa_tg_tulis on public.oa_target for insert to authenticated with check (public.oa_is_owner());
+create policy oa_tg_ubah  on public.oa_target for update to authenticated using (public.oa_is_owner()) with check (public.oa_is_owner());
+grant select, insert, update on public.oa_target to authenticated;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
