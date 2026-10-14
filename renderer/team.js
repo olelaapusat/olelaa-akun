@@ -341,6 +341,7 @@ const Team = (() => {
     // akses tabel untuk Studio Konten; aturan RLS di Supabase tetap berlaku
     from: (t) => sb.from(t),
     storage: (b) => sb.storage.from(b),
+    rpc: (fn, args) => sb.rpc(fn, args),
     get connected() { return !!profile; },
     get needsProfile() { return !!user && !profile; },
     get isOwner() { return profile?.peran === 'owner'; },

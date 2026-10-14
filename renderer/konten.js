@@ -31,6 +31,8 @@ $('#kSeg').addEventListener('click', (e) => {
   $('#kBank').hidden = k !== 'bank';
   $('#kBahan').hidden = k !== 'bahan';
   $('#kJob').hidden = k !== 'jobdesk';
+  $('#kPost').hidden = k !== 'posting';
+  if (k === 'posting') psLoad(true);
   kontenRender();
 });
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('button')?.dataset.v === 'konten') kontenLoad(); });
@@ -65,12 +67,13 @@ function kontenRender() {
   if (kState.tab === 'bank') paintBank();
   if (kState.tab === 'bahan') paintBahan();
   if (kState.tab === 'jobdesk') paintJobs();
+  if (kState.tab === 'posting') paintPosting();
 }
 
 function paintBadge() {
   const mine = kState.jobs.filter((j) => j.staff_id === Team.uid && (j.status === 'baru' || j.status === 'dikerjakan')).length;
   const review = Team.isManager ? kState.jobs.filter((j) => j.status === 'review').length : 0;
-  const n = mine + review;
+  const n = mine + review + (typeof postBadge === 'function' ? postBadge() : 0);
   $('#kBadge').hidden = !n;
   $('#kBadge').textContent = n;
 }

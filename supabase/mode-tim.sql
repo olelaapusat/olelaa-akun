@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 8: + tugas harian (SOP) per divisi, target & bonus staff)
+-- Olelaa Akun: Mode Tim (versi 9: + kalender posting per akun)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -552,11 +552,52 @@ create policy oa_tg_tulis on public.oa_target for insert to authenticated with c
 create policy oa_tg_ubah  on public.oa_target for update to authenticated using (public.oa_is_owner()) with check (public.oa_is_owner());
 grant select, insert, update on public.oa_target to authenticated;
 
+-- =====================================================================
+-- 7g. KALENDER POSTING (versi 9)
+-- Owner & Ketua menjadwalkan akun mana posting hari apa. Posting dihitung dari aksi
+-- "Posting konten" di aplikasi, termasuk yang ditandai staff karena diunggah dari HP.
+-- =====================================================================
+create table if not exists public.oa_jadwal_posting (
+  id          uuid primary key default gen_random_uuid(),
+  akun_nama   text not null check (length(trim(akun_nama)) between 1 and 80),
+  platform    text not null check (length(platform) between 1 and 30),
+  hari        int[] not null default '{1,2,3,4,5,6,7}',
+  jumlah      int not null default 1 check (jumlah between 1 and 20),
+  jam         text check (jam is null or length(jam) <= 20),
+  staff_id    uuid references public.oa_staff(user_id) on delete set null,
+  catatan     text check (catatan is null or length(catatan) <= 300),
+  aktif       boolean not null default true,
+  dibuat_oleh uuid references public.oa_staff(user_id) on delete set null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+alter table public.oa_jadwal_posting enable row level security;
+drop policy if exists oa_jp_baca  on public.oa_jadwal_posting;
+drop policy if exists oa_jp_tulis on public.oa_jadwal_posting;
+drop policy if exists oa_jp_ubah  on public.oa_jadwal_posting;
+create policy oa_jp_baca  on public.oa_jadwal_posting for select to authenticated using (public.oa_is_member());
+create policy oa_jp_tulis on public.oa_jadwal_posting for insert to authenticated with check (public.oa_is_manager());
+create policy oa_jp_ubah  on public.oa_jadwal_posting for update to authenticated using (public.oa_is_manager()) with check (public.oa_is_manager());
+grant select, insert, update on public.oa_jadwal_posting to authenticated;
+
+-- jumlah posting per akun per hari untuk semua anggota (tanpa nama staff)
+create or replace function public.oa_posting_ringkas(dari date)
+returns table (akun_nama text, platform text, tanggal date, jumlah int)
+language sql stable security definer set search_path = public as $$
+  select lower(trim(a.akun_nama)), a.platform, (a.created_at at time zone 'Asia/Jakarta')::date, count(*)::int
+  from public.oa_aktivitas a
+  where public.oa_is_member()
+    and a.pos = 'kirim' and a.aksi like 'Posting konten%'
+    and a.created_at >= (dari::timestamp at time zone 'Asia/Jakarta')
+  group by 1, 2, 3;
+$$;
+grant execute on function public.oa_posting_ringkas(date) to authenticated;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
