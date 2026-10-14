@@ -377,5 +377,5 @@ function makeOffice() {
   const has = (id) => people.has(id);
   return { mount, pulse, setStatus, setLayout, getLayout, enableEdit, has };
 }
-const Office = makeOffice();
-const TeamOffice = makeOffice();
+const Office2D = makeOffice();
+const TeamOffice2D = makeOffice();

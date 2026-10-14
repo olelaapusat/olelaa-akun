@@ -59,6 +59,7 @@
       <button class="ghost sm" id="btnEditLayout" aria-pressed="false">Atur posisi</button>
       <button class="ghost sm" id="btnBg">Ganti latar</button>
       <button class="ghost sm" id="btnBgReset" hidden>Pakai kantor bawaan</button>
+      <button class="ghost sm k3d-btn" id="btn3D">Tampilan 2D</button>
     </div>
     <div class="office-away" id="officeAway" hidden></div>
     <section class="office" id="office" aria-label="Kantor virtual"></section>
@@ -206,7 +207,7 @@
           <button data-t="kantor" class="on" aria-pressed="true">Kantor</button>
           <button data-t="tugas" aria-pressed="false">Tugas balas komentar</button>
         </div>
-        <p class="team-sum" id="teamSum" aria-live="polite"></p>
+        <div class="team-sum-row"><p class="team-sum" id="teamSum" aria-live="polite"></p><button class="ghost sm k3d-btn" id="btn3DTim">Tampilan 2D</button></div>
         <div class="floors" id="floors" role="tablist" aria-label="Lantai"></div>
       </div>
       <div class="team-office" id="teamOffice"></div>
@@ -541,6 +542,7 @@
 
 <script src="vendor/supabase.js"></script>
 <script src="office.js"></script>
+<script src="office3d.js"></script>
 <script src="team.js"></script>
 <script src="app.js"></script>
 <script src="teamview.js"></script>

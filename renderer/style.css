@@ -810,3 +810,24 @@ body[data-view="tim"] .team { padding-top: 8px; }
 #bhLinkForm input[name="url"] { flex: 2 1 280px; }
 .k-bh-drive { font-weight: 600; color: var(--accent); }
 .stf-akses { margin: 4px 0 2px; font-size: 13px; }
+
+/* Kantor 3D */
+body.kantor-3d #btnEditLayout, body.kantor-3d #btnBg, body.kantor-3d #btnBgReset { display: none; }
+.team-sum-row { display: flex; align-items: center; gap: 10px; }
+.team-sum-row .team-sum { flex: 1; }
+.o3d { position: relative; width: 100%; height: 520px; border-radius: 14px; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 20%, #f6efe4 0%, #e6dccd 60%, #d4c8b6 100%); border: 1px solid var(--line); }
+:root:not([data-theme="light"]) .o3d { background: radial-gradient(120% 90% at 50% 20%, #3a3f49 0%, #262a31 70%, #1c1f25 100%); }
+.o3d-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.o3d-canvas:active { cursor: grabbing; }
+.o3d-banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%) rotate(-1.2deg); display: flex; align-items: center; gap: 10px;
+  background: #fbf8f2; color: #1f2227; border: 2px solid #2b2e34; border-radius: 8px; padding: 6px 14px; box-shadow: 0 3px 0 #2b2e34; pointer-events: none; }
+.o3d-banner b { font-size: 14px; letter-spacing: .06em; }
+.o3d-banner span { font-size: 12px; font-weight: 800; background: #fff; border: 2px solid #2b2e34; border-radius: 6px; padding: 1px 8px; }
+.o3d-caption { position: absolute; left: 50%; bottom: 18px; transform: translate(-50%, 12px); opacity: 0; pointer-events: none; max-width: 80%;
+  background: #e2734f; color: #fff; font: 800 20px/1.2 Georgia, "Times New Roman", serif; padding: 6px 16px; border-radius: 4px;
+  box-shadow: 0 3px 0 rgba(0,0,0,.25); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .25s, transform .25s; }
+.o3d-caption.on { opacity: 1; transform: translate(-50%, 0); }
+.o3d-hint { position: absolute; right: 12px; bottom: 10px; font-size: 11px; color: #6c6458; pointer-events: none; }
+:root:not([data-theme="light"]) .o3d-hint { color: #a59e93; }
+.o3d-load { padding: 60px 20px; text-align: center; color: var(--muted); }

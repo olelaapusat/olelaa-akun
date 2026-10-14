@@ -147,6 +147,7 @@ function renderTeam() {
   const people = here.map((s) => ({ id: s.user_id, name: s.nama, platform: s.tim }));
   TeamOffice.mount($('#teamOffice'), people, {
     colors: COLORS, statusOf: (id) => Team.staffStatus(id), onClick: openStaff, emptyHTML, all: people,
+    countOf: (id) => Team.accountsOf(id).reduce((n, r) => n + Team.kirimOf(id, r.akun_nama, r.platform), 0),
     onLayout: () => {}
   });
 }

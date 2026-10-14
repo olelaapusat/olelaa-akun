@@ -470,6 +470,7 @@ function paintOfficeBar() {
   $('#btnEditLayout').classList.toggle('primary', editing);
   $('#officeHint').textContent = editing
     ? 'Geser nama akun ke tempat duduknya, dan geser label Pintu, Papan tugas, Pojok reaksi, Printer ke tempatnya. Posisi tersimpan otomatis.'
+    : kantor3D ? 'Kantor 3D: satu ruangan untuk tiap akun. Klik ruangan untuk melihat layar akunnya.'
     : l.bg ? 'Memakai gambar kantor sendiri. Klik staff untuk melihat layar akunnya.' : 'Klik staff untuk melihat layar akunnya.';
 }
 $('#btnEditLayout').onclick = () => { editing = !editing; Office.enableEdit(editing); paintOfficeBar(); };
@@ -605,3 +606,11 @@ window.api.onDokumen((ev) => {
   feedDokumen(ev.label, 'aktif');
   Team.sendAction(DOK_ACC, ev.label, ev.pos);
 });
+
+/* ---------- Kantor 3D / 2D ---------- */
+function paint3DButtons() { document.querySelectorAll('.k3d-btn').forEach((b) => { b.textContent = kantor3D ? 'Tampilan 2D' : 'Tampilan 3D'; }); }
+document.querySelectorAll('.k3d-btn').forEach((b) => b.addEventListener('click', () => {
+  if (editing) { editing = false; Office.enableEdit(false); }
+  setKantor3D(!kantor3D); paint3DButtons(); paintOfficeBar();
+}));
+paint3DButtons();
