@@ -657,7 +657,7 @@ async function generateSuratJalanPdf(d){
 
   // --- Info pengiriman & catatan ---
   pdf.setFont(F,'normal'); pdf.setFontSize(fs(10.5));
-  const kirim = [d.ekspedisi && 'Ekspedisi: '+d.ekspedisi, d.noResi && 'No. Resi: '+d.noResi, d.noKendaraan && 'No. Kendaraan: '+d.noKendaraan].filter(Boolean).join('   ');
+  const kirim = [d.ekspedisi && 'Ekspedisi: '+d.ekspedisi, d.noKendaraan && 'No. Kendaraan: '+d.noKendaraan].filter(Boolean).join('   ');
   if(kirim){ pdf.text(kirim, left, y); y += 6; }
   if(d.catatan){ const c = pdf.splitTextToSize('Catatan: '+d.catatan, contentW); pdf.text(c, left, y); y += c.length*5 + 1; }
   pdf.setFontSize(fs(11));
@@ -687,7 +687,7 @@ async function generateSuratJalanPdf(d){
   await downloadBlob(filename, blob);
 }
 
-/* ---------- Cetak surat jalan: Faktur menyusul & Nota jual ----------
+/* ---------- Cetak surat jalan: Faktur menyusul & Invoice ----------
    Satu kerangka yang sama supaya rapi: kop (logo + identitas toko, judul di kanan),
    dua kotak info sejajar, tabel barang bergaris, lalu kolom tanda tangan yang sama lebar. */
 function sjPage(){
@@ -797,8 +797,8 @@ async function generateFakturMenyusulPdf(d){
   let y = await sjKop(g, p, 'SURAT JALAN', 'Faktur menyusul');
   const gap = 5, bw = (CW - gap) / 2;
   const kirim = [d.noKendaraan, d.ekspedisi].filter(Boolean).join(' / ');
-  const h1 = sjInfoBox(g, L, y, bw, 'Kepada', sjPenerima(d));
-  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Pengiriman', [['Nomor', d.nomor || '-'], ['Tanggal', fmtTanggalIndo(d.tanggal)], ['Kendaraan', kirim || '-'], ['No. Resi', d.noResi || '-']]);
+  const h1 = sjInfoBox(g, L, y, bw, 'Kepada', [['Nomor', d.nomor || '-'], ...sjPenerima(d)]);
+  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Pengiriman', [['Tanggal', fmtTanggalIndo(d.tanggal)], ['Kendaraan', kirim || '-'], ['Sopir', d.namaSopir || '-']]);
   // samakan tinggi dua kotak
   const hb = Math.max(h1, h2); pdf.setLineWidth(0.25); pdf.rect(L, y, bw, hb); pdf.rect(L + bw + gap, y, bw, hb);
   y += hb + 6;
@@ -818,14 +818,14 @@ async function generateFakturMenyusulPdf(d){
   await sjSave(pdf, d, 'Surat Jalan');
 }
 
-/* Nota Jual (dengan harga) */
+/* Invoice (dengan harga), dulu bernama Nota Jual */
 async function generateNotaJualPdf(d){
   const g = sjPage(); const { pdf, L, CW, s } = g;
   const p = d.penerbitSnapshot || {};
-  let y = await sjKop(g, p, 'NOTA JUAL', '');
+  let y = await sjKop(g, p, 'INVOICE', '');
   const gap = 5, bw = (CW - gap) / 2;
   const h1 = sjInfoBox(g, L, y, bw, 'Customer', sjPenerima(d));
-  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Nota', [['Nomor', d.nomor || '-'], ['Tanggal', fmtTanggalIndo(d.tanggal)], ['Jatuh tempo', d.jatuhTempoSJ ? fmtTanggalIndo(d.jatuhTempoSJ) : '-']]);
+  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Invoice', [['Nomor', d.nomor || '-'], ['Tanggal', fmtTanggalIndo(d.tanggal)], ['Jatuh tempo', d.jatuhTempoSJ ? fmtTanggalIndo(d.jatuhTempoSJ) : '-']]);
   const hb = Math.max(h1, h2); pdf.setLineWidth(0.25); pdf.rect(L, y, bw, hb); pdf.rect(L + bw + gap, y, bw, hb);
   y += hb + 5;
   const items = d.items || [];
@@ -858,7 +858,7 @@ async function generateNotaJualPdf(d){
   pdf.text('NB: Retur barang maksimal 3 hari setelah barang diterima.', L, y);
   y += 9;
   sjTtd(g, y, [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']]);
-  await sjSave(pdf, d, 'Nota Jual');
+  await sjSave(pdf, d, 'Invoice');
 }
 
 async function generateUjiCetakPdf(typeKey){

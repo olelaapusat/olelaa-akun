@@ -355,14 +355,13 @@ function renderDocForm(typeKey, id){
           <div class="field field-full sj-kat">
             <label>Kategori surat jalan</label>
             <div class="chiprow" role="radiogroup" aria-label="Kategori surat jalan">
-              ${[['faktur','Faktur menyusul','tanpa harga'],['nota','Nota jual','dengan harga'],['resmi','Surat resmi','tanpa harga, model surat']].map(([k,l,s])=>`<label class="sj-chip"><input type="radio" name="f_kategoriSJ" value="${k}" ${(d.kategoriSJ||'faktur')===k?'checked':''}><span><b>${l}</b><small>${s}</small></span></label>`).join('')}
+              ${[['faktur','Faktur menyusul','tanpa harga'],['nota','Invoice','dengan harga'],['resmi','Surat resmi','tanpa harga, model surat']].map(([k,l,s])=>`<label class="sj-chip"><input type="radio" name="f_kategoriSJ" value="${k}" ${(d.kategoriSJ||'faktur')===k?'checked':''}><span><b>${l}</b><small>${s}</small></span></label>`).join('')}
             </div>
           </div>
           <div class="field"><label>Nama Penerima</label><input type="text" id="f_penerima" value="${esc(d.penerima)}"></div>
           <div class="field"><label>Alamat Penerima</label><input type="text" id="f_penerimaAlamat" value="${esc(d.penerimaAlamat)}"></div>
           <div class="field"><label>Telepon Penerima</label><input type="text" id="f_penerimaTelepon" value="${esc(d.penerimaTelepon)}"></div>
           <div class="field"><label>Ekspedisi</label><input type="text" id="f_ekspedisi" value="${esc(d.ekspedisi)}" placeholder="Opsional"></div>
-          <div class="field"><label>No. Resi</label><input type="text" id="f_noResi" value="${esc(d.noResi)}" placeholder="Opsional"></div>
           <div class="field"><label>No. Kendaraan</label><input type="text" id="f_noKendaraan" value="${esc(d.noKendaraan)}" placeholder="Opsional"></div>
           <div class="field"><label>Nama Sopir</label><input type="text" id="f_namaSopir" value="${esc(d.namaSopir)}" placeholder="Opsional"></div>
           <div class="field sj-nota"><label>Sudah dibayar / DP (Rp)</label><input type="number" id="f_dibayar" min="0" value="${toNum(d.dibayar)}"></div>
@@ -525,7 +524,6 @@ function collectForm(typeKey, existingDoc){
     draft.penerimaAlamat = val('f_penerimaAlamat');
     draft.penerimaTelepon = val('f_penerimaTelepon');
     draft.ekspedisi = val('f_ekspedisi');
-    draft.noResi = val('f_noResi');
     draft.noKendaraan = val('f_noKendaraan');
     draft.namaSopir = val('f_namaSopir');
     draft.kategoriSJ = (document.querySelector('input[name="f_kategoriSJ"]:checked')||{}).value || 'faktur';
@@ -552,7 +550,7 @@ function validateDraft(typeKey, draft){
   if(!draft.items || draft.items.length===0 || !draft.items.some(it=>it.nama && it.nama.trim())) errs.push('Isi minimal satu baris barang.');
   if(typeKey==='invoice' && !draft.jatuhTempo) errs.push('Isi tanggal jatuh tempo.');
   if(typeKey==='suratjalan' && !draft.penerima) errs.push('Isi nama penerima.');
-  if(typeKey==='suratjalan' && draft.kategoriSJ==='nota' && !draft.items.some(it=>toNum(it.harga)>0)) errs.push('Nota jual: isi harga barang.');
+  if(typeKey==='suratjalan' && draft.kategoriSJ==='nota' && !draft.items.some(it=>toNum(it.harga)>0)) errs.push('Invoice: isi harga barang.');
   return errs;
 }
 
@@ -684,7 +682,7 @@ function renderDocDetail(typeKey, id){
         </div>
         ${typeKey==='invoice' ? `<div class="detailcard"><h4>Jatuh Tempo</h4><p>${fmtTanggalIndo(d.jatuhTempo)}</p></div>` : ''}
         ${typeKey==='penawaran' ? `<div class="detailcard"><h4>Masa Berlaku</h4><p>Sampai ${fmtTanggalIndo(d.masaBerlakuSampai)}</p></div>` : ''}
-        ${typeKey==='suratjalan' ? `<div class="detailcard"><h4>Kategori</h4><p><strong>${esc(({faktur:'Faktur menyusul',nota:'Nota jual',resmi:'Surat resmi'})[d.kategoriSJ||'faktur'])}</strong>${d.kategoriSJ==='nota' ? `<br>Total ${rupiah((d.items||[]).reduce((n,it)=>n+toNum(it.qty)*toNum(it.harga),0))}` : ''}</p></div>` : ''}
+        ${typeKey==='suratjalan' ? `<div class="detailcard"><h4>Kategori</h4><p><strong>${esc(({faktur:'Faktur menyusul',nota:'Invoice',resmi:'Surat resmi'})[d.kategoriSJ||'faktur'])}</strong>${d.kategoriSJ==='nota' ? `<br>Total ${rupiah((d.items||[]).reduce((n,it)=>n+toNum(it.qty)*toNum(it.harga),0))}` : ''}</p></div>` : ''}
         ${typeKey==='suratjalan' ? `<div class="detailcard"><h4>Penerima</h4><p><strong>${esc(d.penerima||'-')}</strong><br>${esc(d.penerimaAlamat||'')}<br>${esc(d.penerimaTelepon||'')}</p></div>` : ''}
       </div>
 
