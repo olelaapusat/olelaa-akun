@@ -148,8 +148,8 @@ const DOC_TYPES = {
 };
 
 const ROLES = {
-  owner:          {label:'Owner', modules:['penawaran','invoice','suratjalan','pelanggan','penerbit','pengaturan','ujicetak']},
-  admin_keuangan: {label:'Admin Keuangan', modules:['penawaran','invoice','pelanggan','penerbit','pengaturan','ujicetak']},
+  owner:          {label:'Owner', modules:['penawaran','invoice','suratjalan','pelanggan','pembeli','peringkat','penerbit','pengaturan','ujicetak']},
+  admin_keuangan: {label:'Admin Keuangan', modules:['penawaran','invoice','pelanggan','pembeli','peringkat','penerbit','pengaturan','ujicetak']},
   petugas_gudang: {label:'Petugas Gudang', modules:['suratjalan','ujicetak']},
 };
 

@@ -376,13 +376,19 @@ async function paintBahan() {
   const list = kState.bahan.filter((x) => (kState.bhTipe === 'semua' || x.tipe === kState.bhTipe) && (!q || `${x.nama} ${x.keterangan || ''}`.toLowerCase().includes(q)));
   const total = kState.bahan.reduce((n, x) => n + Number(x.ukuran || 0), 0);
   $('#bhInfo').textContent = on ? `${kState.bahan.length} bahan · ${ukuranTeks(total)} terpakai dari kuota gratis Supabase 1 GB` : '';
+  bhResPaint();
   const box = $('#bhList');
   if (!on) { box.innerHTML = ''; const e = node('div', 'empty'); e.appendChild(node('b', '', 'Bahan konten butuh Mode tim')); e.append('Hubungkan Mode tim dulu lewat tombol Mode tim di atas.'); box.appendChild(e); return; }
   if (!list.length) { box.innerHTML = ''; const e = node('div', 'empty'); e.appendChild(node('b', '', kState.bahan.length ? 'Tidak ada bahan yang cocok' : 'Belum ada bahan konten')); e.append('Klik "Pilih file" di atas untuk menambah foto atau video.'); box.appendChild(e); return; }
   try { await signedUrls(list.filter((x) => x.tipe === 'foto' || x.tipe === 'video').map((x) => x.path)); } catch {}
   box.innerHTML = '';
   list.forEach((x) => {
-    const card = node('div', 'k-bh');
+    const card = node('div', 'k-bh' + (bhPilih.has(x.id) ? ' dipilih' : ''));
+    if (bhResMode) {
+      const pk = node('label', 'k-bh-pick'); const cb = node('input'); cb.type = 'checkbox'; cb.checked = bhPilih.has(x.id);
+      cb.onchange = () => { cb.checked ? bhPilih.add(x.id) : bhPilih.delete(x.id); card.classList.toggle('dipilih', cb.checked); bhResPaint(); };
+      pk.append(cb, document.createTextNode(' Bagikan')); card.appendChild(pk);
+    }
     const media = node('div', 'k-bh-media');
     const url = bhUrl.get(x.path)?.url;
     if (x.tipe === 'drive') media.appendChild(node('span', 'k-bh-ico k-bh-drive', 'Google Drive'));
@@ -408,6 +414,42 @@ async function paintBahan() {
     box.appendChild(card);
   });
 }
+/* ---------- Bagikan bahan ke reseller & affiliate (lewat grup WhatsApp) ---------- */
+let bhResMode = false;
+const bhPilih = new Set();
+function bhResPaint() {
+  $('#bhResBtn').hidden = !(Team.connected && Team.isManager) || bhResMode;
+  $('#bhRes').hidden = !bhResMode;
+  $('#bhResSalin').disabled = !bhPilih.size;
+  $('#bhResSalin').textContent = bhPilih.size ? `Salin pesan grup WA (${bhPilih.size} bahan)` : 'Salin pesan grup WA';
+}
+$('#bhResBtn').onclick = () => { bhResMode = true; bhPilih.clear(); bhResPaint(); paintBahan(); };
+$('#bhResBatal').onclick = () => { bhResMode = false; bhPilih.clear(); bhResPaint(); paintBahan(); };
+$('#bhResSalin').onclick = async () => {
+  kErr('bhErr', '');
+  const btn = $('#bhResSalin'); btn.disabled = true; const o = btn.textContent; btn.textContent = 'Menyiapkan link…';
+  try {
+    const rows = kState.bahan.filter((x) => bhPilih.has(x.id));
+    const lines = ['*Bahan promosi Olelaa untuk reseller & affiliate*', 'Silakan diunduh dan dipakai untuk posting. Link foto/video berlaku 7 hari.', ''];
+    let i = 0;
+    for (const x of rows) {
+      let url = x.url;
+      if (x.tipe !== 'drive') {
+        const { data, error } = await Team.storage('oa-bahan').createSignedUrl(x.path, 7 * 86400, { download: x.nama });
+        if (error || !data?.signedUrl) continue;
+        url = data.signedUrl;
+      }
+      i++;
+      lines.push(`${i}. ${x.keterangan || x.nama}`, url, '');
+    }
+    if (!i) throw new Error('Link belum bisa dibuat. Cek internet lalu coba lagi.');
+    lines.push('Ada pertanyaan soal produk? Langsung chat admin Olelaa ya.');
+    await window.api.copy(lines.join('\n'));
+    $('#bhResInfo').textContent = `Pesan berisi ${i} bahan sudah disalin. Tempel di grup WhatsApp reseller atau affiliate.`;
+  } catch (e) { kErr('bhErr', e.message); }
+  finally { btn.disabled = !bhPilih.size; btn.textContent = o; }
+};
+
 async function unduhBahan(x, btn) {
   kErr('bhErr', '');
   btn.disabled = true; btn.textContent = 'Menyiapkan…';

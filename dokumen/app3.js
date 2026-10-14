@@ -46,10 +46,11 @@ function renderPelangganModule(){
       </div>
       ${list.length===0 ? emptyBlock('users','Belum ada data pelanggan. Tambahkan dari sini, atau langsung dari form dokumen.') : `
       <div class="tablewrap"><table class="doctable">
-        <thead><tr><th>Nama</th><th>Alamat</th><th>Telepon</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Nama</th><th>Tipe</th><th>Alamat</th><th>Telepon</th><th>Status</th><th></th></tr></thead>
         <tbody>${list.map(p=>`
           <tr>
             <td><strong>${esc(p.nama)}</strong>${p.npwp?`<div class="muted-text small">NPWP: ${esc(p.npwp)}</div>`:''}</td>
+            <td>${p.tipe && p.tipe!=='Umum' ? `<span class="badge tone-info">${esc(p.tipe)}</span>` : '<span class="muted-text">Umum</span>'}</td>
             <td>${esc(p.alamat||'-')}</td>
             <td>${esc(p.telepon||'-')}</td>
             <td>${p.aktif!==false ? '<span class="badge tone-success">Aktif</span>' : '<span class="badge tone-muted">Nonaktif</span>'}</td>
@@ -72,6 +73,7 @@ function openPelangganModal(existingId){
     <div class="field field-full"><label>Alamat</label><input type="text" id="m_p_alamat" value="${esc(existing?.alamat||'')}"></div>
     <div class="field"><label>Telepon</label><input type="text" id="m_p_telepon" value="${esc(existing?.telepon||'')}"></div>
     <div class="field"><label>NPWP (opsional)</label><input type="text" id="m_p_npwp" value="${esc(existing?.npwp||'')}"></div>
+    <div class="field"><label>Tipe pelanggan</label><select id="m_p_tipe">${(D.TIPE_PELANGGAN||['Umum']).map(t=>`<option ${((existing&&existing.tipe)||'Umum')===t?'selected':''}>${esc(t)}</option>`).join('')}</select></div>
     <div class="field field-full"><label>Catatan</label><textarea id="m_p_catatan" rows="2">${esc(existing?.catatan||'')}</textarea></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" data-action="close-modal">Batal</button>
@@ -87,6 +89,7 @@ function openQuickPelangganModal(){
     <div class="field field-full"><label>Alamat</label><input type="text" id="m_p_alamat"></div>
     <div class="field"><label>Telepon</label><input type="text" id="m_p_telepon"></div>
     <div class="field"><label>NPWP (opsional)</label><input type="text" id="m_p_npwp"></div>
+    <div class="field"><label>Tipe pelanggan</label><select id="m_p_tipe">${(D.TIPE_PELANGGAN||['Umum']).map(t=>`<option>${esc(t)}</option>`).join('')}</select></div>
     <div class="modal-actions">
       <button class="btn btn-ghost" data-action="close-modal">Batal</button>
       <button class="btn btn-primary" data-action="save-pelanggan" data-id="" data-quick="1" type="button">Simpan &amp; Pilih</button>
@@ -98,7 +101,7 @@ async function savePelanggan(id, quick){
   const val = elId => (document.getElementById(elId)||{}).value || '';
   const nama = val('m_p_nama').trim();
   if(!nama){ D.showToast('Nama pelanggan wajib diisi.', 'err'); return; }
-  const body = {nama, alamat:val('m_p_alamat'), telepon:val('m_p_telepon'), npwp:val('m_p_npwp'), catatan:val('m_p_catatan'), aktif:true};
+  const body = {nama, alamat:val('m_p_alamat'), telepon:val('m_p_telepon'), npwp:val('m_p_npwp'), catatan:val('m_p_catatan'), tipe:val('m_p_tipe') || 'Umum', aktif:true};
   try{
     let refId = id;
     if(id){

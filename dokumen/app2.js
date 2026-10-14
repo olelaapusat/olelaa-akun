@@ -111,6 +111,8 @@ function renderSidebar(){
     {mod:'invoice', icon:'receipt', label:'Invoice'},
     {mod:'suratjalan', icon:'truck', label:'Surat Jalan'},
     {mod:'pelanggan', icon:'users', label:'Pelanggan'},
+    {mod:'pembeli', icon:'history', label:'Repeat Order'},
+    {mod:'peringkat', icon:'image', label:'Peringkat Reseller'},
     {mod:'penerbit', icon:'building', label:'Profil Penerbit'},
     {mod:'pengaturan', icon:'gear', label:'Pengaturan'},
     {mod:'ujicetak', icon:'ruler', label:'Uji Cetak'},
@@ -143,7 +145,7 @@ function renderSidebar(){
 function renderTopbar(){
   const titleMap = {
     penawaran:'Penawaran Harga', invoice:'Invoice', suratjalan:'Surat Jalan',
-    pelanggan:'Pelanggan', penerbit:'Profil Penerbit', pengaturan:'Pengaturan', ujicetak:'Uji Cetak'
+    pelanggan:'Pelanggan', pembeli:'Pembeli & Repeat Order', peringkat:'Peringkat Reseller & Affiliate', penerbit:'Profil Penerbit', pengaturan:'Pengaturan', ujicetak:'Uji Cetak'
   };
   return `
     <header class="topbar">
@@ -164,6 +166,8 @@ function renderContent(){
   if(DOC_TYPES[App.nav]) return renderDocModule(App.nav);
   // Module renderers live in part 3 (app3.js); reach them via the shared namespace.
   if(App.nav==='pelanggan') return D.renderPelangganModule();
+  if(App.nav==='pembeli') return D.renderPembeliModule();
+  if(App.nav==='peringkat') return D.renderPeringkatModule();
   if(App.nav==='penerbit') return D.renderPenerbitModule();
   if(App.nav==='pengaturan') return D.renderPengaturanModule();
   if(App.nav==='ujicetak') return D.renderUjiCetakModule();

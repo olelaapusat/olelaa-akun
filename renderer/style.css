@@ -1009,3 +1009,10 @@ td .bk-chip { display: block; width: fit-content; }
 .pw-tx small { color: var(--muted); font-size: 12px; }
 .pw-jenis { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); }
 .pw-notif { font-size: 12.5px; color: var(--muted); }
+.bh-res { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--accent-btn) 50%, var(--line)); background: color-mix(in srgb, var(--accent-btn) 8%, transparent); margin-bottom: 10px; }
+.bh-res[hidden] { display: none; }
+.bh-res > div { display: flex; flex-direction: column; gap: 2px; margin-right: auto; font-size: 13px; }
+.bh-res span { color: var(--muted); font-size: 12.5px; }
+.k-bh { position: relative; }
+.k-bh.dipilih { outline: 2px solid var(--accent-btn); outline-offset: -2px; }
+.k-bh-pick { position: absolute; top: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; cursor: pointer; }
