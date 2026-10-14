@@ -20,6 +20,7 @@
   </div>
   <div class="actions">
     <button class="ghost dok-btn" id="btnDokumen" title="Buat surat jalan, invoice, dan penawaran harga. Terbuka di jendela sendiri, terpisah dari akun dan konten.">Surat jalan &amp; invoice</button>
+    <button class="ghost" id="btnKeu" hidden title="Buka OlelaaKeuangan (khusus Owner). Klik kanan untuk mengganti alamatnya.">Keuangan</button>
     <button class="ghost" id="btnTim"><i class="tim-dot" id="timDot"></i><span id="timLabel">Mode tim</span></button>
     <button class="ghost" id="btnTema">Tema terang</button>
     <button class="ghost" id="btnTemplate">Template balasan</button>
@@ -291,6 +292,15 @@
 </dialog>
 
 <!-- Mode tim: login ke Supabase -->
+<dialog id="dlgKeu">
+  <form id="formKeu" novalidate>
+    <h2>Alamat OlelaaKeuangan</h2>
+    <p class="hint">Tempel alamat web OlelaaKeuangan (yang biasa Mas buka di browser). Disimpan di komputer ini saja dan hanya tombolnya terlihat oleh Owner.</p>
+    <label>Alamat<input name="url" type="url" placeholder="https://..." autocomplete="off" spellcheck="false"></label>
+    <p class="form-err" id="keuErr" role="alert" hidden></p>
+    <div class="row"><button type="button" class="ghost" id="keuBatal">Batal</button><button type="submit" class="primary">Simpan &amp; buka</button></div>
+  </form>
+</dialog>
 <dialog id="dlgTim">
   <form id="formTim" novalidate>
     <h2>Mode tim</h2>

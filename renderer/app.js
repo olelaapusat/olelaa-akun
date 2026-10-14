@@ -433,6 +433,26 @@ $('#btnBukaSemua').onclick = async () => {
   for (const a of list) { openAcc(a); await wait(900); }
 };
 $('#btnDokumen').onclick = () => { if (Team.canDokumen) window.api.openDokumen(); };
+/* Tombol Keuangan (Owner): buka OlelaaKeuangan di browser; alamat disimpan di komputer ini */
+const KEU_KEY = 'link-keuangan';
+const keuUrl = () => { try { return localStorage.getItem(KEU_KEY) || ''; } catch { return ''; } };
+function keuDialog() {
+  $('#formKeu').url.value = keuUrl();
+  $('#keuErr').hidden = true;
+  $('#dlgKeu').showModal();
+}
+$('#btnKeu').onclick = () => { const u = keuUrl(); if (u) window.api.openKeuangan(u); else keuDialog(); };
+$('#btnKeu').oncontextmenu = (e) => { e.preventDefault(); keuDialog(); };
+$('#keuBatal').onclick = () => $('#dlgKeu').close();
+$('#formKeu').onsubmit = async (e) => {
+  e.preventDefault();
+  const u = $('#formKeu').url.value.trim();
+  let ok = false; try { ok = new URL(u).protocol === 'https:'; } catch {}
+  if (!ok) { $('#keuErr').textContent = 'Alamat harus diawali https://'; $('#keuErr').hidden = false; return; }
+  try { localStorage.setItem(KEU_KEY, u); } catch {}
+  $('#dlgKeu').close();
+  window.api.openKeuangan(u);
+};
 $('#btnTutupSemua').onclick = () => accounts.forEach((a) => window.api.close(a.id));
 
 /* ---------- Live view besar ---------- */

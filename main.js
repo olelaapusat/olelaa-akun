@@ -387,6 +387,11 @@ ipcMain.handle('link:open', (e, url) => {
   if (typeof url === 'string' && /^https:\/\/(drive|docs)\.google\.com\//.test(url)) { shell.openExternal(url); return true; }
   return false;
 });
+// tautan aplikasi keuangan milik Owner (alamat https apa saja yang dia simpan sendiri)
+ipcMain.handle('keu:open', (e, url) => {
+  try { const u = new URL(url); if (u.protocol === 'https:') { shell.openExternal(u.href); return true; } } catch {}
+  return false;
+});
 ipcMain.handle('dok:open', async () => { try { return await openDokumen(); } catch { return false; } });
 
 app.whenReady().then(createDashboard);
