@@ -26,7 +26,6 @@ function tegaskan(cx, w, h){
   }
   cx.putImageData(im, 0, 0);
 }
-function adaGambar(){ return false; }
 async function cetakBlob(blob, nama){
   D.showToast('Menyiapkan cetak…', 'ok');
   try{
@@ -40,23 +39,36 @@ async function cetakBlob(blob, nama){
       const page = await doc.getPage(i);
       const vp1 = page.getViewport({ scale: 1 });
       if(!ukuran) ukuran = { w: vp1.width * 25.4 / 72, h: vp1.height * 25.4 / 72 };
-      // resolusi tinggi + hitam-putih tegas: printer dot matrix (Epson LX-310) mencetak abu-abu jadi buram
-      const vp = page.getViewport({ scale: 3.4 });
-      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      const cx = c.getContext('2d');
-      cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
-      await page.render({ canvasContext: cx, viewport: vp }).promise;
-      if(!adaGambar(page)) tegaskan(cx, c.width, c.height);
-      const img = document.createElement('img'); img.src = c.toDataURL('image/png'); img.alt = 'Halaman ' + i;
-      area.appendChild(img);
+      // Utamakan VEKTOR (teks & garis asli, bukan gambar): printer dot matrix mencetaknya setajam "print PDF biasa"
+      let el = null;
+      try{
+        if(lib.SVGGraphics){
+          const ops = await page.getOperatorList();
+          const g = new lib.SVGGraphics(page.commonObjs, page.objs);
+          g.embedFonts = true;
+          el = await g.getSVG(ops, vp1);
+          el.classList.add('hal');
+        }
+      }catch(e){ console.warn('svg gagal, pakai gambar', e); el = null; }
+      if(!el){
+        const vp = page.getViewport({ scale: 3.4 });
+        const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const cx = c.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise;
+        tegaskan(cx, c.width, c.height);
+        el = document.createElement('img'); el.src = c.toDataURL('image/png'); el.alt = 'Halaman ' + i; el.classList.add('hal');
+      }
+      area.appendChild(el);
     }
     // ukuran kertas mengikuti dokumen (A4 / A5 / custom), tanpa margin tambahan dari browser
     let st = document.getElementById('cetakUkuran');
     if(!st){ st = document.createElement('style'); st.id = 'cetakUkuran'; document.head.appendChild(st); }
-    st.textContent = `@page { size: ${ukuran.w.toFixed(1)}mm ${ukuran.h.toFixed(1)}mm; margin: 0; } #cetakArea img { width: ${ukuran.w.toFixed(1)}mm; height: ${ukuran.h.toFixed(1)}mm; }`;
+    st.textContent = `@page { size: ${ukuran.w.toFixed(1)}mm ${ukuran.h.toFixed(1)}mm; margin: 0; } #cetakArea .hal { width: ${ukuran.w.toFixed(1)}mm !important; height: ${ukuran.h.toFixed(1)}mm !important; }`;
     document.body.appendChild(area);
-    await Promise.all([...area.querySelectorAll('img')].map(im => im.decode ? im.decode().catch(()=>{}) : null));
-    const bersih = () => { setTimeout(() => { const a = document.getElementById('cetakArea'); if(a) a.remove(); }, 500); window.removeEventListener('afterprint', bersih); };
+    await Promise.all([...area.querySelectorAll('img.hal')].map(im => im.decode ? im.decode().catch(()=>{}) : null));
+    const milikIni = area;
+    const bersih = () => { setTimeout(() => { milikIni.remove(); }, 500); window.removeEventListener('afterprint', bersih); };
     window.addEventListener('afterprint', bersih);
     window.print();
   }catch(e){
