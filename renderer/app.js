@@ -432,7 +432,7 @@ $('#btnBukaSemua').onclick = async () => {
   const list = accounts.filter((a) => visible(a) && st(a.id).status === 'mati');
   for (const a of list) { openAcc(a); await wait(900); }
 };
-$('#btnDokumen').onclick = () => { if (Team.canDokumen) window.api.openDokumen(); };
+$('#btnDokumen').onclick = async () => { if (!Team.canDokumen) return; await dokCfgSinkron(); window.api.openDokumen(); };
 /* Tombol Keuangan (Owner): buka OlelaaKeuangan di browser; alamat disimpan di komputer ini */
 const KEU_KEY = 'link-keuangan';
 const keuUrl = () => { try { return localStorage.getItem(KEU_KEY) || ''; } catch { return ''; } };
@@ -611,7 +611,7 @@ function feedDokumen(text, status) {
   const li = document.createElement('li');
   li.tabIndex = 0;
   li.innerHTML = `<i class="dot ${status}"></i><div><b>Dokumen Penjualan</b><span>${esc(text)}</span><time>${clock(Date.now())}</time></div>`;
-  li.onclick = () => { if (Team.canDokumen) window.api.openDokumen(); };
+  li.onclick = async () => { if (!Team.canDokumen) return; await dokCfgSinkron(); window.api.openDokumen(); };
   feed.prepend(li);
   while (feed.children.length > 120) feed.lastChild.remove();
 }
@@ -634,3 +634,23 @@ document.querySelectorAll('.k3d-btn').forEach((b) => b.addEventListener('click',
   setKantor3D(!kantor3D); paint3DButtons(); paintOfficeBar();
 }));
 paint3DButtons();
+
+/* Kode koneksi Dokumen Penjualan dibagikan lewat Mode tim:
+   Owner menempelnya sekali di jendela Surat jalan & invoice, lalu tersimpan di Supabase (oa_pengaturan),
+   dan komputer staff lain mengisinya otomatis. */
+async function dokCfgSinkron() {
+  if (!Team.connected) return;
+  try {
+    const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', 'dokumen_firebase').maybeSingle();
+    let cfg = null; try { cfg = data?.nilai ? JSON.parse(data.nilai) : null; } catch {}
+    await window.api.setDokCfg({ cfg, nama: Team.profile?.nama || '' });
+  } catch {}
+}
+window.api.onDokCfg(async (cfg) => {
+  if (!Team.connected || !Team.isOwner) return;
+  const nilai = JSON.stringify(cfg);
+  if (nilai.length > 500) return;
+  try { await Team.from('oa_pengaturan').upsert({ kunci: 'dokumen_firebase', nilai, updated_at: new Date().toISOString() }); } catch {}
+});
+setTimeout(dokCfgSinkron, 3000);
+setInterval(dokCfgSinkron, 10 * 60000);

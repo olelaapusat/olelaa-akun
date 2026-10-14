@@ -420,6 +420,26 @@ async function openDokumen() {
   await dokWin.loadURL(`http://localhost:${port}/`);
   return true;
 }
+// Kode koneksi Firebase untuk jendela Dokumen Penjualan (disimpan di komputer ini, diisi dari Mode tim)
+const DOK_CFG_KEYS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
+function dokCfgBersih(c) {
+  if (!c || typeof c !== 'object') return null;
+  const o = {}; DOK_CFG_KEYS.forEach((k) => { if (typeof c[k] === 'string' && c[k].length <= 200) o[k] = c[k]; });
+  return o.apiKey && o.projectId && o.appId ? o : null;
+}
+ipcMain.on('dok:cfg', (e) => { const d = readJSON('dok-cfg.json', {}); e.returnValue = { cfg: dokCfgBersih(d.cfg), nama: typeof d.nama === 'string' ? d.nama.slice(0, 60) : '' }; });
+ipcMain.on('dok:cfg-simpan', (e, c) => {
+  if (!dokWin || e.sender !== dokWin.webContents) return;
+  const cfg = dokCfgBersih(c); if (!cfg) return;
+  const d = readJSON('dok-cfg.json', {}); writeJSON('dok-cfg.json', { ...d, cfg });
+  send('dok-cfg', cfg);
+});
+ipcMain.handle('dok:cfg-set', (e, d) => {
+  const cur = readJSON('dok-cfg.json', {});
+  const cfg = dokCfgBersih(d?.cfg) || cur.cfg || null;
+  writeJSON('dok-cfg.json', { cfg, nama: typeof d?.nama === 'string' ? d.nama.slice(0, 60) : cur.nama || '' });
+  return true;
+});
 ipcMain.on('dok:aksi', (e, a) => {
   if (!dokWin || e.sender !== dokWin.webContents) return;
   send('dok-aksi', { label: String(a?.label || '').slice(0, 60), pos: a?.pos === 'kirim' ? 'kirim' : 'ketik' });
