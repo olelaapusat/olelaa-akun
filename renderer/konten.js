@@ -55,6 +55,7 @@ async function kontenLoad() {
     const err = res.slice(0, 5).find((r) => r.error)?.error;
     if (err) { const m = Team.friendly(err); kErr('bErr', m); kErr('bhErr', m); $('#jInfo').textContent = m; }
     [kState.bank, kState.jenis, kState.jobs, kState.naskah, kState.bahan] = res.slice(0, 5).map((r) => r.data || []);
+    await bkLoad(true);
   } finally { kState.loading = false; }
   kontenRender();
 }
@@ -558,6 +559,9 @@ function paintJobs() {
   list.forEach((j) => {
     const tr = node('tr');
     const tdJ = node('td'); tdJ.appendChild(node('b', '', j.judul)); if (j.catatan) tdJ.appendChild(node('small', '', j.catatan));
+    const nSS = bkForJob(j.id).length;
+    if (nSS) { const ss = node('button', 'bk-chip', `Screenshot ${nSS}`); ss.type = 'button'; ss.onclick = () => bkView(bkForJob(j.id), 0); tdJ.appendChild(ss); }
+    else if (bkTikTok(j.platform) && !['selesai', 'batal'].includes(j.status)) tdJ.appendChild(node('small', 'bk-wajib', 'Wajib lampirkan screenshot posting TikTok'));
     tr.appendChild(tdJ);
     tr.appendChild(node('td', '', j.jenis));
     tr.appendChild(node('td', '', jobStaffName(j.staff_id)));
@@ -570,8 +574,13 @@ function paintJobs() {
     const mine = j.staff_id === Team.uid;
     const next = { baru: ['dikerjakan', 'Mulai'], dikerjakan: ['review', 'Kirim untuk review'], review: mgr ? ['selesai', 'Tandai selesai'] : null }[j.status];
     if (next && (mine || mgr)) {
-      const b = node('button', 'primary sm', next[1]); b.type = 'button';
-      b.onclick = () => setJobStatus(j, next[0]);
+      const perluSS = next[0] === 'review' && bkTikTok(j.platform) && !nSS && !mgr;
+      const b = node('button', 'primary sm', perluSS ? 'Lampirkan screenshot & kirim' : next[1]); b.type = 'button';
+      b.onclick = perluSS ? () => jobLampirkan(j, b, true) : () => setJobStatus(j, next[0]);
+      act.appendChild(b);
+    } else if (mine && j.status === 'review' && bkTikTok(j.platform)) {
+      const b = node('button', 'ghost sm', '+ Screenshot'); b.type = 'button';
+      b.onclick = () => jobLampirkan(j, b, false);
       act.appendChild(b);
     }
     const v = node('button', 'ghost sm', 'Buka'); v.type = 'button';
@@ -583,9 +592,40 @@ function paintJobs() {
   box.appendChild(t);
 }
 
+// Lampirkan screenshot bukti ke jobdesk; kirimReview = langsung kirim untuk review setelah terunggah
+async function jobLampirkan(j, btn, kirimReview) {
+  const f = await bkPick(); if (!f) return;
+  const o = btn?.textContent; if (btn) { btn.disabled = true; btn.textContent = 'Mengunggah…'; }
+  try {
+    await bkUpload(f, { jobdesk_id: j.id, akun_nama: j.akun_nama, platform: j.platform });
+    if (kirimReview) await setJobStatus(j, 'review'); else paintJobs();
+    if (jobOpen?.id === j.id && dlgJob.open) paintJobBukti(j);
+  } catch (e) { $('#jInfo').textContent = e.message; if (dlgJob.open) kErr('jErr', e.message); }
+  finally { if (btn) { btn.disabled = false; btn.textContent = o; } }
+}
+function paintJobBukti(j) {
+  const box = $('#jBukti');
+  box.innerHTML = '';
+  box.hidden = !j;
+  if (!j) return;
+  const rows = bkForJob(j.id);
+  const head = node('div', 'bk-head');
+  head.appendChild(node('b', '', `Screenshot bukti posting${rows.length ? ` (${rows.length})` : ''}`));
+  if (j.staff_id === Team.uid || Team.isManager) {
+    const b = node('button', 'ghost sm', '+ Lampirkan screenshot'); b.type = 'button';
+    b.onclick = () => jobLampirkan(j, b, false);
+    head.appendChild(b);
+  }
+  box.appendChild(head);
+  if (rows.length) box.appendChild(bkThumbs(rows));
+  else box.appendChild(node('p', 'hint', bkTikTok(j.platform)
+    ? 'Wajib untuk jobdesk TikTok: screenshot video yang sudah tayang (kelihatan keranjang kuning) sebelum dikirim untuk review.'
+    : 'Opsional. Lampirkan screenshot video yang sudah tayang sebagai bukti.'));
+}
+
 async function setJobStatus(j, status) {
   const { error } = await Team.from('oa_jobdesk').update({ status }).eq('id', j.id);
-  if (error) { $('#jInfo').textContent = /Staff hanya|membatalkan/.test(error.message || '') ? error.message : Team.friendly(error); return; }
+  if (error) { $('#jInfo').textContent = /Staff hanya|membatalkan|Lampirkan screenshot/.test(error.message || '') ? error.message : Team.friendly(error); return; }
   j.status = status;
   paintJobs(); paintBadge();
   kontenLoad();
@@ -621,6 +661,7 @@ function openJob(j, preset) {
   $('#jTitle').textContent = j ? j.judul : 'Jobdesk baru';
   $('#jMeta').hidden = !j;
   if (j) $('#jMeta').textContent = `${JOB_STATUS[j.status]} · dibuat ${new Date(j.created_at).toLocaleString('id-ID')} · diperbarui ${new Date(j.updated_at).toLocaleString('id-ID')}`;
+  paintJobBukti(j);
   const acts = $('#jActs');
   acts.innerHTML = '';
   const close = node('button', 'ghost', 'Tutup'); close.type = 'button'; close.onclick = () => dlgJob.close();
@@ -657,7 +698,7 @@ async function saveJob(statusOverride) {
     if (statusOverride) patch.status = statusOverride;
     res = await Team.from('oa_jobdesk').update(patch).eq('id', jobOpen.id);
   }
-  if (res.error) { kErr('jErr', /Staff hanya|membatalkan/.test(res.error.message || '') ? res.error.message : Team.friendly(res.error)); return; }
+  if (res.error) { kErr('jErr', /Staff hanya|membatalkan|Lampirkan screenshot/.test(res.error.message || '') ? res.error.message : Team.friendly(res.error)); return; }
   dlgJob.close();
   if (kState.tab !== 'jobdesk') $('#kSeg [data-k="jobdesk"]').click();
   kontenLoad();

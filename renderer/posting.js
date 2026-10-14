@@ -27,7 +27,8 @@ async function psLoad(force) {
   try {
     const [jd, rk] = await Promise.all([
       Team.from('oa_jadwal_posting').select('*').limit(1000),
-      Team.rpc('oa_posting_ringkas', { dari: from })
+      Team.rpc('oa_posting_ringkas', { dari: from }),
+      bkLoad(true)
     ]);
     const err = jd.error || rk.error;
     if (err) throw new Error(/oa_jadwal_posting|oa_posting_ringkas|does not exist|schema cache|function/i.test(err.message || '')
@@ -126,13 +127,16 @@ function paintPosting() {
       td.classList.add(st);
       if (d === today) td.classList.add('now');
       td.appendChild(node('span', 'ps-n', wajib ? `${n}/${j.jumlah}` : n ? String(n) : '·'));
+      const ss = bkForPost(j.akun_nama, j.platform, d);
+      if (ss.length) { const sb = node('button', 'bk-chip', `SS ${ss.length}`); sb.type = 'button'; sb.title = 'Lihat screenshot bukti'; sb.onclick = () => bkView(ss, 0); td.appendChild(sb); }
       td.title = { ok: 'Sudah posting', lewat: 'Terlewat', belum: 'Hari ini belum posting', nanti: 'Terjadwal', ekstra: 'Posting di luar jadwal', kosong: 'Tidak terjadwal' }[st];
       if (d === today && (st === 'belum' || st === 'ok' || st === 'ekstra' || wajib) && (!j.staff_id || j.staff_id === Team.uid || mgr)) {
         const k = j.id;
-        const b = node('button', 'ps-mark' + (PS.yakin === k ? ' yakin' : ''), PS.yakin === k ? 'Yakin? Ya' : '+ Sudah posting');
+        const tt = bkTikTok(j.platform);
+        const b = node('button', 'ps-mark' + (PS.yakin === k ? ' yakin' : ''), tt ? '+ Sudah posting (SS)' : PS.yakin === k ? 'Yakin? Ya' : '+ Sudah posting');
         b.type = 'button';
-        b.title = 'Tandai kalau video diunggah dari HP. Posting dari aplikasi ini tercatat otomatis.';
-        b.onclick = () => { if (PS.yakin !== k) { PS.yakin = k; paintPosting(); setTimeout(() => { if (PS.yakin === k) { PS.yakin = null; paintPosting(); } }, 5000); return; } psTandai(j, b); };
+        b.title = tt ? 'Video TikTok dari HP: pilih screenshot video yang sudah tayang sebagai bukti.' : 'Tandai kalau video diunggah dari HP. Posting dari aplikasi ini tercatat otomatis.';
+        b.onclick = () => { if (tt) { psTandaiSS(j, b); return; } if (PS.yakin !== k) { PS.yakin = k; paintPosting(); setTimeout(() => { if (PS.yakin === k) { PS.yakin = null; paintPosting(); } }, 5000); return; } psTandai(j, b); };
         td.appendChild(b);
       }
       tr.appendChild(td);
@@ -148,7 +152,7 @@ function paintPosting() {
     tb.appendChild(tr);
   });
   const w = node('div', 'tbl-wrap'); w.appendChild(t); box.appendChild(w);
-  box.appendChild(node('p', 'hint', 'Posting lewat tombol Post di aplikasi ini tercatat otomatis. Video yang diunggah dari HP (supaya keranjang kuning muncul): klik "+ Sudah posting" di kolom hari ini setelah videonya tayang. Hijau = sudah, kuning = hari ini belum, merah = terlewat.'));
+  box.appendChild(node('p', 'hint', 'Posting lewat tombol Post di aplikasi ini tercatat otomatis. Video yang diunggah dari HP (supaya keranjang kuning muncul): klik "+ Sudah posting" di kolom hari ini setelah videonya tayang. Untuk TikTok wajib memilih screenshot video yang sudah tayang. Hijau = sudah, kuning = hari ini belum, merah = terlewat.'));
 
   const non = PS.data.jadwal.filter((j) => !j.aktif);
   if (mgr && non.length) {
@@ -183,6 +187,16 @@ async function psTandai(j, btn) {
   const k = psKey(j.akun_nama, j.platform) + '|' + psTgl(new Date());
   PS.data.n.set(k, (PS.data.n.get(k) || 0) + 1);
   paintPosting(); paintBadge();
+}
+// TikTok dari HP: wajib screenshot. Screenshot dulu, baru posting dicatat.
+async function psTandaiSS(j, btn) {
+  psErr('');
+  const f = await bkPick(); if (!f) return;
+  btn.disabled = true; btn.textContent = 'Mengunggah…';
+  try {
+    await bkUpload(f, { akun_nama: j.akun_nama, platform: j.platform });
+    await psTandai(j, btn);
+  } catch (e) { psErr(e.message); btn.disabled = false; btn.textContent = '+ Sudah posting (SS)'; }
 }
 function psErr(m) { const e = $('#psErr'); if (e) { e.textContent = m || ''; e.hidden = !m; } }
 

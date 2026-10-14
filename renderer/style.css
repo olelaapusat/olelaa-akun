@@ -959,3 +959,21 @@ body[data-view="harian"] .office-away, body[data-view="harian"] .duty, body[data
 .ps-mark.yakin { background: #10a37f; border-color: #10a37f; color: #fff; }
 .ps-acts { white-space: nowrap; }
 .ps-non { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+
+/* ---------- Screenshot bukti ---------- */
+.bk-chip { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; border: 1px solid rgba(16,163,127,.5); background: rgba(16,163,127,.10); color: #0d8a6b; cursor: pointer; }
+.ps-cell .bk-chip { display: block; margin: 4px auto 0; }
+td .bk-chip { display: block; width: fit-content; }
+.bk-wajib { display: block; color: #b45f05 !important; font-size: 11.5px; }
+.bk-box { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.bk-box[hidden] { display: none; }
+.bk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.bk-thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+.bk-thumb { padding: 0; width: 84px; height: 150px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: color-mix(in srgb, var(--muted) 15%, transparent); cursor: zoom-in; }
+.bk-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bk-thumb.rusak::after { content: "Gagal dimuat"; font-size: 11px; color: var(--muted); }
+.bk-dlg { max-width: min(760px, 94vw); }
+.bk-view { display: flex; flex-direction: column; gap: 8px; }
+.bk-view img { max-width: 100%; max-height: 72vh; object-fit: contain; align-self: center; border-radius: 8px; background: #000; }
+.bk-view .row { align-items: center; gap: 8px; }
+.bk-view .grow { flex: 1; }

@@ -294,6 +294,13 @@
 </dialog>
 
 <!-- Mode tim: login ke Supabase -->
+<dialog id="dlgBukti" class="wide bk-dlg">
+  <div class="bk-view">
+    <img id="bkImg" alt="Screenshot bukti posting">
+    <p class="hint" id="bkInfo"></p>
+    <div class="row"><button type="button" class="ghost" id="bkPrev">‹ Sebelumnya</button><span id="bkPos"></span><button type="button" class="ghost" id="bkNext">Berikutnya ›</button><span class="grow"></span><button type="button" class="primary" id="bkTutup">Tutup</button></div>
+  </div>
+</dialog>
 <dialog id="dlgKeu">
   <form id="formKeu" novalidate>
     <h2>Alamat OlelaaKeuangan</h2>
@@ -457,6 +464,7 @@
       <label>Tenggat<input name="tenggat" type="date"></label>
     </div>
     <label>Akun brand <small>opsional</small><select name="akun"></select></label>
+    <div class="bk-box" id="jBukti" hidden></div>
     <label>Naskah / brief<textarea name="naskah" rows="9" maxlength="20000" placeholder="Tempel naskah dari Buat naskah, atau tulis brief singkat"></textarea></label>
     <label>Catatan <small>staff bisa menulis kendala atau link hasil di sini</small><textarea name="catatan" rows="2" maxlength="1000"></textarea></label>
     <p class="form-err" id="jErr" role="alert" hidden></p>
@@ -582,6 +590,7 @@
 <script src="penilai.js"></script>
 <script src="harian-sop.js"></script>
 <script src="harian.js"></script>
+<script src="bukti.js"></script>
 <script src="posting.js"></script>
 <script src="analytics.js"></script>
 </body>

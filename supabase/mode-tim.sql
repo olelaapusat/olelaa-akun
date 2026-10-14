@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 9: + kalender posting per akun)
+-- Olelaa Akun: Mode Tim (versi 10: + screenshot bukti posting TikTok)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -593,11 +593,64 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.oa_posting_ringkas(date) to authenticated;
 
+-- =====================================================================
+-- 7h. SCREENSHOT BUKTI POSTING (versi 10)
+-- TikTok diunggah dari HP, jadi staff melampirkan screenshot sebagai bukti.
+-- Filenya di bucket "oa-bahan" folder bukti/, datanya di tabel ini. Tidak bisa dihapus staff.
+-- =====================================================================
+create table if not exists public.oa_bukti (
+  id         uuid primary key default gen_random_uuid(),
+  staff_id   uuid not null default auth.uid() references public.oa_staff(user_id) on delete cascade,
+  jobdesk_id uuid references public.oa_jobdesk(id) on delete cascade,
+  akun_nama  text check (akun_nama is null or length(akun_nama) <= 80),
+  platform   text check (platform is null or length(platform) <= 30),
+  tanggal    date not null default (now() at time zone 'Asia/Jakarta')::date,
+  path       text not null unique check (path like 'bukti/%' and length(path) <= 300),
+  link       text check (link is null or (link ~ '^https://' and length(link) <= 500)),
+  created_at timestamptz not null default now()
+);
+create index if not exists oa_bukti_job on public.oa_bukti (jobdesk_id);
+create index if not exists oa_bukti_tgl on public.oa_bukti (tanggal);
+alter table public.oa_bukti enable row level security;
+drop policy if exists oa_bk_baca  on public.oa_bukti;
+drop policy if exists oa_bk_tulis on public.oa_bukti;
+create policy oa_bk_baca on public.oa_bukti for select to authenticated
+  using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_bk_tulis on public.oa_bukti for insert to authenticated
+  with check (staff_id = auth.uid() and public.oa_is_member()
+    and (jobdesk_id is null or public.oa_is_manager()
+         or exists (select 1 from public.oa_jobdesk j where j.id = jobdesk_id and j.staff_id = auth.uid())));
+grant select, insert on public.oa_bukti to authenticated;
+
+-- jobdesk TikTok: staff wajib melampirkan screenshot sebelum mengirim untuk review
+create or replace function public.oa_jobdesk_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.oa_is_manager() then
+    if new.judul is distinct from old.judul or new.jenis is distinct from old.jenis
+       or new.akun_nama is distinct from old.akun_nama or new.platform is distinct from old.platform
+       or new.staff_id is distinct from old.staff_id or new.tenggat is distinct from old.tenggat
+       or new.naskah is distinct from old.naskah or new.dibuat_oleh is distinct from old.dibuat_oleh then
+      raise exception 'Staff hanya boleh mengubah status dan catatan';
+    end if;
+    if new.status = 'batal' then
+      raise exception 'Hanya Owner atau Ketua yang boleh membatalkan jobdesk';
+    end if;
+    if new.status in ('review', 'selesai') and new.status is distinct from old.status
+       and lower(coalesce(new.platform, '')) like 'tiktok%'
+       and not exists (select 1 from public.oa_bukti b where b.jobdesk_id = new.id) then
+      raise exception 'Lampirkan screenshot bukti posting TikTok dulu';
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting', 'oa_bukti'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
