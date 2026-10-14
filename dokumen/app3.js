@@ -408,6 +408,7 @@ async function assetUrlToDataUrl(url){
 function pdfLibsReady(){ return !!(window.jspdf && window.jspdf.jsPDF); }
 
 async function downloadBlob(filename, blob){
+  if(App._cetak && D.cetakBlob){ App._cetak = false; return D.cetakBlob(blob, filename); }
   if(!App.claudeDownloads){ D.showToast('Fitur unduh tidak tersedia di tampilan ini.', 'err'); return; }
   try{
     await App.claudeDownloads.save({filename, data: blob});
@@ -1076,7 +1077,7 @@ function syncDatalists(){
 }
 
 Object.assign(window.__DPO, {
-  openModal, closeModal, openConfirmModal,
+  openModal, closeModal, openConfirmModal, generateDocPdf,
   renderPelangganModule, renderPenerbitModule, renderPengaturanModule, renderUjiCetakModule,
   handleRootClick, handleRootInput, handleRootChange, handleModalClick, handleModalChange,
   syncDatalists,

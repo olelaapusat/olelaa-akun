@@ -779,7 +779,8 @@ function renderDetailActions(typeKey, d){
     btns.push(`<button class="btn btn-primary" data-action="go-finalize" data-type="${typeKey}" data-id="${d.id}">Finalkan</button>`);
     return btns.join('');
   }
-  btns.push(`<button class="btn btn-ghost" data-action="download-pdf" data-type="${typeKey}" data-id="${d.id}">${ic('pdf')} Unduh PDF</button>`);
+  btns.push(`<button class="btn btn-primary" data-cetak="1" data-type="${typeKey}" data-id="${d.id}">${ic('pdf')} Cetak</button>`);
+  btns.push(`<button class="btn btn-ghost" data-action="download-pdf" data-type="${typeKey}" data-id="${d.id}">${ic('download')} Unduh PDF</button>`);
   if(d.status!=='dibatalkan' && D.alurTombol) btns.push(D.alurTombol(typeKey, d));
 
   if(typeKey==='penawaran'){

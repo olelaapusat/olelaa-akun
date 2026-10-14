@@ -335,3 +335,12 @@ td.chev{ width:24px; color:var(--muted); }
 .alur-item em{ font-style:normal; font-size:.75rem; color:var(--muted); }
 .alur-item.aktif{ border-color:var(--accent); background:var(--info-bg); cursor:default; }
 .alur-item.batal{ opacity:.55; text-decoration:line-through; }
+/* ---------- cetak langsung ---------- */
+#cetakArea{ display:none; }
+@media print{
+  body > *:not(#cetakArea){ display:none !important; }
+  #cetakArea{ display:block !important; }
+  #cetakArea img{ display:block; page-break-after:always; break-after:page; }
+  #cetakArea img:last-child{ page-break-after:auto; break-after:auto; }
+  html, body{ background:#fff !important; margin:0 !important; padding:0 !important; }
+}
