@@ -32,14 +32,15 @@ function hrdRange() {
 
 async function hrdLoad() {
   const r = hrdRange();
-  const [ab, ak, jd] = await Promise.all([
+  const [ab, ak, jd, cp] = await Promise.all([
     Team.from('oa_absen').select('*').gte('tanggal', r.from).lte('tanggal', r.to).limit(5000),
     Team.from('oa_aktivitas').select('staff_id,pos,aksi,created_at').gte('created_at', r.start.toISOString()).limit(50000),
-    Team.from('oa_jobdesk').select('staff_id,status,tenggat,updated_at').gte('tenggat', r.from).lte('tenggat', r.to).limit(5000)
+    Team.from('oa_jobdesk').select('staff_id,status,tenggat,updated_at').gte('tenggat', r.from).lte('tenggat', r.to).limit(5000),
+    Team.from('oa_chat_performa').select('*').gte('tanggal', hrdTgl(new Date(Date.now() - 40 * 86400e3))).limit(5000)
   ]);
   if (ab.error) throw new Error(/oa_absen|does not exist|schema cache/i.test(ab.error.message || '')
     ? 'Tabel absensi belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : Team.friendly(ab.error));
-  return { range: r, absen: ab.data || [], akt: ak.data || [], job: jd.error ? [] : (jd.data || []), at: Date.now() };
+  return { range: r, absen: ab.data || [], akt: ak.data || [], job: jd.error ? [] : (jd.data || []), chat: cp.error ? [] : (cp.data || []), at: Date.now() };
 }
 
 // Nilai kinerja satu staff dalam periode
@@ -178,7 +179,7 @@ function hrdPaint() {
   // --- kinerja ---
   const r = d.range;
   box.appendChild(el('h3', 'sub', `Kinerja ${hrdPeriode === 'hari' ? 'hari ini' : hrdPeriode + ' hari terakhir'}`));
-  const t2 = table([['Staff'], ['Divisi'], ['Hadir', 'num'], ['Izin', 'num'], ['Rata jam', 'num'], ['Aksi', 'num'], ['Balasan terkirim', 'num'], ['Posting', 'num'], ['Jobdesk tepat / telat', 'num'], ['Skor', 'num']]);
+  const t2 = table([['Staff'], ['Divisi'], ['Hadir', 'num'], ['Izin', 'num'], ['Rata jam', 'num'], ['Aksi', 'num'], ['Balasan terkirim', 'num'], ['Posting', 'num'], ['Jobdesk tepat / telat', 'num'], ['Chat toko', 'num'], ['Skor', 'num']]);
   kin.filter((x) => pass(x.s)).sort((a, b) => (b.skor ?? -1) - (a.skor ?? -1)).forEach((x) => {
     const tr = el('tr');
     tr.appendChild(staffCell(x.s.user_id));
@@ -190,11 +191,18 @@ function hrdPaint() {
     tr.appendChild(el('td', 'num', String(x.kirim)));
     tr.appendChild(el('td', 'num', String(x.posting)));
     tr.appendChild(el('td', 'num', x.jobTotal ? `${x.jobTepat} / ${x.jobTelat}` : '-'));
+    const cr = cpStaffRata(x.s.user_id, d.chat);
+    const tc = el('td', 'num'); tc.title = 'Rata-rata persentase chat dibalas di toko yang dia jaga';
+    if (cr == null) tc.textContent = '-'; else tc.appendChild(el('span', 'hrd-skor ' + cpWarna(cr), `${Math.round(cr)}%`));
+    tr.appendChild(tc);
     tr.appendChild(hrdSkorCell(x.skor));
     t2.tBodies[0].appendChild(tr);
   });
   box.appendChild(hrdWrap(t2));
   box.appendChild(el('p', 'hint', `Skor 0-100: kehadiran 40 (hadir dibanding hari kerja tim, izin tidak mengurangi), aktivitas 30 (dibanding nilai tengah tim), jobdesk 30 (selesai sebelum tenggat). Periode ${r.from} s/d ${r.to}.`));
+
+  // --- performa chat toko ---
+  cpPaint(box, d.chat);
 
   // --- izin ---
   const iz = d.absen.filter((a) => ['izin', 'sakit', 'cuti', 'libur'].includes(a.status) && pass(Team.staff.get(a.staff_id)))

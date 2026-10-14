@@ -256,6 +256,48 @@ ipcMain.on('acc-action', (e, act) => {
   recordActivity(id, st, text);
 });
 
+/* ---------- Performa chat toko (angka dari halaman Kesehatan Toko) ----------
+   akun-preload.js hanya mengirim angka persentase chat dibalas & waktu respons.
+   Alamat halaman tempat angka ditemukan diingat, supaya besok bisa dibaca ulang di latar. */
+const chatUrls = () => readJSON('chat-url.json', {});
+const chatWaiters = new Map(); // id akun -> fungsi selesai (baca latar)
+ipcMain.on('acc-chat', (e, d) => {
+  const id = sessions.get(e.sender.session.storagePath);
+  if (!id || !d || typeof d.respons !== 'number' || d.respons < 0 || d.respons > 100) return;
+  const waktu = typeof d.waktu === 'number' && d.waktu >= 0 && d.waktu < 100000 ? d.waktu : null;
+  try {
+    const url = e.sender.getURL();
+    if (/^https:\/\//.test(url)) { const m = chatUrls(); if (m[id] !== url) { m[id] = url; writeJSON('chat-url.json', m); } }
+  } catch {}
+  send('acc-chat', { id, respons: d.respons, waktu });
+  const done = chatWaiters.get(id); if (done) done('ok');
+});
+// Baca performa chat tanpa menampilkan jendela (sekali sehari). Butuh: akun pernah membuka halaman Kesehatan Toko.
+ipcMain.handle('chat:latar', (e, acc) => new Promise((resolve) => {
+  if (!acc || !acc.id) return resolve('gagal');
+  const url = chatUrls()[acc.id];
+  if (!url) return resolve('tanpa-url');
+  if (chatWaiters.has(acc.id)) return resolve('sedang');
+  const partition = 'persist:akun-' + acc.id;
+  const ses = session.fromPartition(partition);
+  ses.setUserAgent(cleanUA());
+  sessions.set(ses.storagePath, acc.id);
+  const w = new BrowserWindow({ show: false, width: 1280, height: 900,
+    webPreferences: { partition, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'akun-preload.js'), backgroundThrottling: false } });
+  w.webContents.setAudioMuted(true);
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  let selesai = false;
+  const finish = (hasil) => {
+    if (selesai) return; selesai = true;
+    clearTimeout(t); chatWaiters.delete(acc.id);
+    setTimeout(() => { if (!w.isDestroyed()) w.destroy(); }, 500);
+    resolve(hasil);
+  };
+  const t = setTimeout(() => finish('tidak-ketemu'), 60000);
+  chatWaiters.set(acc.id, finish);
+  w.loadURL(url).catch(() => finish('gagal'));
+}));
+
 /* ---------- Catatan aktivitas (bahan analitik) ----------
    Satu baris JSON per aksi nyata: waktu, id akun, pos, nama aksi. Isi chat/komen tidak pernah dicatat. */
 const actFile = () => fileOf('aktivitas.jsonl');

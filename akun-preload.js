@@ -60,3 +60,42 @@ window.addEventListener('change', (e) => {
     report({ name: el.files.length > 1 ? `Pilih ${el.files.length} file konten` : 'Pilih file konten', st: 'ketik' });
   }
 }, true);
+
+// Performa chat toko: di halaman Seller Centre Shopee / TikTok Shop, baca ANGKA persentase chat dibalas
+// dan waktu respons (bukan isi chat). Hanya angka itu yang dikirim ke dashboard.
+const SELLER_HOST = /(^|\.)seller\.shopee\.co\.id$|^seller(-[a-z]+)?\.tiktok(shop)?\.com$|^seller(-[a-z]+)?\.tiktokglobalshop\.com$/i;
+const LBL_RESP = /(persentase\s+chat(\s+(yang\s+)?dibalas)?|chat\s+dibalas|tingkat\s+respons(\s+chat)?(\s+(dalam\s+)?\d+\s*jam)?|tingkat\s+balasan(\s+chat)?|chat\s+response\s+rate|(\d+[- ]?(hour|jam)\s+)?response\s+rate)/i;
+const LBL_TIME = /(waktu\s+(chat\s+dibalas|respons|balas(an)?(\s+chat)?)|kecepatan\s+(chat\s+dibalas|respons|balas(an)?)|rata-rata\s+waktu\s+respons|(avg\.?|average)\s+response\s+time|response\s+time)/i;
+function chatAngka(text) {
+  const out = {};
+  const after = (re) => { const m = re.exec(text); return m ? text.slice(m.index + m[0].length, m.index + m[0].length + 160) : null; };
+  const r = after(LBL_RESP);
+  if (r) { const p = /(\d{1,3}(?:[.,]\d{1,2})?)\s?%/.exec(r); if (p) { const v = parseFloat(p[1].replace(',', '.')); if (v >= 0 && v <= 100) out.respons = v; } }
+  const t = after(LBL_TIME);
+  if (t) {
+    const hms = /\b(\d{1,2}):(\d{2})(?::(\d{2}))?\b/.exec(t);
+    const u = /(\d+(?:[.,]\d+)?)\s*(jam|hours?|hrs?|menit|minutes?|mins?|detik|seconds?|secs?|hari|days?)\b/i.exec(t);
+    if (u && (!hms || u.index < hms.index)) {
+      const v = parseFloat(u[1].replace(',', '.')), s = u[2].toLowerCase();
+      out.waktu = /^(jam|hour|hr)/.test(s) ? v * 60 : /^(detik|sec)/.test(s) ? v / 60 : /^(hari|day)/.test(s) ? v * 1440 : v;
+    } else if (hms) out.waktu = (+hms[1]) * 60 + (+hms[2]) + (hms[3] ? +hms[3] / 60 : 0);
+    if (out.waktu != null) out.waktu = Math.round(out.waktu * 10) / 10;
+  }
+  return out;
+}
+if (SELLER_HOST.test(location.hostname)) {
+  let sent = '', tries = 0;
+  const scan = () => {
+    tries++;
+    try {
+      const a = chatAngka((document.body && document.body.innerText) || '');
+      const key = `${location.pathname}|${a.respons}|${a.waktu}`;
+      if (a.respons != null && key !== sent) { sent = key; ipcRenderer.send('acc-chat', { respons: a.respons, waktu: a.waktu ?? null }); }
+    } catch {}
+    if (tries < 30) setTimeout(scan, 3000);
+  };
+  window.addEventListener('load', () => setTimeout(scan, 2500));
+  // halaman satu-laman (SPA): pindah menu tanpa memuat ulang
+  let lastPath = location.pathname;
+  setInterval(() => { if (location.pathname !== lastPath) { lastPath = location.pathname; tries = 0; setTimeout(scan, 2500); } }, 2000);
+}

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 10: + screenshot bukti posting TikTok)
+-- Olelaa Akun: Mode Tim (versi 11: + performa chat toko dari Shopee/TikTok Shop)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -646,11 +646,40 @@ begin
   return new;
 end $$;
 
+-- =====================================================================
+-- 7i. PERFORMA CHAT TOKO (versi 11)
+-- Angka resmi dari halaman Kesehatan Toko Shopee / TikTok Shop (persentase chat dibalas
+-- dan waktu respons), dibaca aplikasi dari akun yang sudah login. Isi chat tidak pernah dibaca.
+-- =====================================================================
+create table if not exists public.oa_chat_performa (
+  id             uuid primary key default gen_random_uuid(),
+  akun_nama      text not null check (length(trim(akun_nama)) between 1 and 80),
+  akun_key       text generated always as (lower(trim(akun_nama))) stored,
+  platform       text not null check (length(platform) between 1 and 30),
+  tanggal        date not null default (now() at time zone 'Asia/Jakarta')::date,
+  respons_persen numeric(5,2) check (respons_persen is null or respons_persen between 0 and 100),
+  waktu_menit    numeric(8,1) check (waktu_menit is null or waktu_menit between 0 and 100000),
+  sumber         text not null default 'otomatis' check (sumber in ('otomatis', 'manual')),
+  dicatat_oleh   uuid default auth.uid() references public.oa_staff(user_id) on delete set null,
+  updated_at     timestamptz not null default now(),
+  unique (akun_key, platform, tanggal)
+);
+alter table public.oa_chat_performa enable row level security;
+drop policy if exists oa_cp_baca  on public.oa_chat_performa;
+drop policy if exists oa_cp_tulis on public.oa_chat_performa;
+drop policy if exists oa_cp_ubah  on public.oa_chat_performa;
+create policy oa_cp_baca  on public.oa_chat_performa for select to authenticated using (public.oa_is_member());
+create policy oa_cp_tulis on public.oa_chat_performa for insert to authenticated
+  with check (public.oa_is_member() and (sumber = 'otomatis' or public.oa_is_manager()));
+create policy oa_cp_ubah  on public.oa_chat_performa for update to authenticated
+  using (public.oa_is_member()) with check (public.oa_is_member() and (sumber = 'otomatis' or public.oa_is_manager()));
+grant select, insert, update on public.oa_chat_performa to authenticated;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting', 'oa_bukti'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting', 'oa_bukti', 'oa_chat_performa'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);

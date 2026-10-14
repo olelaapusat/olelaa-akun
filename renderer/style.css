@@ -977,3 +977,8 @@ td .bk-chip { display: block; width: fit-content; }
 .bk-view img { max-width: 100%; max-height: 72vh; object-fit: contain; align-self: center; border-radius: 8px; background: #000; }
 .bk-view .row { align-items: center; gap: 8px; }
 .bk-view .grow { flex: 1; }
+.cp-turun { color: #c0325f; font-weight: 600; }
+.cp-naik { color: #0d8a6b; font-weight: 600; }
+.cp-form[hidden] { display: none; }
+.hj-form label:not(.inline) { display: flex; flex-direction: column; gap: 5px; font-size: 13px; }
+.hj-form label small { color: var(--muted); font-size: 12px; }
