@@ -17,6 +17,16 @@ function muatPdfjs(){
   });
   return pdfjsSiap;
 }
+// ubah ke hitam-putih murni (tanpa abu-abu tepi huruf), supaya tajam di printer dot matrix
+function tegaskan(cx, w, h){
+  const im = cx.getImageData(0, 0, w, h), a = im.data;
+  for(let i = 0; i < a.length; i += 4){
+    const v = (a[i] * 299 + a[i+1] * 587 + a[i+2] * 114) / 1000 < 215 ? 0 : 255;
+    a[i] = a[i+1] = a[i+2] = v; a[i+3] = 255;
+  }
+  cx.putImageData(im, 0, 0);
+}
+function adaGambar(){ return false; }
 async function cetakBlob(blob, nama){
   D.showToast('Menyiapkan cetak…', 'ok');
   try{
@@ -30,9 +40,13 @@ async function cetakBlob(blob, nama){
       const page = await doc.getPage(i);
       const vp1 = page.getViewport({ scale: 1 });
       if(!ukuran) ukuran = { w: vp1.width * 25.4 / 72, h: vp1.height * 25.4 / 72 };
-      const vp = page.getViewport({ scale: 2.5 });
+      // resolusi tinggi + hitam-putih tegas: printer dot matrix (Epson LX-310) mencetak abu-abu jadi buram
+      const vp = page.getViewport({ scale: 3.4 });
       const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      const cx = c.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      if(!adaGambar(page)) tegaskan(cx, c.width, c.height);
       const img = document.createElement('img'); img.src = c.toDataURL('image/png'); img.alt = 'Halaman ' + i;
       area.appendChild(img);
     }

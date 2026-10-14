@@ -669,17 +669,19 @@ async function generateSuratJalanPdf(d){
   y += 14;
   if(y + 40 > pageH - bottom){ pdf.addPage(); y = top + 10; }
 
-  // --- Tanda tangan ---
-  const kiriX = left + contentW*0.2, kananX = left + contentW*0.78;
-  pdf.text('Supir,', kiriX, y + 6, {align:'center'});
+  // --- Tanda tangan: Penerima, Supir, Hormat kami (sama seperti faktur menyusul) ---
+  const kiriX = left + contentW*(1/6), tengahX = left + contentW/2, kananX = left + contentW*(5/6);
+  pdf.text('Penerima,', kiriX, y + 6, {align:'center'});
+  pdf.text('Supir,', tengahX, y + 6, {align:'center'});
   pdf.text('Hormat kami,', kananX, y, {align:'center'});
   pdf.text(p.nama || '', kananX, y + 6, {align:'center'});
   const ttdY = y + 34;
   const garis = (txt, x) => {
     if(txt){ pdf.text(txt, x, ttdY, {align:'center'}); const w = pdf.getTextWidth(txt); pdf.setLineWidth(0.25); pdf.line(x-w/2, ttdY+0.9, x+w/2, ttdY+0.9); }
-    else pdf.text('( ................................ )', x, ttdY, {align:'center'});
+    else pdf.text('( ........................ )', x, ttdY, {align:'center'});
   };
-  garis(d.namaSopir || '', kiriX);
+  garis(d.penerima || '', kiriX);
+  garis(d.namaSopir || '', tengahX);
   garis(p.penandatangan || '', kananX);
 
   if(p.footer){
@@ -861,7 +863,7 @@ async function generateNotaJualPdf(d){
   pdf.setFontSize(8*s);
   pdf.text('NB: Retur barang maksimal 3 hari setelah barang diterima.', L, y);
   y += 9;
-  sjTtd(g, y, [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']]);
+  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']]);
   await sjSave(pdf, d, 'Invoice');
 }
 
