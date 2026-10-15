@@ -442,7 +442,7 @@ async function generateDocPdf(typeKey, id){
   if(!pdfLibsReady()){ D.showToast('Pustaka PDF belum siap, coba lagi sebentar.', 'err'); return; }
   if(typeKey==='suratjalan'){
     const k = d.kategoriSJ || 'faktur';
-    return k==='nota' ? generateNotaJualPdf(d) : k==='resmi' ? generateSuratJalanPdf(d) : generateFakturMenyusulPdf(d);
+    return k==='nota' ? generateNotaJualPdf(d) : generateFakturMenyusulPdf(d, k!=='resmi');
   }
   if(typeKey==='invoice' || typeKey==='penawaran') return generateKotakPdf(typeKey, d);
   const cfg = DOC_TYPES[typeKey];
@@ -823,30 +823,27 @@ async function sjSave(pdf, d, label){
 const sjPenerima = (d) => { const pel = d.pelangganSnapshot || {}; return [['Nama', d.penerima || pel.nama || '-'], ['Alamat', d.penerimaAlamat || pel.alamat || '-'], ['Telepon', d.penerimaTelepon || pel.telepon || '-']]; };
 
 /* Surat Jalan – Faktur menyusul (tanpa harga) */
-async function generateFakturMenyusulPdf(d){
+async function generateFakturMenyusulPdf(d, menyusul = true){
   const g = sjPage(); const { pdf, L, CW, s } = g;
   const p = D.penerbitDok(d);
-  let y = await sjKop(g, p, 'SURAT JALAN', 'Faktur menyusul');
+  let y = await sjKop(g, p, 'SURAT JALAN', menyusul ? 'Faktur menyusul' : '');
   const gap = 5, bw = (CW - gap) / 2;
   const kirim = [d.noKendaraan, d.ekspedisi].filter(Boolean).join(' / ');
-  const h1 = sjInfoBox(g, L, y, bw, 'Kepada', [['Nomor', d.nomor || '-'], ...(d.noPO ? [['No. PO', d.noPO]] : []), ...sjPenerima(d)]);
-  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Pengiriman', [['Tanggal', fmtTanggalIndo(d.tanggal)], ['Kendaraan', kirim || '-'], ['Sopir', d.namaSopir || '-']]);
+  const h1 = sjInfoBox(g, L, y, bw, 'Penerima', sjPenerima(d));
+  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Surat Jalan', [['Nomor', d.nomor || '-'], ...(d.noPO ? [['No. PO', d.noPO]] : []), ['Tanggal', fmtTanggalIndo(d.tanggal)], ['Kendaraan', kirim || '-'], ['Sopir', d.namaSopir || '-']]);
   // samakan tinggi dua kotak
   const hb = Math.max(h1, h2); pdf.setLineWidth(0.25); pdf.rect(L, y, bw, hb); pdf.rect(L + bw + gap, y, bw, hb);
-  y += hb + 6;
-  pdf.setFont('helvetica','normal'); pdf.setFontSize(9.5*s);
-  pdf.text('Kami kirimkan barang-barang tersebut di bawah ini:', L, y);
-  y += 2.5;
-  const body = (d.items||[]).map((it, i) => [String(i + 1), rupiahPlain(it.qty), it.satuan || '', it.nama || '', it.keterangan || '']);
-  y = sjTabel(g, y, [['No', 'Banyaknya', 'Satuan', 'Nama Barang', 'Keterangan']], body,
-    { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 22, halign: 'center' }, 2: { cellWidth: 22, halign: 'center' }, 4: { cellWidth: CW*0.26 } },
-    Math.max(body.length + 2, 6)) + 5;
-  if(d.catatan){ pdf.setFontSize(9*s); const c = pdf.splitTextToSize('Catatan: ' + d.catatan, CW); pdf.text(c, L, y); y += c.length*4 + 2; }
-  pdf.setFontSize(8.5*s); pdf.setFont('helvetica','italic');
-  pdf.text('Barang sudah diterima dalam keadaan baik dan cukup. Faktur/tagihan menyusul.', L, y);
+  y += hb + 5;
+  const body = (d.items||[]).map((it, i) => [String(i + 1), it.nama || '', rupiahPlain(it.qty), it.satuan || '', it.keterangan || '']);
+  y = sjTabel(g, y, [['No', 'Nama / Kode Barang', 'Qty', 'Satuan', 'Keterangan']], body,
+    { 0: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 14, halign: 'center' }, 3: { cellWidth: 18, halign: 'center' }, 4: { cellWidth: CW*0.28 } },
+    Math.max(body.length + 1, 4)) + 5;
   pdf.setFont('helvetica','normal');
+  if(d.catatan){ pdf.setFontSize(9*s); const c = pdf.splitTextToSize('Catatan: ' + d.catatan, CW); pdf.text(c, L, y); y += c.length*4 + 2; }
+  pdf.setFontSize(8*s);
+  pdf.text(menyusul ? 'NB: Barang diterima dalam keadaan baik dan cukup. Faktur/tagihan menyusul.' : 'NB: Mohon diperiksa, barang diterima dalam keadaan baik dan cukup.', L, y);
   y += 9;
-  sjTtd(g, y, [['Tanda terima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']]);
+  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']]);
   await sjSave(pdf, d, 'Surat Jalan');
 }
 
