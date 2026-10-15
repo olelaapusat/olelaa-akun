@@ -530,10 +530,31 @@ async function pjSimpanSup(row, btn, sukses) {
   pjLoad(true);
 }
 
+/* Isi rencana contoh untuk banyak orang sekaligus (sesuai divisi masing-masing) */
+async function pjIsiSemua(orang, btn) {
+  if (!confirm(`Berikan rencana contoh 90 hari ke ${orang.map((s) => s.nama).join(', ')}? Isinya sesuai divisi masing-masing, target 30/60/90 hari dari hari ini.`)) return;
+  const today = pjTgl(new Date());
+  const rows = orang.flatMap((s) => (PJ_CONTOH[pjKunciContoh(s)] || []).map((c, i) => ({ staff_id: s.user_id, fase: c.f, tangga: c.t, judul: c.j, langkah: c.l, target: pjTambahHari(today, c.f * 30 - 1), urutan: i })));
+  btn.disabled = true;
+  const { error } = await Team.from('oa_pj_tugas').insert(rows);
+  btn.disabled = false;
+  if (error) { pjErr(error); return; }
+  pjToast(`${rows.length} rencana diberikan ke ${orang.length} orang.`, true);
+  pjLoad(true);
+}
+
 /* ---------- Rekap tim (Owner & Ketua) ---------- */
 function pjTim(box) {
   const today = pjTgl(new Date()), ini = pjSenin();
-  box.appendChild(node('p', 'team-sum', 'Kemajuan rencana 90 hari, relasi, dan catatan mingguan setiap orang. Klik nama untuk membuka rencananya.'));
+  const kosong = [...Team.staff.values()].filter((s) => !pjTugasOf(s.user_id).length);
+  const bar = node('div', 'hj-sopbar');
+  bar.appendChild(node('p', 'team-sum', 'Kemajuan rencana 90 hari, relasi, dan catatan mingguan setiap orang. Klik nama untuk membuka rencananya.'));
+  if (kosong.length) {
+    const b = node('button', 'primary sm', `Berikan rencana contoh ke ${kosong.length} orang yang belum punya`); b.type = 'button';
+    b.onclick = () => pjIsiSemua(kosong, b);
+    bar.appendChild(b);
+  }
+  box.appendChild(bar);
   const t = table([['Nama'], ['Divisi'], ['Rencana', 'num'], ['Lewat target', 'num'], ['Relasi aktif', 'num'], ['Deal', 'num'], ['Follow up terlambat', 'num'], ['Catatan minggu ini']]);
   [...Team.staff.values()].sort((a, b) => (a.peran === 'owner' ? -1 : b.peran === 'owner' ? 1 : a.nama.localeCompare(b.nama))).forEach((s) => {
     const tg = pjTugasOf(s.user_id), d = tg.filter((x) => x.selesai).length;
