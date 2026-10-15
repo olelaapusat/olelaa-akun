@@ -22,6 +22,7 @@ function paintTimButton() {
   $('#btnDokumen').hidden = !Team.canDokumen;
   $('#btnKeu').hidden = !(Team.connected && (Team.isOwner || /^keuangan$/i.test(Team.profile?.divisi || '')));
   $('#btnGudang').hidden = !Team.connected;
+  if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }
 
 /* ---------- Kantor: Akun saya / Tim / Tugas dalam satu tempat ---------- */

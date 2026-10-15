@@ -1016,3 +1016,29 @@ td .bk-chip { display: block; width: fit-content; }
 .k-bh { position: relative; }
 .k-bh.dipilih { outline: 2px solid var(--accent-btn); outline-offset: -2px; }
 .k-bh-pick { position: absolute; top: 8px; left: 8px; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; cursor: pointer; }
+
+/* ---------- Peta Jalan ---------- */
+body[data-view="petajalan"] .petajalan { display: flex; }
+body:not([data-view="petajalan"]) .petajalan { display: none; }
+body[data-view="petajalan"] .grid, body[data-view="petajalan"] .office, body[data-view="petajalan"] .office-bar,
+body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, body[data-view="petajalan"] #filtersJenis, body[data-view="petajalan"] #filters { display: none; }
+.pj-siapa { font-size: 15px; font-weight: 600; gap: 8px; }
+.pj-siapa select { font-size: 14px; }
+.pj-tangga, .pj-sum { display: flex; flex-wrap: wrap; gap: 6px; }
+.pj-chip { font-size: 12px; padding: 3px 9px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.pj-chip.ok { border-color: rgba(16,163,127,.5); color: #0d8a6b; background: rgba(16,163,127,.08); }
+.pj-tag { font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 5px; background: color-mix(in srgb, var(--accent-btn) 12%, transparent); color: var(--accent-btn); white-space: nowrap; }
+.pj-telat { color: var(--err) !important; font-weight: 600; }
+.pj-hasil { margin: 0 0 0 34px; font-size: 12.5px; color: var(--muted); }
+.pj-acts { white-space: nowrap; }
+.pj-acts button + button { margin-left: 4px; }
+.pj-toast { margin: 0; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.pj-toast.ok { background: rgba(16,163,127,.12); color: #0d8a6b; }
+.pj-tanggapan { margin: 0; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent-btn) 10%, transparent); font-size: 13px; }
+.pj-minggu { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; margin: 6px 0; }
+.pj-minggu dl { margin: 0; display: grid; grid-template-columns: 170px 1fr; gap: 4px 12px; }
+.pj-minggu dt { color: var(--muted); }
+.pj-minggu dd { margin: 0; white-space: pre-wrap; }
+.pj-tanggap { display: flex; gap: 8px; }
+.pj-tanggap input { flex: 1; font-size: 13px; padding: 5px 8px; }
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent-btn); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }

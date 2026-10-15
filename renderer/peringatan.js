@@ -14,6 +14,7 @@ function pwBuka(view, sub) {
   try { localStorage.setItem('tampilan', view); } catch {}
   if (view === 'harian') hjLoad(true);
   if (view === 'konten' && sub) { const b = document.querySelector(`#kSeg [data-k="${sub}"]`); if (b) b.click(); kontenLoad(); }
+  if (view === 'petajalan') { if (sub) PJ.tab = sub; pjLoad(true); }
 }
 
 function pwKumpul() {
@@ -59,6 +60,8 @@ function pwKumpul() {
         go: () => pwBuka('konten', 'posting') });
     });
   }
+  // 4. Peta Jalan: rencana lewat target, follow up relasi, catatan mingguan
+  if (typeof pjMasalahSaya === 'function') pjMasalahSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('petajalan', i.tab) }));
   const urut = { telat: 0, sekarang: 1, hariini: 2 };
   return items.sort((a, b) => urut[a.lvl] - urut[b.lvl]);
 }
@@ -105,7 +108,7 @@ function pwDaftar() {
   $('#pwJudul').textContent = PW.items.length ? `${Team.profile?.nama || 'Kamu'}, ada ${PW.items.length} pekerjaan yang belum selesai` : 'Semua pekerjaan beres';
   $('#pwSub').textContent = PW.items.length
     ? (telat ? `${telat} sudah terlambat. Kerjakan dari yang paling atas, lalu tandai selesai supaya hilang dari daftar ini.` : 'Kerjakan dari yang paling atas, lalu tandai selesai supaya hilang dari daftar ini.')
-    : 'Tidak ada tugas harian, jobdesk, atau posting yang tertunda. Terima kasih!';
+    : 'Tidak ada tugas harian, jobdesk, posting, atau peta jalan yang tertunda. Terima kasih!';
   $('#pwNotif').checked = pwNotifOn();
   ['telat', 'sekarang', 'hariini'].forEach((lvl) => {
     const list = PW.items.filter((i) => i.lvl === lvl); if (!list.length) return;
@@ -139,11 +142,12 @@ setInterval(() => {
   if (!kState.at && !kState.loading) kontenLoad();
   if (!HJ.data && !HJ.loading) hjLoad(true);
   if (!PS.data && !PS.loading) psLoad(true);
+  if (!PJ.data && !PJ.loading) pjLoad(true);
   pwPaint();
 }, 30000);
 // pertama kali: tunggu semua data termuat dulu supaya daftar langsung lengkap
 setTimeout(async () => {
   if (!Team.connected) return;
-  try { await Promise.all([kState.at ? null : kontenLoad(), HJ.data ? null : hjLoad(true), PS.data ? null : psLoad(true)]); } catch {}
+  try { await Promise.all([kState.at ? null : kontenLoad(), HJ.data ? null : hjLoad(true), PS.data ? null : psLoad(true), PJ.data ? null : pjLoad(true)]); } catch {}
   pwPaint();
 }, 6000);

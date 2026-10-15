@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 11: + performa chat toko dari Shopee/TikTok Shop)
+-- Olelaa Akun: Mode Tim (versi 12: + Peta Jalan: rencana belajar, relasi, catatan mingguan, suplier)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -675,11 +675,183 @@ create policy oa_cp_ubah  on public.oa_chat_performa for update to authenticated
   using (public.oa_is_member()) with check (public.oa_is_member() and (sumber = 'otomatis' or public.oa_is_manager()));
 grant select, insert, update on public.oa_chat_performa to authenticated;
 
+-- =====================================================================
+-- 7j. PETA JALAN (versi 12)
+-- Rencana belajar & pengembangan per orang (Owner dan setiap staff), daftar relasi bisnis,
+-- catatan mingguan, dan daftar suplier. Tidak ada hapus: yang tidak dipakai dinonaktifkan.
+-- =====================================================================
+create table if not exists public.oa_pj_tugas (
+  id          uuid primary key default gen_random_uuid(),
+  staff_id    uuid not null references public.oa_staff(user_id) on delete cascade,
+  fase        smallint not null default 1 check (fase between 1 and 3),
+  tangga      text not null default 'ilmu' check (tangga in ('ilmu','skill','komunitas','kontribusi','relasi','reputasi','akses','peluang')),
+  judul       text not null check (length(trim(judul)) between 1 and 200),
+  langkah     text check (langkah is null or length(langkah) <= 1500),
+  target      date,
+  urutan      int not null default 0,
+  selesai     boolean not null default false,
+  selesai_at  timestamptz,
+  hasil       text check (hasil is null or length(hasil) <= 400),
+  aktif       boolean not null default true,
+  dibuat_oleh uuid not null default auth.uid() references public.oa_staff(user_id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists oa_pj_tugas_staff on public.oa_pj_tugas (staff_id, aktif);
+
+-- Staff boleh mencentang & mengisi hasil tugas yang diberikan Ketua/Owner, tapi tidak mengubah isinya.
+-- Tugas yang dia tulis sendiri boleh diubah. Ketua/Owner boleh mengubah semua.
+create or replace function public.oa_pj_tugas_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.dibuat_oleh := auth.uid();
+    if not public.oa_is_manager() and new.staff_id <> auth.uid() then
+      raise exception 'Hanya Owner atau Ketua yang bisa memberi rencana ke staff lain';
+    end if;
+  else
+    new.dibuat_oleh := old.dibuat_oleh; new.created_at := old.created_at;
+    if not public.oa_is_manager() then
+      if new.staff_id <> old.staff_id then raise exception 'Tidak bisa memindahkan rencana ke orang lain'; end if;
+      if old.dibuat_oleh <> auth.uid() and (new.judul, new.langkah, new.fase, new.tangga, new.target, new.aktif, new.urutan)
+         is distinct from (old.judul, old.langkah, old.fase, old.tangga, old.target, old.aktif, old.urutan) then
+        raise exception 'Rencana dari Owner/Ketua hanya bisa dicentang dan diisi hasilnya';
+      end if;
+    end if;
+  end if;
+  new.selesai_at := case when new.selesai then coalesce(case when tg_op = 'UPDATE' and old.selesai then old.selesai_at end, now()) else null end;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_pj_tugas_jaga on public.oa_pj_tugas;
+create trigger oa_pj_tugas_jaga before insert or update on public.oa_pj_tugas for each row execute function public.oa_pj_tugas_jaga();
+
+create table if not exists public.oa_pj_relasi (
+  id          uuid primary key default gen_random_uuid(),
+  staff_id    uuid not null default auth.uid() references public.oa_staff(user_id) on delete cascade,
+  nama        text not null check (length(trim(nama)) between 1 and 80),
+  perusahaan  text check (perusahaan is null or length(perusahaan) <= 100),
+  kategori    text not null default 'lainnya' check (kategori in ('desainer','kontraktor','purchasing','developer','suplier','konsultan','mentor','komunitas','lainnya')),
+  telepon     text check (telepon is null or length(telepon) <= 30),
+  kota        text check (kota is null or length(kota) <= 60),
+  sumber      text check (sumber is null or length(sumber) <= 100),
+  status      text not null default 'baru' check (status in ('baru','dihubungi','bertemu','penawaran','deal','tidak_lanjut')),
+  catatan     text check (catatan is null or length(catatan) <= 1000),
+  terakhir    date,
+  follow_up   date,
+  aktif       boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists oa_pj_relasi_staff on public.oa_pj_relasi (staff_id, aktif);
+
+create table if not exists public.oa_pj_mingguan (
+  id             uuid primary key default gen_random_uuid(),
+  staff_id       uuid not null default auth.uid() references public.oa_staff(user_id) on delete cascade,
+  minggu         date not null,                       -- hari Senin minggu itu
+  angka          text check (angka is null or length(angka) <= 600),
+  kontak         text check (kontak is null or length(kontak) <= 600),
+  belajar        text check (belajar is null or length(belajar) <= 1000),
+  macet          text check (macet is null or length(macet) <= 600),
+  rencana        text check (rencana is null or length(rencana) <= 600),
+  tanggapan      text check (tanggapan is null or length(tanggapan) <= 600),
+  tanggapan_oleh uuid references public.oa_staff(user_id),
+  tanggapan_at   timestamptz,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now(),
+  unique (staff_id, minggu)
+);
+-- staff menulis catatannya sendiri; Owner/Ketua hanya menulis tanggapan di catatan orang lain
+create or replace function public.oa_pj_mingguan_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if extract(isodow from new.minggu) <> 1 then raise exception 'Tanggal minggu harus hari Senin'; end if;
+  if tg_op = 'INSERT' then
+    if new.staff_id <> auth.uid() then raise exception 'Catatan mingguan hanya bisa ditulis sendiri'; end if;
+    new.tanggapan := null; new.tanggapan_oleh := null; new.tanggapan_at := null;
+  else
+    if new.staff_id <> old.staff_id or new.minggu <> old.minggu then raise exception 'Tidak bisa memindahkan catatan'; end if;
+    if old.staff_id <> auth.uid() and (new.angka, new.kontak, new.belajar, new.macet, new.rencana)
+       is distinct from (old.angka, old.kontak, old.belajar, old.macet, old.rencana) then
+      raise exception 'Catatan orang lain tidak bisa diubah, hanya ditanggapi';
+    end if;
+    if new.tanggapan is distinct from old.tanggapan then
+      if not public.oa_is_manager() or old.staff_id = auth.uid() then raise exception 'Tanggapan hanya dari Owner atau Ketua'; end if;
+      new.tanggapan_oleh := auth.uid(); new.tanggapan_at := now();
+    else
+      new.tanggapan_oleh := old.tanggapan_oleh; new.tanggapan_at := old.tanggapan_at;
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_pj_mingguan_jaga on public.oa_pj_mingguan;
+create trigger oa_pj_mingguan_jaga before insert or update on public.oa_pj_mingguan for each row execute function public.oa_pj_mingguan_jaga();
+
+create table if not exists public.oa_pj_suplier (
+  id          uuid primary key default gen_random_uuid(),
+  nama        text not null check (length(trim(nama)) between 1 and 100),
+  produk      text check (produk is null or length(produk) <= 200),
+  harga       text check (harga is null or length(harga) <= 300),
+  termin      text check (termin is null or length(termin) <= 80),
+  kontak      text check (kontak is null or length(kontak) <= 120),
+  kota        text check (kota is null or length(kota) <= 60),
+  peran       text not null default 'utama' check (peran in ('utama','cadangan','calon')),
+  nilai       smallint check (nilai is null or nilai between 1 and 5),
+  catatan     text check (catatan is null or length(catatan) <= 600),
+  aktif       boolean not null default true,
+  dicatat_oleh uuid not null default auth.uid() references public.oa_staff(user_id),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+-- harga suplier hanya untuk Owner, Ketua, dan staff divisi Keuangan / Admin (bukan Gudang)
+create or replace function public.oa_pj_bisa_suplier() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.oa_staff where user_id = auth.uid()
+                 and (peran in ('owner','ketua') or lower(divisi) in ('keuangan','admin')));
+$$;
+
+alter table public.oa_pj_tugas    enable row level security;
+alter table public.oa_pj_relasi   enable row level security;
+alter table public.oa_pj_mingguan enable row level security;
+alter table public.oa_pj_suplier  enable row level security;
+drop policy if exists oa_pjt_baca  on public.oa_pj_tugas;
+drop policy if exists oa_pjt_tulis on public.oa_pj_tugas;
+drop policy if exists oa_pjt_ubah  on public.oa_pj_tugas;
+create policy oa_pjt_baca  on public.oa_pj_tugas for select to authenticated using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_pjt_tulis on public.oa_pj_tugas for insert to authenticated with check (public.oa_is_member() and (staff_id = auth.uid() or public.oa_is_manager()));
+create policy oa_pjt_ubah  on public.oa_pj_tugas for update to authenticated using (staff_id = auth.uid() or public.oa_is_manager()) with check (staff_id = auth.uid() or public.oa_is_manager());
+grant select, insert, update on public.oa_pj_tugas to authenticated;
+
+drop policy if exists oa_pjr_baca  on public.oa_pj_relasi;
+drop policy if exists oa_pjr_tulis on public.oa_pj_relasi;
+drop policy if exists oa_pjr_ubah  on public.oa_pj_relasi;
+create policy oa_pjr_baca  on public.oa_pj_relasi for select to authenticated using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_pjr_tulis on public.oa_pj_relasi for insert to authenticated with check (staff_id = auth.uid() and public.oa_is_member());
+create policy oa_pjr_ubah  on public.oa_pj_relasi for update to authenticated using (staff_id = auth.uid() or public.oa_is_manager()) with check (staff_id = auth.uid() or public.oa_is_manager());
+grant select, insert, update on public.oa_pj_relasi to authenticated;
+
+drop policy if exists oa_pjm_baca  on public.oa_pj_mingguan;
+drop policy if exists oa_pjm_tulis on public.oa_pj_mingguan;
+drop policy if exists oa_pjm_ubah  on public.oa_pj_mingguan;
+create policy oa_pjm_baca  on public.oa_pj_mingguan for select to authenticated using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_pjm_tulis on public.oa_pj_mingguan for insert to authenticated with check (staff_id = auth.uid() and public.oa_is_member());
+create policy oa_pjm_ubah  on public.oa_pj_mingguan for update to authenticated using (staff_id = auth.uid() or public.oa_is_manager()) with check (staff_id = auth.uid() or public.oa_is_manager());
+grant select, insert, update on public.oa_pj_mingguan to authenticated;
+
+drop policy if exists oa_pjs_baca  on public.oa_pj_suplier;
+drop policy if exists oa_pjs_tulis on public.oa_pj_suplier;
+drop policy if exists oa_pjs_ubah  on public.oa_pj_suplier;
+create policy oa_pjs_baca  on public.oa_pj_suplier for select to authenticated using (public.oa_pj_bisa_suplier());
+create policy oa_pjs_tulis on public.oa_pj_suplier for insert to authenticated with check (public.oa_pj_bisa_suplier());
+create policy oa_pjs_ubah  on public.oa_pj_suplier for update to authenticated using (public.oa_pj_bisa_suplier()) with check (public.oa_pj_bisa_suplier());
+grant select, insert, update on public.oa_pj_suplier to authenticated;
+
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$
 declare t text;
 begin
-  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting', 'oa_bukti', 'oa_chat_performa'] loop
+  foreach t in array array['oa_staff', 'oa_status', 'oa_aktivitas', 'oa_tugas', 'oa_template_bank', 'oa_konten_bank', 'oa_jobdesk_jenis', 'oa_jobdesk', 'oa_naskah', 'oa_bahan', 'oa_pengaturan', 'oa_absen', 'oa_sop', 'oa_sop_cek', 'oa_target', 'oa_jadwal_posting', 'oa_bukti', 'oa_chat_performa', 'oa_pj_tugas', 'oa_pj_relasi', 'oa_pj_mingguan', 'oa_pj_suplier'] loop
     if not exists (select 1 from pg_publication_tables
                    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
       execute format('alter publication supabase_realtime add table public.%I', t);
