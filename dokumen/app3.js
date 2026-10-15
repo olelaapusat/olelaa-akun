@@ -407,6 +407,23 @@ async function assetUrlToDataUrl(url){
 
 function pdfLibsReady(){ return !!(window.jspdf && window.jspdf.jsPDF); }
 
+/* Mode printer dot matrix (mis. Epson LX-310), disimpan per komputer.
+   Semua huruf jadi tebal & hitam pekat, tanpa arsiran abu-abu, garis lebih tebal, huruf minimal 8pt.
+   Dot matrix mencetak dengan jarum, huruf tipis & abu-abu jadi putus-putus/buram. */
+function modeDotMatrix(){ try{ return localStorage.getItem('dpo_dotmatrix') === '1'; }catch(e){ return false; } }
+function dmPdf(pdf){
+  if(!modeDotMatrix()) return pdf;
+  const asli = { setFont: pdf.setFont, setFontSize: pdf.setFontSize, setLineWidth: pdf.setLineWidth, setFillColor: pdf.setFillColor, setTextColor: pdf.setTextColor, setDrawColor: pdf.setDrawColor };
+  pdf.setFont = function(nama, gaya, ...r){ const g = /italic/i.test(gaya || '') ? 'bolditalic' : 'bold'; return asli.setFont.call(this, nama, g, ...r); };
+  pdf.setFontSize = function(n, ...r){ return asli.setFontSize.call(this, Math.max(Number(n) || 0, 8), ...r); };
+  pdf.setLineWidth = function(w){ return asli.setLineWidth.call(this, Math.max(Number(w) || 0, 0.35)); };
+  pdf.setFillColor = function(){ return asli.setFillColor.call(this, 255); };
+  pdf.setTextColor = function(){ return asli.setTextColor.call(this, 0); };
+  pdf.setDrawColor = function(){ return asli.setDrawColor.call(this, 0); };
+  pdf.setFont(pdf.getFont().fontName, 'bold'); pdf.setLineWidth(0.35);
+  return pdf;
+}
+
 async function downloadBlob(filename, blob){
   if(App._cetak && D.cetakBlob){ App._cetak = false; return D.cetakBlob(blob, filename); }
   if(!App.claudeDownloads){ D.showToast('Fitur unduh tidak tersedia di tampilan ini.', 'err'); return; }
@@ -430,7 +447,7 @@ async function generateDocPdf(typeKey, id){
   const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
   const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
   const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
   const left = marginSet.left, right = marginSet.right, top = marginSet.top, bottom = marginSet.bottom;
@@ -582,7 +599,7 @@ async function generateSuratJalanPdf(d){
   const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
   const small = format==='a5';
   const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight();
   const left = marginSet.left, right = marginSet.right, top = marginSet.top, bottom = marginSet.bottom;
   const contentW = pageW - left - right, cx = left + contentW/2;
@@ -700,7 +717,7 @@ function sjPage(){
   const m = (App.settings.margin||{}).suratjalan || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
   const format = m.ukuran==='a5' ? 'a5' : 'a4';
   const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
   return { pdf, W, H, L:m.left, T:m.top, B:m.bottom, CW: W - m.left - m.right, s: format==='a5' ? 0.85 : 1 };
 }
@@ -872,7 +889,7 @@ async function generateUjiCetakPdf(typeKey){
   const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
   const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
   const { jsPDF } = window.jspdf;
-  const pdf = new jsPDF({unit:'mm', format, orientation:'portrait'});
+  const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const w = pdf.internal.pageSize.getWidth();
   const h = pdf.internal.pageSize.getHeight();
   pdf.setDrawColor(0); pdf.setTextColor(0);

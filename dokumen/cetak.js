@@ -86,5 +86,10 @@ document.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
   cetakDok(el.getAttribute('data-type'), el.getAttribute('data-id'));
 }, true);
+document.addEventListener('change', (e) => {
+  const el = e.target.closest && e.target.closest('[data-dotmatrix]'); if(!el) return;
+  try{ localStorage.setItem('dpo_dotmatrix', el.checked ? '1' : '0'); }catch(x){}
+  D.showToast(el.checked ? 'Mode dot matrix aktif: huruf tebal & hitam pekat (Cetak dan Unduh PDF).' : 'Mode dot matrix dimatikan.', 'ok');
+});
 Object.assign(window.__DPO, { cetakBlob, cetakDok });
 })();

@@ -781,6 +781,8 @@ function renderDetailActions(typeKey, d){
   }
   btns.push(`<button class="btn btn-primary" data-cetak="1" data-type="${typeKey}" data-id="${d.id}">${ic('pdf')} Cetak</button>`);
   btns.push(`<button class="btn btn-ghost" data-action="download-pdf" data-type="${typeKey}" data-id="${d.id}">${ic('download')} Unduh PDF</button>`);
+  let dm = false; try{ dm = localStorage.getItem('dpo_dotmatrix') === '1'; }catch(e){}
+  btns.push(`<label class="chk dm-chk" title="Centang kalau mencetak di printer dot matrix (Epson LX-310 dll). Huruf dibuat tebal & hitam pekat supaya tidak buram. Tersimpan di komputer ini."><input type="checkbox" data-dotmatrix ${dm?'checked':''}> Printer dot matrix</label>`);
   if(d.status!=='dibatalkan' && D.alurTombol) btns.push(D.alurTombol(typeKey, d));
 
   if(typeKey==='penawaran'){

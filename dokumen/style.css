@@ -344,3 +344,4 @@ td.chev{ width:24px; color:var(--muted); }
   #cetakArea .hal:last-child{ page-break-after:auto; break-after:auto; }
   html, body{ background:#fff !important; margin:0 !important; padding:0 !important; }
 }
+.dm-chk{ font-size:12.5px; padding:0 4px; white-space:nowrap; }
