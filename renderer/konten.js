@@ -131,6 +131,7 @@ function naskahList() {
 function paintNaskahTab() {
   const owner = isOwner();
   $('#nBaru').hidden = !owner;
+  $('#nPaket').hidden = !owner;
   if (!owner && !kState.nId && kState.naskah.length) kState.nId = kState.naskah[0].id;
   if (kState.nId && !kState.naskah.some((n) => n.id === kState.nId)) kState.nId = owner ? null : kState.naskah[0]?.id || null;
   // daftar
@@ -229,6 +230,29 @@ formNaskah.addEventListener('change', (e) => {
 formNaskah.addEventListener('submit', (e) => e.preventDefault());
 $('#nFilter').addEventListener('change', paintNaskahTab);
 $('#nCari').addEventListener('input', paintNaskahTab);
+// Paket konten wallpaper: naskah + bank hook & CTA (Owner). Yang sudah ada (judul/teks sama) dilewati.
+$('#nPaket').onclick = async () => {
+  if (!isOwner()) return;
+  const btn = $('#nPaket');
+  const adaJudul = new Set((kState.naskah || []).map((n) => n.judul.trim().toLowerCase()));
+  const adaTeks = new Set((kState.bank || []).map((b) => b.jenis + '|' + b.teks.trim().toLowerCase()));
+  const naskah = PAKET_NASKAH.filter((n) => !adaJudul.has(n.judul.toLowerCase()))
+    .map((n) => ({ judul: n.judul, platform: n.platform, akun_nama: null, hook: n.hook, isi: n.isi, cta: n.cta, caption: n.caption, dibuat_oleh: Team.uid }));
+  const bank = [...PAKET_HOOK.map((h) => ['hook', ...h]), ...PAKET_CTA.map((c) => ['cta', ...c])]
+    .filter(([jenis, , , teks]) => !adaTeks.has(jenis + '|' + teks.toLowerCase()))
+    .map(([jenis, kategori, platform, teks]) => ({ jenis, kategori, platform, teks, dibuat_oleh: Team.uid }));
+  if (!naskah.length && !bank.length) { kErr('nErr', 'Paket konten wallpaper sudah lengkap di bank.'); return; }
+  if (!confirm(`Tambahkan ${naskah.length} naskah dan ${bank.length} hook/CTA wallpaper? Naskah bisa diubah sesudahnya.`)) return;
+  btn.disabled = true;
+  const r1 = naskah.length ? await Team.from('oa_naskah').insert(naskah) : { error: null };
+  const r2 = !r1.error && bank.length ? await Team.from('oa_konten_bank').insert(bank) : { error: null };
+  btn.disabled = false;
+  const err = r1.error || r2.error;
+  if (err) { kErr('nErr', Team.friendly(err)); return; }
+  kErr('nErr', '');
+  await kontenLoad();
+  const info = $('#nSaved'); if (info) { info.textContent = `${naskah.length} naskah & ${bank.length} hook/CTA ditambahkan`; setTimeout(() => { info.textContent = ''; }, 5000); }
+};
 $('#nBaru').onclick = () => { kState.nId = null; editorFor = undefined; try { localStorage.removeItem(DRAFT_KEY); } catch {} paintNaskahTab(); formNaskah.judul.focus(); };
 $('#nSimpan').onclick = async () => {
   kErr('nErr', '');

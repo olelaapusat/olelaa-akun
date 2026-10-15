@@ -73,6 +73,7 @@ function paintPosting() {
     sum.appendChild(node('span', '', belum.map((j) => `${j.akun_nama} (${psPlat(j.platform)})${j.staff_id ? ' · ' + (Team.staff.get(j.staff_id)?.nama || (j.staff_id === Team.uid ? 'kamu' : 'staff')) : ''}`).join('  ·  ')));
   }
   box.appendChild(sum);
+  if (typeof PAKET_TEMA !== 'undefined') box.appendChild(psTema(mgr));
 
   // bar: minggu & tombol
   const bar = node('div', 'ps-bar');
@@ -241,6 +242,55 @@ function psForm(j) {
     psSimpan(row, f.querySelector('[type=submit]'));
   };
   return f;
+}
+
+// Tema konten hari ini (dari paket konten wallpaper) + jadwal standar untuk semua akun
+function psTema(mgr) {
+  const hariKe = new Date().getDay() || 7, t = PAKET_TEMA.find((x) => x.hari === hariKe);
+  const w = node('div', 'ps-tema');
+  const h = node('div', 'ps-tema-h');
+  h.appendChild(node('b', '', `Tema hari ini (${t.kode}): ${t.tema}`));
+  h.appendChild(node('span', '', t.isi));
+  const naskah = (kState.naskah || []).filter((n) => n.judul.startsWith(`[${t.kode}]`));
+  if (naskah.length) h.appendChild(node('span', '', 'Naskah siap pakai: ' + naskah.map((n) => `${n.judul.replace(/^\[\w+\]\s*/, '')} (${n.platform})`).join(' · ')));
+  w.appendChild(h);
+  const det = node('details', 'ps-tema-d');
+  det.appendChild(node('summary', '', 'Lihat jadwal tema seminggu & aturan per platform'));
+  const t1 = node('table', 'tbl');
+  t1.appendChild(node('thead')).innerHTML = '<tr><th>Hari</th><th>Tema</th><th>Isi konten</th></tr>';
+  const b1 = t1.appendChild(node('tbody'));
+  PAKET_TEMA.forEach((x) => { const tr = node('tr', x.hari === hariKe ? 'ps-tema-now' : ''); tr.appendChild(node('td', '', x.kode)); tr.appendChild(node('td', '', x.tema)); tr.appendChild(node('td', 'hj-sisa', x.isi)); b1.appendChild(tr); });
+  det.appendChild(t1);
+  const t2 = node('table', 'tbl');
+  t2.appendChild(node('thead')).innerHTML = '<tr><th>Platform</th><th class="num">Per hari</th><th>Jam awal</th><th>Format</th></tr>';
+  const b2 = t2.appendChild(node('tbody'));
+  PAKET_PLATFORM.forEach((x) => { const tr = node('tr'); tr.appendChild(node('td', '', x.nama)); tr.appendChild(node('td', 'num', x.jumlah + 'x')); tr.appendChild(node('td', '', x.jam)); tr.appendChild(node('td', 'hj-sisa', x.format)); b2.appendChild(tr); });
+  det.appendChild(t2);
+  det.appendChild(node('p', 'hint', 'Jam di atas titik awal. Setelah 2-4 minggu, geser ke jam yang paling banyak ditonton menurut analitik masing-masing akun.'));
+  w.appendChild(det);
+  if (mgr) {
+    const sudah = new Set(PS.data.jadwal.filter((j) => j.aktif).map((j) => psKey(j.akun_nama, j.platform)));
+    const belum = (typeof brandAccounts === 'function' ? brandAccounts() : []).filter((a) => PAKET_PLATFORM.some((p) => p.key === a.platform) && !sudah.has(psKey(a.nama, a.platform)));
+    if (belum.length) {
+      const b = node('button', 'primary sm', `Terapkan jadwal standar ke ${belum.length} akun yang belum punya jadwal`); b.type = 'button';
+      b.onclick = () => psJadwalStandar(belum, b);
+      w.appendChild(b);
+    }
+  }
+  return w;
+}
+
+async function psJadwalStandar(akun, btn) {
+  if (!confirm(`Buat jadwal posting setiap hari untuk ${akun.map((a) => a.nama + ' (' + psPlat(a.platform) + ')').join(', ')}? Penanggung jawab bisa diatur sesudahnya lewat tombol Ubah.`)) return;
+  const now = new Date().toISOString();
+  const rows = akun.map((a) => { const p = PAKET_PLATFORM.find((x) => x.key === a.platform);
+    return { akun_nama: a.nama, platform: a.platform, hari: [1, 2, 3, 4, 5, 6, 7], jumlah: p.jumlah, jam: p.jam, catatan: p.format.slice(0, 300), staff_id: null, dibuat_oleh: Team.uid, updated_at: now }; });
+  btn.disabled = true;
+  const { data, error } = await Team.from('oa_jadwal_posting').insert(rows).select();
+  btn.disabled = false;
+  if (error) { psErr(Team.friendly(error)); return; }
+  [].concat(data || []).forEach((r) => PS.data.jadwal.push(r));
+  paintPosting(); paintBadge();
 }
 
 async function psSimpan(row, btn) {

@@ -1042,3 +1042,10 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 .pj-tanggap { display: flex; gap: 8px; }
 .pj-tanggap input { flex: 1; font-size: 13px; padding: 5px 8px; }
 .linkbtn { border: 0; background: none; padding: 0; color: var(--accent-btn); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.ps-tema { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.ps-tema-h { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+.ps-tema-h span { color: var(--muted); }
+.ps-tema-d summary { cursor: pointer; font-size: 12.5px; color: var(--accent-btn); }
+.ps-tema-d .tbl { margin-top: 8px; }
+.ps-tema-now td { font-weight: 700; }
+.ps-tema > button { align-self: flex-start; }
