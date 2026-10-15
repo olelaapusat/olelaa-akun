@@ -136,6 +136,11 @@ function makeOffice3D(kind) {
     box(0.08, 0.08, 0.04, mat('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.3 }), -0.26, 0.05, 0.48, head);
     box(0.08, 0.08, 0.04, mat('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.3 }), 0.18, 0.05, 0.48, head);
     box(0.22, 0.05, 0.04, mat('#7a3a2a'), 0, -0.22, 0.45, head);                              // mulut
+    if (r.karakter === 'cewek') {                                                              // rambut panjang
+      box(1.06, 1.05, 0.22, mat('#3b2a22'), 0, -0.12, -0.42, head);
+      box(0.16, 0.95, 0.7, mat('#3b2a22'), -0.54, -0.1, -0.08, head);
+      box(0.16, 0.95, 0.7, mat('#3b2a22'), 0.54, -0.1, -0.08, head);
+    }
     const armL = new (T().Group)(); armL.position.set(-0.5, 1.22, 0.05); g.add(armL);
     const armR = new (T().Group)(); armR.position.set(0.5, 1.22, 0.05); g.add(armR);
     box(0.2, 0.55, 0.2, mat(r.color), 0, -0.25, 0, armL); box(0.18, 0.16, 0.18, mat(C.skin), 0, -0.56, 0, armL);
@@ -391,7 +396,7 @@ function makeOffice3D(kind) {
     const order = [...people].sort((a, b) => (a.platform === b.platform ? 0 : a.platform < b.platform ? -1 : 1));
     order.forEach((p, i) => {
       const r = {
-        id: p.id, name: p.name, platform: p.platform, color: o.colors[p.platform] || '#8a92a3',
+        id: p.id, name: p.name, platform: p.platform, karakter: p.karakter || null, color: o.colors[p.platform] || '#8a92a3',
         status: o.statusOf(p.id), seed: (i * 1.7) % 6.28, pop: 0, popUntil: 0, hopUntil: 0, bubble: null, plane: null
       };
       if (o.countOf && !counts.has(p.id)) counts.set(p.id, o.countOf(p.id) || 0);
@@ -426,7 +431,7 @@ function makeOffice3D(kind) {
     const sp = new (T().Sprite)(new (T().SpriteMaterial)({ map: bubbleTex(label || 'Aksi', job.kind === 'warn').tex, transparent: true, depthTest: false }));
     sp.scale.set(2.5, 0.55, 1); sp.position.set(1.05, 2.3, -0.45); sp.renderOrder = 10;
     r.group.add(sp); r.bubble = sp; r.bubbleUntil = now + 2600;
-    if (job.st === 'kirim') {
+    if (job.st === 'kirim' || job.st === 'upload') {
       counts.set(id, (counts.get(id) || 0) + 1);
       r.pop = 1; r.popUntil = now + 1500; r.sign.redraw(drawSign(r));
       const plane = new (T().Mesh)(new (T().ConeGeometry)(0.14, 0.45, 3), mat('#ffffff'));

@@ -6,7 +6,8 @@
   Perilaku:
   - Akun dibuka: karyawan masuk lewat pintu, berjalan lewat lorong ke mejanya.
   - Akun ditutup: karyawan berjalan keluar lewat pintu.
-  - Aksi nyata: Komen -> papan tugas, Reaksi -> pojok dispenser, Kirim -> printer, Ketik/Buka -> di meja sendiri.
+  - Aksi nyata: Komen -> papan tugas, Reaksi -> pojok dispenser, Posting/Kirim di platform -> layar upload,
+    Cetak dokumen (Dokumen Penjualan) -> printer, Ketik/Buka -> di meja sendiri.
   - Error: tanda merah di atas kepala. Jendela diminimalkan: efek tidur.
   Gerak hanya berjalan saat ada karyawan yang bergerak; saat semua diam tidak ada frame yang digambar.
 */
@@ -14,6 +15,9 @@
 function makeOffice() {
   const A = 'assets/office/';
   const CHARS = ['employee-1', 'employee-3', 'dev-1', 'dev-2', 'frontend-dev-1', 'explore-1', 'security-audit-1'];
+  const CHAR_COWOK = ['employee-1', 'employee-3', 'dev-1', 'explore-1'];
+  const CHAR_CEWEK = ['dev-2', 'frontend-dev-1', 'security-audit-1'];
+  const charOf = (a) => { const list = a.karakter === 'cewek' ? CHAR_CEWEK : a.karakter === 'cowok' ? CHAR_COWOK : CHARS; return list[hash(a.id) % list.length]; };
   const CHAR_H = 13;     // tinggi karakter, % tinggi ruangan
   const SPEED = 9;       // % per detik
   const TEAM = {
@@ -44,9 +48,10 @@ function makeOffice() {
     buka: { x: 67.5, y: 48.9, f: 'front-right', label: 'Pintu' },
     komen: { x: 73.5, y: 56.7, f: 'rear-left', label: 'Papan tugas (Komen)' },
     reaksi: { x: 56, y: 47.7, f: 'rear-left', label: 'Pojok reaksi' },
-    kirim: { x: 81, y: 63, f: 'rear-left', label: 'Printer (Kirim)' }
+    kirim: { x: 81, y: 63, f: 'rear-left', label: 'Printer (cetak dokumen)' },
+    upload: { x: 15.5, y: 57.5, f: 'rear-right', label: 'Layar upload (posting & kirim)' }
   };
-  const FX = { komen: 'typing', ketik: 'typing', reaksi: 'thumb-up', kirim: 'rocket', buka: 'star' };
+  const FX = { komen: 'typing', ketik: 'typing', reaksi: 'thumb-up', kirim: 'rocket', upload: 'rocket', buka: 'star' };
   const WP = {
     'door': [67.5, 48.9, ['door-2', 'door-3']], 'door-2': [64, 46.6, ['door', 'water-1', 'n6']], 'door-3': [69.9, 50.8, ['door', 'coffee-1', 's10', 'n7']],
     'water-1': [53.3, 46.6, ['door-2', 'water-2', 's5']], 'water-2': [56, 47.7, ['water-1', 'door-2', 'n10']],
@@ -58,7 +63,7 @@ function makeOffice() {
     'n1': [44.8, 63.1, ['n3']], 'n2': [57.5, 51.6, ['s2', 'n5']], 'n3': [37.5, 67.6, ['n1']], 'n4': [44.3, 63.3, ['filing', 'n14']],
     'n5': [47.4, 58.3, ['n2']], 'n6': [57, 52.2, ['door-2', 'n8']], 'n7': [63.9, 46.8, ['door-3']], 'n8': [68.5, 49.9, ['n6']],
     'n10': [55.6, 49.2, ['water-2']], 'n12': [36.3, 76.8, ['s1', 'n13']], 'n13': [25.8, 72.2, ['n12', 'n16']], 'n14': [36.9, 76.7, ['n4']],
-    'n16': [18.5, 59.5, ['n13', 'n18']], 'n18': [29.9, 47.1, ['n16', 'n20']], 'n19': [18.3, 57.7, ['s4']], 'n20': [38.8, 54.2, ['n18']],
+    'n16': [18.5, 59.5, ['n13', 'n18', 'upload']], 'upload': [15.5, 57.5, ['n16', 'n19']], 'n18': [29.9, 47.1, ['n16', 'n20']], 'n19': [18.3, 57.7, ['s4', 'upload']], 'n20': [38.8, 54.2, ['n18']],
     'n22': [76.3, 70.5, ['s8', 'n24']], 'n23': [66.8, 75.6, ['printer']], 'n24': [81.3, 62.5, ['n22']]
   };
   const ADJ = {};
@@ -269,6 +274,14 @@ function makeOffice() {
       room.appendChild(img);
     });
 
+    // layar upload: tempat berdiri saat posting/kirim ke platform
+    if (!layout.bg) {
+      const up = station('upload');
+      const tv = div('o-tv', room);
+      tv.innerHTML = '<b>UPLOAD</b><i></i><i></i><i></i><i></i>';
+      Object.assign(tv.style, { left: (up.x - 5.5) + '%', top: (up.y - 17) + '%', zIndex: Math.round(up.y) - 1 });
+      tv.setAttribute('aria-hidden', 'true');
+    }
     // legenda tim
     const counts = {};
     accounts.forEach((a) => (counts[a.platform] = (counts[a.platform] || 0) + 1));
@@ -290,7 +303,7 @@ function makeOffice() {
       const status = o.statusOf(a.id);
       const ch = {
         id: a.id, name: a.name, platform: a.platform, seat, status,
-        char: CHARS[hash(a.id) % CHARS.length], x: seat.x, y: seat.y, facing: null,
+        char: charOf(a), x: seat.x, y: seat.y, facing: null,
         mode: status === 'mati' ? 'away' : 'seat', queue: [], busy: false, path: [], fx: null
       };
       // karyawan yang sedang di jalan saat tampilan digambar ulang: lanjut dari posisinya

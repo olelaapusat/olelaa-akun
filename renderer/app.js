@@ -352,7 +352,7 @@ window.api.onThumb(({ id, data }) => {
 });
 window.api.onPulse(({ id, label, kind, st: key }) => {
   enqueue(id, { label, kind, st: key });
-  Office.pulse(id, { label, kind, st: key });
+  Office.pulse(id, { label, kind, st: key === 'kirim' ? 'upload' : key });   // akun platform: kirim/posting = layar upload
   const acc = accounts.find((a) => a.id === id);
   if (acc && kind !== 'warn') Team.sendAction(acc, label, key);
 });

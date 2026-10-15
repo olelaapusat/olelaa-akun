@@ -1,6 +1,6 @@
 /*
   Tampilan Tim (Owner & Ketua) + dialog Mode tim (semua peran).
-  Staff dibagi per lantai, 10 meja per lantai, diurutkan per tim lalu nama.
+  Staff dibagi per ruangan sesuai posisi (Owner dan setiap divisi), plus ruangan "Semua".
 */
 const PER_FLOOR = 10;
 let floor = 0;
@@ -121,35 +121,42 @@ function teamList() {
     .filter((s) => filter === 'semua' || s.tim === filter)
     .sort((a, b) => (a.tim === b.tim ? a.nama.localeCompare(b.nama) : a.tim.localeCompare(b.tim)));
 }
-const floorOf = (uid) => Math.floor(teamList().findIndex((s) => s.user_id === uid) / PER_FLOOR);
+// Ruangan per posisi: "Semua", lalu satu ruangan untuk Owner dan setiap divisi yang ada orangnya
+const ruangOf = (s) => (s.peran === 'owner' ? 'Owner' : s.divisi || 'Lainnya');
+function teamRooms() {
+  const list = teamList();
+  const urut = ['Owner', ...DIVISI];
+  const keys = [...new Set(list.map(ruangOf))].sort((a, b) => (urut.indexOf(a) + 1 || 99) - (urut.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  return [{ key: 'semua', label: 'Semua ruangan', people: list }, ...keys.map((k) => ({ key: k, label: k === 'Owner' ? 'Ruang Owner' : 'Ruang ' + k, people: list.filter((s) => ruangOf(s) === k) }))];
+}
+const floorOf = (uid) => { const r = teamRooms(); const i = r.findIndex((x, n) => n > 0 && x.people.some((s) => s.user_id === uid)); return floor === 0 ? 0 : i; };
 
 function renderTeam() {
   if (!Team.isManager) return;
-  const list = teamList();
-  const floors = Math.max(1, Math.ceil(list.length / PER_FLOOR));
-  if (floor >= floors) floor = floors - 1;
-  const here = list.slice(floor * PER_FLOOR, floor * PER_FLOOR + PER_FLOOR);
+  const rooms = teamRooms();
+  if (floor >= rooms.length) floor = 0;
+  const here = rooms[floor].people;
 
-  // tab lantai
+  // tab ruangan
   $('#floors').innerHTML = '';
-  for (let f = 0; f < floors; f++) {
-    const people = list.slice(f * PER_FLOOR, f * PER_FLOOR + PER_FLOOR);
-    const online = people.filter((s) => Team.staffStatus(s.user_id) !== 'mati').length;
+  rooms.forEach((r, f) => {
+    if (f > 0 && rooms.length === 2) return;   // hanya satu posisi: cukup "Semua ruangan"
+    const online = r.people.filter((s) => Team.staffStatus(s.user_id) !== 'mati').length;
     const b = document.createElement('button');
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', f === floor);
     b.className = f === floor ? 'on' : '';
-    b.innerHTML = `Lantai ${f + 1} <small>${online}/${people.length} online</small>${floorNews.has(f) && f !== floor ? '<i class="news" aria-label="ada aksi baru"></i>' : ''}`;
+    b.innerHTML = `${esc(r.label)} <small>${online}/${r.people.length} online</small>${floorNews.has(f) && f !== floor ? '<i class="news" aria-label="ada aksi baru"></i>' : ''}`;
     b.onclick = () => { floor = f; floorNews.delete(f); renderTeam(); };
     $('#floors').appendChild(b);
-  }
+  });
 
   const all = paintTeamSum();
 
   const emptyHTML = all.length
     ? '<div class="empty"><b>Tidak ada staff di saringan ini</b>Pilih "Semua platform" di atas.</div>'
     : '<div class="empty"><b>Belum ada staff yang terhubung</b>Minta staff membuka Olelaa Akun, klik "Mode tim", lalu login dengan email Supabase masing-masing.</div>';
-  const people = here.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya' }));
+  const people = here.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya', karakter: s.karakter || null }));
   TeamOffice.mount($('#teamOffice'), people, {
     colors: { ...COLORS, ...DIV_COLORS }, statusOf: (id) => Team.staffStatus(id), onClick: openStaff, emptyHTML, all: people,
     countOf: (id) => Team.accountsOf(id).reduce((n, r) => n + Team.kirimOf(id, r.akun_nama, r.platform), 0),
@@ -190,7 +197,9 @@ function onRemote(ev) {
     const r = ev.row;
     pushTeamFeed(r, true);
     if (document.body.dataset.view !== 'tim') $('#kantorSeg [data-ks="tim"]').classList.add('news');
-    if (TeamOffice.has(r.staff_id)) TeamOffice.pulse(r.staff_id, { label: `${r.akun_nama}: ${r.aksi}`, kind: 'ok', st: r.pos });
+    // kirim dari akun platform = unggah/posting (layar upload); kirim dari Dokumen Penjualan = cetak (printer)
+    const stTim = r.pos === 'kirim' && r.akun_nama !== 'Dokumen Penjualan' ? 'upload' : r.pos;
+    if (TeamOffice.has(r.staff_id)) TeamOffice.pulse(r.staff_id, { label: `${r.akun_nama}: ${r.aksi}`, kind: 'ok', st: stTim });
     else {
       const f = floorOf(r.staff_id);
       if (f >= 0 && f !== floor) { floorNews.add(f); paintFloorTabs(); }
@@ -268,6 +277,8 @@ function paintStaff() {
     [...new Set([...DIVISI, s.divisi || 'Lainnya'])].forEach((d) => sel.appendChild(new Option(d, d)));
     sel.value = s.divisi || 'Lainnya';
   }
+  $('#stfKarRow').hidden = !(Team.isOwner || s.user_id === Team.uid);
+  $('#stfKarakter').value = s.karakter || '';
   $('#stfAkses').checked = !!s.akses_dokumen;
   stfErr('');
   const tg = [...Team.tugas.values()].filter((t) => t.staff_id === stfOpen);
@@ -321,6 +332,13 @@ $('#stfDivisi').addEventListener('change', async (e) => {
   e.target.disabled = true;
   try { await Team.setDivisi(s.user_id, e.target.value); paintStaff(); renderTeam(); }
   catch (err) { e.target.value = s.divisi || 'Lainnya'; stfErr(err.message); }
+  finally { e.target.disabled = false; }
+});
+$('#stfKarakter').addEventListener('change', async (e) => {
+  const s = Team.staff.get(stfOpen); if (!s) return;
+  e.target.disabled = true;
+  try { await Team.setKarakter(s.user_id, e.target.value); paintStaff(); renderTeam(); }
+  catch (err) { e.target.value = s.karakter || ''; stfErr(err.message); }
   finally { e.target.disabled = false; }
 });
 $('#stfAkses').addEventListener('change', async (e) => {

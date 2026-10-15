@@ -299,6 +299,13 @@ const Team = (() => {
     if (error) throw new Error(/divisi/.test(error.message || '') ? 'Kolom divisi belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : friendly(error));
     staff.set(uid, data);
   }
+  async function setKarakter(uid, karakter) {
+    if (profile?.peran !== 'owner' && uid !== user?.id) throw new Error('Hanya Owner yang bisa mengatur karakter staff lain.');
+    const { data, error } = await sb.from('oa_staff').update({ karakter: karakter || null }).eq('user_id', uid).select().single();
+    if (error) throw new Error(/karakter/.test(error.message || '') ? 'Kolom karakter belum ada. Jalankan ulang mode-tim.sql terbaru (versi 13) di Supabase.' : friendly(error));
+    staff.set(uid, data);
+    if (uid === user?.id) profile = data;
+  }
   async function setAksesDokumen(uid, boleh) {
     if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur akses surat jalan.');
     const { data, error } = await sb.from('oa_staff').update({ akses_dokumen: !!boleh }).eq('user_id', uid).select().single();
@@ -329,7 +336,7 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, setDivisi, setAksesDokumen, saveBank, kirimOf, postOf,
+    addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 12: + Peta Jalan: rencana belajar, relasi, catatan mingguan, suplier)
+-- Olelaa Akun: Mode Tim (versi 13: + karakter kantor cowok/cewek per staff)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -360,6 +360,10 @@ alter table public.oa_staff add column if not exists akses_dokumen boolean not n
 alter table public.oa_staff add column if not exists divisi text not null default 'Lainnya';
 alter table public.oa_staff drop constraint if exists oa_staff_divisi_cek;
 alter table public.oa_staff add constraint oa_staff_divisi_cek check (length(trim(divisi)) between 1 and 30);
+-- Karakter di Kantor (versi 13): cowok / cewek, diatur Owner atau staff sendiri. Kosong = otomatis.
+alter table public.oa_staff add column if not exists karakter text;
+alter table public.oa_staff drop constraint if exists oa_staff_karakter_cek;
+alter table public.oa_staff add constraint oa_staff_karakter_cek check (karakter is null or karakter in ('cowok', 'cewek'));
 create or replace function public.oa_staff_jaga() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
