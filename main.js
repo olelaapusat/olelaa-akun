@@ -446,20 +446,22 @@ ipcMain.on('dok:aksi', (e, a) => {
   send('dok-aksi', { label: String(a?.label || '').slice(0, 60), pos: a?.pos === 'kirim' ? 'kirim' : 'ketik' });
 });
 // buka link Google Drive di browser (hanya alamat Drive/Docs)
+// Google Drive dibuka di jendela Olelaa Akun sendiri (login Google cukup sekali), bukan di browser lain
 ipcMain.handle('link:open', (e, url) => {
-  if (typeof url === 'string' && /^https:\/\/(drive|docs)\.google\.com\//.test(url)) { shell.openExternal(url); return true; }
+  if (typeof url === 'string' && /^https:\/\/(drive|docs)\.google\.com\//.test(url)) return bukaWeb('drive', url);
   return false;
 });
 // OlelaaKeuangan / OlelaaGudang (Lovable) dibuka di jendela Olelaa Akun sendiri; login tersimpan per aplikasi
 const webWins = new Map(), webSesi = new Set();
-const WEB_JUDUL = { keuangan: 'OlelaaKeuangan', gudang: 'OlelaaGudang' };
+const WEB_JUDUL = { keuangan: 'OlelaaKeuangan', gudang: 'OlelaaGudang', drive: 'Google Drive' };
+const googleHost = (h) => /(^|\.)(google\.com|googleusercontent\.com|gstatic\.com)$/.test(h);
 function bukaWeb(jenis, url) {
   let u; try { u = new URL(url); } catch { return false; }
   if (u.protocol !== 'https:' || !WEB_JUDUL[jenis]) return false;
   const ada = webWins.get(jenis);
   if (ada && !ada.isDestroyed()) {
     let asal = ''; try { asal = new URL(ada.webContents.getURL()).origin; } catch {}
-    if (asal !== u.origin) ada.loadURL(u.href);
+    if (jenis === 'drive' ? ada.webContents.getURL() !== u.href : asal !== u.origin) ada.loadURL(u.href);
     if (ada.isMinimized()) ada.restore(); ada.focus(); return true;
   }
   const w = new BrowserWindow({
@@ -471,12 +473,16 @@ function bukaWeb(jenis, url) {
   setTimeout(() => { if (!w.isDestroyed() && !w.isVisible()) w.show(); }, 4000);
   // tautan ke situs lain dibuka di browser; halaman dari aplikasinya sendiri tetap di jendela ini
   w.webContents.setWindowOpenHandler(({ url: tujuan }) => {
+    // Drive: file/Docs/Sheets yang dibuka di tab baru tetap di jendela Olelaa Akun (sesi login yang sama)
+    try { if (jenis === 'drive' && googleHost(new URL(tujuan).hostname)) return { action: 'allow', overrideBrowserWindowOptions: { width: 1280, height: 860, icon: APP_ICON, autoHideMenuBar: true } }; } catch {}
     try { if (new URL(tujuan).origin === new URL(w.webContents.getURL()).origin) { w.loadURL(tujuan); return { action: 'deny' }; } } catch {}
     if (/^https?:/.test(tujuan)) shell.openExternal(tujuan);
     return { action: 'deny' };
   });
   w.webContents.on('will-navigate', (e, tujuan) => { if (!/^https?:/.test(tujuan)) e.preventDefault(); });
   // unduhan (export Excel/PDF) masuk ke folder Downloads
+  w.webContents.setUserAgent(cleanUA());                                     // Chrome biasa: Google menolak login di browser "Electron"
+  if (!webSesi.has(jenis)) w.webContents.session.setUserAgent(cleanUA());
   if (!webSesi.has(jenis)) webSesi.add(jenis), w.webContents.session.on('will-download', (e, item) => {
     const dir = app.getPath('downloads');
     const name = item.getFilename().replace(/[\\/:*?"<>|]+/g, '_') || 'unduhan';
@@ -489,6 +495,7 @@ function bukaWeb(jenis, url) {
   // Ctrl+R / F5 muat ulang, Ctrl+F tidak perlu
   w.webContents.on('before-input-event', (e, i) => {
     if (i.type === 'keyDown' && (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r'))) { e.preventDefault(); w.webContents.reload(); }
+    if (i.type === 'keyDown' && i.alt && i.key === 'ArrowLeft' && w.webContents.navigationHistory?.canGoBack()) { e.preventDefault(); w.webContents.navigationHistory.goBack(); }
   });
   w.on('closed', () => webWins.delete(jenis));
   webWins.set(jenis, w);
