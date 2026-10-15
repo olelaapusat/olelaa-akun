@@ -203,7 +203,7 @@ function renderDocList(typeKey){
   const rows = all.filter(d=>{
     if(statusFilter!=='semua' && d.status!==statusFilter) return false;
     if(!q) return true;
-    const hay = `${d.nomor||''} ${d.pelangganSnapshot?.nama||''} ${d.kepada||''}`.toLowerCase();
+    const hay = `${d.nomor||''} ${d.noPO||''} ${d.pelangganSnapshot?.nama||''} ${d.kepada||''} ${d.penerima||''}`.toLowerCase();
     return hay.includes(q);
   });
   const statusOptions = ['semua', ...cfg.statusFlow.filter(s=>s!=='draft'), 'dibatalkan'];
@@ -213,7 +213,7 @@ function renderDocList(typeKey){
       <div class="panel-head">
         <div class="searchbox">
           ${ic('search')}
-          <input type="text" id="listSearch" placeholder="Cari nomor atau pelanggan..." value="${esc(App.listFilter.q)}">
+          <input type="text" id="listSearch" placeholder="Cari nomor, No. PO, atau pelanggan..." value="${esc(App.listFilter.q)}">
         </div>
         <select id="listStatusFilter" data-action="filterstatus">
           ${statusOptions.map(s=>`<option value="${s}" ${statusFilter===s?'selected':''}>${s==='semua'?'Semua status':esc(cfg.statusLabel[s]||s)}</option>`).join('')}
@@ -235,7 +235,7 @@ function buildListResultsHtml(typeKey){
   const rows = all.filter(d=>{
     if(statusFilter!=='semua' && d.status!==statusFilter) return false;
     if(!q) return true;
-    const hay = `${d.nomor||''} ${d.pelangganSnapshot?.nama||''} ${d.kepada||''}`.toLowerCase();
+    const hay = `${d.nomor||''} ${d.noPO||''} ${d.pelangganSnapshot?.nama||''} ${d.kepada||''} ${d.penerima||''}`.toLowerCase();
     return hay.includes(q);
   });
   return `
@@ -301,7 +301,7 @@ function renderDocForm(typeKey, id){
   }
   const d = existing || {
     tanggal: todayISO(), penerbitId: (App.penerbitList.find(p=>p.aktif!==false)||{}).id || '',
-    pelangganId:'', kepada:'', perihal:'',
+    pelangganId:'', kepada:'', perihal:'', noPO:'',
     masaBerlakuHari: App.settings.masaBerlakuHariDefault,
     jatuhTempo: addDaysISO(todayISO(), 14),
     penerima:'', penerimaAlamat:'', penerimaTelepon:'', ekspedisi:'', noResi:'', noKendaraan:'', namaSopir:'',
@@ -346,6 +346,7 @@ function renderDocForm(typeKey, id){
           </div>
         </div>
 
+        <div class="field"><label>No. PO pelanggan <small class="muted-text">(opsional)</small></label><input type="text" id="f_noPO" value="${esc(d.noPO||'')}" placeholder="Nomor Purchase Order dari pelanggan"></div>
         ${typeKey==='penawaran' ? `
           <div class="field"><label>Kepada Yth</label><input type="text" id="f_kepada" value="${esc(d.kepada)}" placeholder="Nama penerima penawaran"></div>
           <div class="field"><label>Perihal</label><input type="text" id="f_perihal" value="${esc(d.perihal)}" placeholder="Perihal penawaran"></div>
@@ -516,6 +517,7 @@ function collectForm(typeKey, existingDoc){
     draft.diskonTotal = toNum(val('f_diskonTotal'));
     draft.ongkir = toNum(val('f_ongkir'));
   }
+  draft.noPO = (val('f_noPO')||'').trim();
   if(typeKey==='penawaran'){
     draft.kepada = val('f_kepada');
     draft.perihal = val('f_perihal');
@@ -688,6 +690,7 @@ function renderDocDetail(typeKey, id){
           <h4>Pelanggan</h4>
           <p><strong>${esc(pelanggan.nama||'-')}</strong><br>${esc(pelanggan.alamat||'')}<br>${esc(pelanggan.telepon||'')}</p>
         </div>
+        ${d.noPO ? `<div class="detailcard"><h4>No. PO</h4><p><strong>${esc(d.noPO)}</strong></p></div>` : ''}
         ${typeKey==='invoice' ? `<div class="detailcard"><h4>Jatuh Tempo</h4><p>${fmtTanggalIndo(d.jatuhTempo)}</p></div>` : ''}
         ${typeKey==='penawaran' ? `<div class="detailcard"><h4>Masa Berlaku</h4><p>Sampai ${fmtTanggalIndo(d.masaBerlakuSampai)}</p></div>` : ''}
         ${typeKey==='suratjalan' ? `<div class="detailcard"><h4>Kategori</h4><p><strong>${esc(({faktur:'Faktur menyusul',nota:'Invoice',resmi:'Surat resmi'})[d.kategoriSJ||'faktur'])}</strong>${d.kategoriSJ==='nota' ? `<br>Total ${rupiah((d.items||[]).reduce((n,it)=>n+toNum(it.qty)*toNum(it.harga),0))}` : ''}</p></div>` : ''}
@@ -897,7 +900,7 @@ async function reviseDoc(typeKey, id){
   const draftBody = {
     type: typeKey, tanggal: todayISO(), penerbitId: d.penerbitId, pelangganId: d.pelangganId,
     items: (d.items||[]).map(it=>({...it})), diskonTotal: d.diskonTotal||0, ongkir: d.ongkir||0, catatan: d.catatan||'',
-    kepada: d.kepada||'', perihal: d.perihal||'', masaBerlakuHari: d.masaBerlakuHari||App.settings.masaBerlakuHariDefault, sk: d.sk||App.settings.skDefault,
+    kepada: d.kepada||'', perihal: d.perihal||'', noPO: d.noPO||'', masaBerlakuHari: d.masaBerlakuHari||App.settings.masaBerlakuHariDefault, sk: d.sk||App.settings.skDefault,
     status:'draft', finalized:false, revisi:newRevisi, parentDocId: d.parentDocId || d.id,
     history: [historyEntry('draft', `Dibuat sebagai revisi dari ${d.nomor}`)],
     createdAt: new Date().toISOString(),
@@ -926,7 +929,7 @@ async function copyToOtherType(sourceType, id, targetType){
   });
   const draftBody = {
     type: targetType, tanggal: todayISO(), penerbitId: d.penerbitId, pelangganId: d.pelangganId,
-    items, diskonTotal:0, ongkir:0, catatan:'Disalin dari '+(d.nomor||targetCfg.label),
+    items, diskonTotal:0, ongkir:0, catatan:'Disalin dari '+(d.nomor||targetCfg.label), noPO: d.noPO||'',
     status:'draft', finalized:false, copiedFromId: d.id, copiedFromType: sourceType, copiedFromNomor: d.nomor || '',
     history:[historyEntry('draft', `Disalin dari ${d.nomor||'-'}`)],
     createdAt: new Date().toISOString(),

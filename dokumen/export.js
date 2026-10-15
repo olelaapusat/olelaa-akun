@@ -99,7 +99,7 @@ function infoSheet(pairs){
 
 function summaryColumns(typeKey){
   const base = [
-    {k:'nomor', h:'Nomor', max:28}, {k:'tanggal', h:'Tanggal', t:'date'}, {k:'status', h:'Status'},
+    {k:'nomor', h:'Nomor', max:28}, {k:'noPO', h:'No. PO', max:28}, {k:'tanggal', h:'Tanggal', t:'date'}, {k:'status', h:'Status'},
     {k:'pelanggan', h:'Pelanggan'}, {k:'pelAlamat', h:'Alamat Pelanggan', max:50}, {k:'pelTelepon', h:'Telepon Pelanggan'}, {k:'pelNpwp', h:'NPWP'},
     {k:'penerbit', h:'Penerbit'},
   ];
@@ -131,7 +131,7 @@ function summaryRow(typeKey, d){
     nomor: d.nomor || 'Draft', tanggal: d.tanggal, status: statusText(cfg, d),
     pelanggan: pel.nama || '', pelAlamat: pel.alamat || '', pelTelepon: pel.telepon || '', pelNpwp: pel.npwp || '',
     penerbit: pen.nama || '',
-    kepada: d.kepada, perihal: d.perihal, berlaku: d.masaBerlakuSampai, jatuhTempo: d.jatuhTempo,
+    noPO: d.noPO, kepada: d.kepada, perihal: d.perihal, berlaku: d.masaBerlakuSampai, jatuhTempo: d.jatuhTempo,
     penerima: d.penerima, penerimaAlamat: d.penerimaAlamat, penerimaTelepon: d.penerimaTelepon,
     ekspedisi: d.ekspedisi, noResi: d.noResi, noKendaraan: d.noKendaraan, namaSopir: d.namaSopir,
     jmlItem: items.length, totalQty: items.reduce((s,i)=>s+toNum(i.qty),0),

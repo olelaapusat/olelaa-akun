@@ -488,6 +488,7 @@ async function generateDocPdf(typeKey, id){
   pdf.text('Tanggal: '+fmtTanggalIndo(d.tanggal), left+contentW, y+13.5, {align:'right'});
   if(typeKey==='invoice') pdf.text('Jatuh Tempo: '+fmtTanggalIndo(d.jatuhTempo), left+contentW, y+18, {align:'right'});
   if(typeKey==='penawaran') pdf.text('Berlaku s.d.: '+fmtTanggalIndo(d.masaBerlakuSampai), left+contentW, y+18, {align:'right'});
+  if(d.noPO){ const poY = (typeKey==='invoice'||typeKey==='penawaran') ? y+22.5 : y+18; pdf.setFont('helvetica','bold'); pdf.text('No. PO: '+d.noPO, left+contentW, poY, {align:'right'}); pdf.setFont('helvetica','normal'); afterKopY = Math.max(afterKopY, poY - 18 + 22); }
 
   y = Math.max(afterKopY, y+22) + 3;
   pdf.setLineWidth(0.4); pdf.line(left, y, left+contentW, y); y += 6;
@@ -650,6 +651,7 @@ async function generateSuratJalanPdf(d){
   y += 5;
   pdf.setFont(F,'normal'); pdf.setFontSize(fs(11));
   pdf.text('Nomor : '+(d.nomor||'-'), cx, y, {align:'center'});
+  if(d.noPO){ y += 5; pdf.text('No. PO : '+d.noPO, cx, y, {align:'center'}); }
   y += 9;
   pdf.text(((p.kota ? p.kota+', ' : '') + fmtTanggalIndo(d.tanggal)), left+contentW, y, {align:'right'});
   y += 9;
@@ -825,7 +827,7 @@ async function generateFakturMenyusulPdf(d){
   let y = await sjKop(g, p, 'SURAT JALAN', 'Faktur menyusul');
   const gap = 5, bw = (CW - gap) / 2;
   const kirim = [d.noKendaraan, d.ekspedisi].filter(Boolean).join(' / ');
-  const h1 = sjInfoBox(g, L, y, bw, 'Kepada', [['Nomor', d.nomor || '-'], ...sjPenerima(d)]);
+  const h1 = sjInfoBox(g, L, y, bw, 'Kepada', [['Nomor', d.nomor || '-'], ...(d.noPO ? [['No. PO', d.noPO]] : []), ...sjPenerima(d)]);
   const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Pengiriman', [['Tanggal', fmtTanggalIndo(d.tanggal)], ['Kendaraan', kirim || '-'], ['Sopir', d.namaSopir || '-']]);
   // samakan tinggi dua kotak
   const hb = Math.max(h1, h2); pdf.setLineWidth(0.25); pdf.rect(L, y, bw, hb); pdf.rect(L + bw + gap, y, bw, hb);
@@ -853,7 +855,7 @@ async function generateNotaJualPdf(d){
   let y = await sjKop(g, p, 'INVOICE', '');
   const gap = 5, bw = (CW - gap) / 2;
   const h1 = sjInfoBox(g, L, y, bw, 'Customer', sjPenerima(d));
-  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Invoice', [['Nomor', d.nomor || '-'], ['Tanggal', fmtTanggalIndo(d.tanggal)], ['Jatuh tempo', d.jatuhTempoSJ ? fmtTanggalIndo(d.jatuhTempoSJ) : '-']]);
+  const h2 = sjInfoBox(g, L + bw + gap, y, bw, 'Invoice', [['Nomor', d.nomor || '-'], ...(d.noPO ? [['No. PO', d.noPO]] : []), ['Tanggal', fmtTanggalIndo(d.tanggal)], ['Jatuh tempo', d.jatuhTempoSJ ? fmtTanggalIndo(d.jatuhTempoSJ) : '-']]);
   const hb = Math.max(h1, h2); pdf.setLineWidth(0.25); pdf.rect(L, y, bw, hb); pdf.rect(L + bw + gap, y, bw, hb);
   y += hb + 5;
   const items = d.items || [];
