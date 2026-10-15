@@ -408,19 +408,20 @@ async function assetUrlToDataUrl(url){
 function pdfLibsReady(){ return !!(window.jspdf && window.jspdf.jsPDF); }
 
 /* Mode printer dot matrix (mis. Epson LX-310), disimpan per komputer.
-   Semua huruf jadi tebal & hitam pekat, tanpa arsiran abu-abu, garis lebih tebal, huruf minimal 8pt.
+   Huruf hitam pekat & tegak (tanpa miring), tanpa arsiran abu-abu, garis lebih tebal, huruf minimal 8pt.
    Dot matrix mencetak dengan jarum, huruf tipis & abu-abu jadi putus-putus/buram. */
 function modeDotMatrix(){ try{ return localStorage.getItem('dpo_dotmatrix') === '1'; }catch(e){ return false; } }
 function dmPdf(pdf){
   if(!modeDotMatrix()) return pdf;
   const asli = { setFont: pdf.setFont, setFontSize: pdf.setFontSize, setLineWidth: pdf.setLineWidth, setFillColor: pdf.setFillColor, setTextColor: pdf.setTextColor, setDrawColor: pdf.setDrawColor };
-  pdf.setFont = function(nama, gaya, ...r){ const g = /italic/i.test(gaya || '') ? 'bolditalic' : 'bold'; return asli.setFont.call(this, nama, g, ...r); };
+  // huruf miring susah dibaca di dot matrix, jadi dibuat tegak; tebal/normal tetap seperti aslinya
+  pdf.setFont = function(nama, gaya, ...r){ const g = /bold/i.test(gaya || '') ? 'bold' : 'normal'; return asli.setFont.call(this, nama, g, ...r); };
   pdf.setFontSize = function(n, ...r){ return asli.setFontSize.call(this, Math.max(Number(n) || 0, 8), ...r); };
   pdf.setLineWidth = function(w){ return asli.setLineWidth.call(this, Math.max(Number(w) || 0, 0.35)); };
   pdf.setFillColor = function(){ return asli.setFillColor.call(this, 255); };
   pdf.setTextColor = function(){ return asli.setTextColor.call(this, 0); };
   pdf.setDrawColor = function(){ return asli.setDrawColor.call(this, 0); };
-  pdf.setFont(pdf.getFont().fontName, 'bold'); pdf.setLineWidth(0.35);
+  pdf.setLineWidth(0.35);
   return pdf;
 }
 

@@ -785,7 +785,7 @@ function renderDetailActions(typeKey, d){
   btns.push(`<button class="btn btn-primary" data-cetak="1" data-type="${typeKey}" data-id="${d.id}">${ic('pdf')} Cetak</button>`);
   btns.push(`<button class="btn btn-ghost" data-action="download-pdf" data-type="${typeKey}" data-id="${d.id}">${ic('download')} Unduh PDF</button>`);
   let dm = false; try{ dm = localStorage.getItem('dpo_dotmatrix') === '1'; }catch(e){}
-  btns.push(`<label class="chk dm-chk" title="Centang kalau mencetak di printer dot matrix (Epson LX-310 dll). Huruf dibuat tebal & hitam pekat supaya tidak buram. Tersimpan di komputer ini."><input type="checkbox" data-dotmatrix ${dm?'checked':''}> Printer dot matrix</label>`);
+  btns.push(`<label class="chk dm-chk" title="Centang kalau mencetak di printer dot matrix (Epson LX-310 dll). Hitam pekat tanpa arsiran abu-abu & garis lebih tebal supaya tidak buram. Tersimpan di komputer ini."><input type="checkbox" data-dotmatrix ${dm?'checked':''}> Printer dot matrix</label>`);
   if(window.olelaaCetak){
     let pr = ''; try{ pr = localStorage.getItem('dpo_printer') || ''; }catch(e){}
     btns.push(`<select class="dm-printer" data-printer-pilih title="Pilih printer supaya tombol Cetak langsung mencetak tanpa jendela print. Tersimpan di komputer ini."><option value="">Cetak: tampilkan jendela print</option>${pr?`<option value="${esc(pr)}" selected>Cetak langsung ke: ${esc(pr)}</option>`:''}</select>`);

@@ -100,7 +100,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target.closest && e.target.closest('[data-dotmatrix]'); if(!el) return;
   try{ localStorage.setItem('dpo_dotmatrix', el.checked ? '1' : '0'); }catch(x){}
-  D.showToast(el.checked ? 'Mode dot matrix aktif: huruf tebal & hitam pekat (Cetak dan Unduh PDF).' : 'Mode dot matrix dimatikan.', 'ok');
+  D.showToast(el.checked ? 'Mode dot matrix aktif: hitam pekat tanpa arsiran abu-abu (Cetak dan Unduh PDF).' : 'Mode dot matrix dimatikan.', 'ok');
 });
 // daftar printer dimuat saat pilihan dibuka (hanya di Olelaa Akun)
 async function isiPrinter(sel){
