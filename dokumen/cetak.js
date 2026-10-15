@@ -68,6 +68,17 @@ async function cetakBlob(blob, nama){
     document.body.appendChild(area);
     await Promise.all([...area.querySelectorAll('img.hal')].map(im => im.decode ? im.decode().catch(()=>{}) : null));
     const milikIni = area;
+    let printer = ''; try{ printer = localStorage.getItem('dpo_printer') || ''; }catch(x){}
+    if(printer && window.olelaaCetak){
+      try{ if(document.fonts && document.fonts.ready) await document.fonts.ready; }catch(x){}
+      D.showToast('Mengirim ke ' + printer + '…', 'ok');
+      const r = await window.olelaaCetak.cetak({ printer, w: ukuran.w, h: ukuran.h });
+      setTimeout(() => { milikIni.remove(); }, 500);
+      if(r && r.ok) D.showToast('Terkirim ke ' + printer + '.', 'ok');
+      else if(r && r.alasan === 'printer-hilang') D.showToast('Printer "' + printer + '" tidak ditemukan. Nyalakan printernya atau pilih ulang di samping tombol Cetak.', 'err');
+      else D.showToast('Gagal mencetak ke ' + printer + '. Cek printernya menyala & kertasnya terpasang.', 'err');
+      return;
+    }
     const bersih = () => { setTimeout(() => { milikIni.remove(); }, 500); window.removeEventListener('afterprint', bersih); };
     window.addEventListener('afterprint', bersih);
     window.print();
@@ -90,6 +101,26 @@ document.addEventListener('change', (e) => {
   const el = e.target.closest && e.target.closest('[data-dotmatrix]'); if(!el) return;
   try{ localStorage.setItem('dpo_dotmatrix', el.checked ? '1' : '0'); }catch(x){}
   D.showToast(el.checked ? 'Mode dot matrix aktif: huruf tebal & hitam pekat (Cetak dan Unduh PDF).' : 'Mode dot matrix dimatikan.', 'ok');
+});
+// daftar printer dimuat saat pilihan dibuka (hanya di Olelaa Akun)
+async function isiPrinter(sel){
+  if(sel.dataset.terisi || !window.olelaaCetak) return;
+  sel.dataset.terisi = '1';
+  const list = await window.olelaaCetak.printers();
+  const pilih = sel.value;
+  sel.innerHTML = '';
+  sel.appendChild(new Option('Cetak: tampilkan jendela print', ''));
+  list.forEach(p => { const o = new Option('Cetak langsung ke: ' + p.label + (p.utama ? ' (utama)' : ''), p.name); sel.appendChild(o); });
+  if(pilih && !list.some(p => p.name === pilih)) sel.appendChild(new Option('Cetak langsung ke: ' + pilih + ' (tidak ditemukan)', pilih));
+  sel.value = pilih;
+}
+['mousedown', 'focusin', 'touchstart'].forEach(ev => document.addEventListener(ev, (e) => {
+  const sel = e.target.closest && e.target.closest('[data-printer-pilih]'); if(sel) isiPrinter(sel);
+}, true));
+document.addEventListener('change', (e) => {
+  const sel = e.target.closest && e.target.closest('[data-printer-pilih]'); if(!sel) return;
+  try{ localStorage.setItem('dpo_printer', sel.value); }catch(x){}
+  D.showToast(sel.value ? 'Tombol Cetak sekarang langsung ke ' + sel.value + ' (tanpa jendela print).' : 'Tombol Cetak menampilkan jendela print lagi.', 'ok');
 });
 Object.assign(window.__DPO, { cetakBlob, cetakDok });
 })();

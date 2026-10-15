@@ -1,6 +1,6 @@
 // Jendela Dokumen Penjualan: laporkan langkah penting (buat, simpan, finalkan, cetak) ke Olelaa Akun
 // supaya Owner bisa melihatnya di Kantor. Tidak membaca isi dokumen selain jenis menunya.
-const { ipcRenderer } = require('electron');
+const { ipcRenderer, contextBridge } = require('electron');
 const AKSI = {
   'new-doc': 'Mulai membuat', 'save-draft': 'Simpan draft', 'finalize-doc': 'Finalkan', 'go-finalize': 'Finalkan',
   'download-pdf': 'Cetak PDF', 'set-status': 'Ubah status', 'open-payment': 'Catat pembayaran', 'revise-doc': 'Revisi'
@@ -31,3 +31,11 @@ setInterval(() => {
   if (now && now !== cfgTerakhir) { cfgTerakhir = now; try { ipcRenderer.send('dok:cfg-simpan', JSON.parse(now)); } catch {} }
 }, 2000);
 setTimeout(() => { cfgTerakhir = ''; }, 0);
+
+// Cetak langsung (tanpa jendela print) ke printer yang dipilih di komputer ini
+try {
+  contextBridge.exposeInMainWorld('olelaaCetak', {
+    printers: () => ipcRenderer.invoke('dok:printers'),
+    cetak: (o) => ipcRenderer.invoke('dok:cetak', { printer: String(o?.printer || ''), w: Number(o?.w) || 0, h: Number(o?.h) || 0 })
+  });
+} catch {}

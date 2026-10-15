@@ -454,6 +454,23 @@ ipcMain.handle('keu:open', (e, url) => {
   try { const u = new URL(url); if (u.protocol === 'https:') { shell.openExternal(u.href); return true; } } catch {}
   return false;
 });
+// Cetak langsung ke printer pilihan (tanpa jendela print), dari jendela Dokumen Penjualan
+ipcMain.handle('dok:printers', async (e) => {
+  if (!dokWin || e.sender !== dokWin.webContents) return [];
+  try { return (await e.sender.getPrintersAsync()).map((p) => ({ name: p.name, label: p.displayName || p.name, utama: !!p.isDefault })); } catch { return []; }
+});
+ipcMain.handle('dok:cetak', async (e, o) => {
+  if (!dokWin || e.sender !== dokWin.webContents) return { ok: false, alasan: 'ditolak' };
+  const nama = String(o?.printer || '');
+  let ada = false; try { ada = (await e.sender.getPrintersAsync()).some((p) => p.name === nama); } catch {}
+  if (!ada) return { ok: false, alasan: 'printer-hilang' };
+  const mm = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number(v) || 0)) * 1000);
+  return new Promise((ok) => {
+    e.sender.print({ silent: true, deviceName: nama, printBackground: true, margins: { marginType: 'none' }, copies: 1,
+      pageSize: { width: mm(o.w, 50, 600), height: mm(o.h, 50, 900) } },
+    (sukses, alasan) => ok({ ok: !!sukses, alasan: sukses ? '' : String(alasan || 'gagal') }));
+  });
+});
 ipcMain.handle('dok:open', async () => { try { return await openDokumen(); } catch { return false; } });
 
 // Notifikasi Windows perlu identitas aplikasi yang sama dengan pemasang

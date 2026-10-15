@@ -345,3 +345,4 @@ td.chev{ width:24px; color:var(--muted); }
   html, body{ background:#fff !important; margin:0 !important; padding:0 !important; }
 }
 .dm-chk{ font-size:12.5px; padding:0 4px; white-space:nowrap; }
+.dm-printer{ font-size:12.5px; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); max-width:260px; }
