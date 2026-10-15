@@ -122,5 +122,68 @@ document.addEventListener('change', (e) => {
   try{ localStorage.setItem('dpo_printer', sel.value); }catch(x){}
   D.showToast(sel.value ? 'Tombol Cetak sekarang langsung ke ' + sel.value + ' (tanpa jendela print).' : 'Tombol Cetak menampilkan jendela print lagi.', 'ok');
 });
-Object.assign(window.__DPO, { cetakBlob, cetakDok });
+/* ---------- Lihat hasil (pratinjau) tanpa mengunduh ---------- */
+async function lihatBlob(blob, nama){
+  tutupLihat();
+  const ov = document.createElement('div'); ov.id = 'lihatArea'; ov.className = 'lihat-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Pratinjau ' + nama);
+  ov.innerHTML = `<div class="lihat-bar"><b class="lihat-judul"></b><span class="lihat-gap"></span>
+    <button class="btn btn-primary" data-l="cetak" type="button">${D.ic('pdf')} Cetak</button>
+    <button class="btn btn-ghost" data-l="unduh" type="button">${D.ic('download')} Unduh PDF</button>
+    <button class="btn btn-ghost" data-l="tutup" type="button">Tutup</button></div>
+    <div class="lihat-isi"><p class="lihat-muat">Menyiapkan tampilan…</p></div>`;
+  ov.querySelector('.lihat-judul').textContent = nama.replace(/\.pdf$/i, '');
+  document.body.appendChild(ov);
+  ov.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-l]');
+    if(!b){ if(e.target === ov) tutupLihat(); return; }
+    const a = b.getAttribute('data-l');
+    if(a === 'tutup') tutupLihat();
+    if(a === 'cetak'){ tutupLihat(); cetakBlob(blob, nama); }
+    if(a === 'unduh'){
+      if(!D.App.claudeDownloads){ D.showToast('Fitur unduh tidak tersedia di tampilan ini.', 'err'); return; }
+      try{ await D.App.claudeDownloads.save({ filename: nama, data: blob }); D.showToast('PDF siap diunduh.', 'ok'); }
+      catch(x){ if(!(x && x.code === 'declined')) D.showToast('Gagal mengunduh PDF.', 'err'); }
+    }
+  });
+  ov.querySelector('[data-l="tutup"]').focus();
+  try{
+    const lib = await muatPdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise;
+    const isi = ov.querySelector('.lihat-isi'); isi.innerHTML = '';
+    const lebar = Math.min(isi.clientWidth - 24, 900), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    for(let i = 1; i <= doc.numPages; i++){
+      if(!document.body.contains(ov)) return;
+      const page = await doc.getPage(i);
+      const vp1 = page.getViewport({ scale: 1 }), skala = lebar / vp1.width;
+      const vp = page.getViewport({ scale: skala * dpr });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      c.style.width = Math.round(vp1.width * skala) + 'px'; c.className = 'lihat-hal'; c.setAttribute('aria-label', 'Halaman ' + i);
+      const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: cx, viewport: vp }).promise;
+      isi.appendChild(c);
+    }
+  }catch(e){
+    console.error(e);
+    const isi = ov.querySelector('.lihat-isi'); if(isi) isi.innerHTML = '<p class="lihat-muat">Tampilan belum bisa dibuka. Pakai Unduh PDF.</p>';
+  }
+}
+function tutupLihat(){ const o = document.getElementById('lihatArea'); if(o) o.remove(); }
+function lihatDok(typeKey, id){
+  if(!D.generateDocPdf){ D.showToast('Fitur lihat belum siap.', 'err'); return; }
+  D.App._lihat = true;
+  Promise.resolve(D.generateDocPdf(typeKey, id)).finally(() => { setTimeout(() => { D.App._lihat = false; }, 1000); });
+}
+// setelah finalkan: tunggu data dokumen terbaru masuk, lalu tampilkan hasilnya
+function lihatSetelah(typeKey, id){
+  let n = 0;
+  const cek = () => { const d = D.getDraftDoc(typeKey, id); if(d && d.finalized && d.nomor) return lihatDok(typeKey, id); if(++n < 30) setTimeout(cek, 200); };
+  setTimeout(cek, 300);
+}
+document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && document.getElementById('lihatArea')) tutupLihat(); });
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-lihat]'); if(!el) return;
+  e.preventDefault(); e.stopPropagation();
+  lihatDok(el.getAttribute('data-type'), el.getAttribute('data-id'));
+}, true);
+Object.assign(window.__DPO, { cetakBlob, cetakDok, lihatBlob, lihatDok, lihatSetelah });
 })();

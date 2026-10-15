@@ -635,6 +635,7 @@ async function finalizeDoc(typeKey, id){
     await rememberBarang(draft.items);
     showToast(`${cfg.label} ${nomor} diterbitkan.`, 'ok');
     goSub('detail', finalId);
+    if(D.lihatSetelah) D.lihatSetelah(typeKey, finalId);
   }catch(e){
     console.error(e);
     showToast('Gagal finalkan: '+(e&&e.message||e), 'err');
@@ -782,6 +783,7 @@ function renderDetailActions(typeKey, d){
     btns.push(`<button class="btn btn-primary" data-action="go-finalize" data-type="${typeKey}" data-id="${d.id}">Finalkan</button>`);
     return btns.join('');
   }
+  btns.push(`<button class="btn btn-ghost" data-lihat="1" data-type="${typeKey}" data-id="${d.id}">${ic('eye')} Lihat</button>`);
   btns.push(`<button class="btn btn-primary" data-cetak="1" data-type="${typeKey}" data-id="${d.id}">${ic('pdf')} Cetak</button>`);
   btns.push(`<button class="btn btn-ghost" data-action="download-pdf" data-type="${typeKey}" data-id="${d.id}">${ic('download')} Unduh PDF</button>`);
   let dm = false; try{ dm = localStorage.getItem('dpo_dotmatrix') === '1'; }catch(e){}

@@ -386,6 +386,7 @@ async function simpanUbah(typeKey, id){
     App.sub.ubahFinal = null;
     D.showToast(`${cfg.label} ${existing.nomor||''} diperbarui.`, 'ok');
     D.goSub('detail', id);
+    if(D.lihatSetelah) D.lihatSetelah(typeKey, id);
   }catch(e){ console.error(e); D.showToast('Gagal menyimpan perubahan.', 'err'); }
 }
 document.addEventListener('click', (e) => {

@@ -93,6 +93,7 @@ function terbilang(n){
 /* tiny inline icon set — plain line icons, currentColor */
 function ic(name, cls){
   const P = {
+    eye:    '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>',
     quote:  '<path d="M7 7h4v4H8.2C8.2 13 9 14 10.4 14H11v2H9.6C7.4 16 6 14.3 6 12.1V9c0-1.1.9-2 1-2zm9 0h4v4h-2.8c0 2 .8 3 2.2 3H20v2h-1.4c-2.2 0-3.6-1.7-3.6-3.9V9c0-1.1.9-2 1-2z" fill="currentColor"/>',
     truck:  '<path d="M3 7h10v8H3zM13 10h3l3 3v2h-6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="7" cy="18" r="1.6" fill="currentColor"/><circle cx="17" cy="18" r="1.6" fill="currentColor"/>',
     receipt:'<path d="M6 3h12v18l-2-1.3L14 21l-2-1.3L10 21l-2-1.3L6 21z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 8h6M9 11.5h6M9 15h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',

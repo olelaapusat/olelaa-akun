@@ -427,6 +427,7 @@ function dmPdf(pdf){
 
 async function downloadBlob(filename, blob){
   if(App._cetak && D.cetakBlob){ App._cetak = false; return D.cetakBlob(blob, filename); }
+  if(App._lihat && D.lihatBlob){ App._lihat = false; return D.lihatBlob(blob, filename); }
   if(!App.claudeDownloads){ D.showToast('Fitur unduh tidak tersedia di tampilan ini.', 'err'); return; }
   try{
     await App.claudeDownloads.save({filename, data: blob});
