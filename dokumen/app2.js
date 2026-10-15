@@ -659,7 +659,7 @@ function renderDocDetail(typeKey, id){
   const d = getDraftDoc(typeKey, id);
   if(!d) return `<div class="panel"><div class="empty"><p>Dokumen tidak ditemukan.</p><button class="btn btn-primary" data-action="back-list" data-type="${typeKey}">Kembali</button></div></div>`;
 
-  const penerbit = d.penerbitSnapshot || App.penerbitList.find(p=>p.id===d.penerbitId) || {};
+  const penerbit = D.penerbitDok(d);
   const pelanggan = d.pelangganSnapshot || App.pelangganList.find(p=>p.id===d.pelangganId) || {};
 
   return `

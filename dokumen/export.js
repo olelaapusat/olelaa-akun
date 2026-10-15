@@ -41,11 +41,7 @@ function pelangganOf(d){
   const p = App.pelangganList.find(x=>x.id===d.pelangganId);
   return p || {};
 }
-function penerbitOf(d){
-  if(d.penerbitSnapshot) return d.penerbitSnapshot;
-  const p = App.penerbitList.find(x=>x.id===d.penerbitId);
-  return p || {};
-}
+function penerbitOf(d){ return D.penerbitDok(d); }
 function itemJumlah(it){ return Math.max(0, toNum(it.qty)*toNum(it.harga) - toNum(it.diskon)); }
 function totalsOf(d){
   // Draft belum punya total tersimpan: hitung dari item dengan pengaturan saat ini.

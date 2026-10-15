@@ -375,6 +375,16 @@ function snapshotPenerbit(p){
   if(!p) return null;
   return {id:p.id, nama:p.nama||'', alamat:p.alamat||'', telepon:p.telepon||'', rekening:p.rekening||'', footer:p.footer||'', tagline:p.tagline||'', email:p.email||'', kota:p.kota||'', penandatangan:p.penandatangan||'', logoAssetId: App.settings.tampilkanLogo ? (p.logoAssetId||null) : null, logoUrl: App.settings.tampilkanLogo ? (p.logoUrl||null) : null};
 }
+// Profil penerbit untuk dicetak/ditampilkan: selalu memakai isi Profil Penerbit TERBARU,
+// jadi perubahan di Profil Penerbit langsung berlaku di Penawaran, Invoice, dan Surat Jalan (lama maupun baru).
+// Kalau profilnya sudah tidak ada, pakai salinan yang tersimpan di dokumen.
+function penerbitDok(d){
+  if(!d) return {};
+  const snap = d.penerbitSnapshot || {};
+  const id = d.penerbitId || snap.id;
+  const live = id ? (App.penerbitList || []).find(x => x.id === id) : null;
+  return live ? (snapshotPenerbit(live) || snap) : snap;
+}
 function snapshotPelanggan(p){
   if(!p) return null;
   return {id:p.id, nama:p.nama||'', alamat:p.alamat||'', telepon:p.telepon||'', npwp:p.npwp||''};
@@ -402,7 +412,7 @@ Object.assign(window.__DPO, {
   App, DOC_TYPES, ROLES, UNITS,
   uid, esc, clamp, sleep, toNum, rupiah, rupiahPlain, fmtTanggalIndo, todayISO, addDaysISO, fmtDateTimeShort,
   terbilang, ic, boot, nextNumber, buildNomor, actorLabel, historyEntry,
-  computeItemJumlah, computeTotals, snapshotPenerbit, snapshotPelanggan, rememberBarang,
+  computeItemJumlah, computeTotals, snapshotPenerbit, penerbitDok, snapshotPelanggan, rememberBarang,
   subscribeDocs, deepMerge,
 });
 })();

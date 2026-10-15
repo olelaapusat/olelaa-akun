@@ -175,7 +175,7 @@ function openPenerbitModal(existingId){
     <div class="field field-full"><label>Keterangan usaha (di bawah nama, kop surat)</label><input type="text" id="m_pen_tagline" value="${esc(existing?.tagline||'')}" placeholder="Contoh: Pusat Dekorasi Rumah"></div>
     <div class="field"><label>Email</label><input type="text" id="m_pen_email" value="${esc(existing?.email||'')}" placeholder="Opsional"></div>
     <div class="field"><label>Kota (untuk tanggal surat)</label><input type="text" id="m_pen_kota" value="${esc(existing?.kota||'')}" placeholder="Contoh: Pasuruan"></div>
-    <div class="field field-full"><label>Nama penanda tangan surat jalan</label><input type="text" id="m_pen_ttd" value="${esc(existing?.penandatangan||'')}" placeholder="Nama di bawah &quot;Hormat kami&quot;"></div>
+    <div class="field field-full"><label>Nama penanda tangan (di bawah &quot;Hormat kami&quot;, untuk Penawaran, Invoice &amp; Surat Jalan)</label><input type="text" id="m_pen_ttd" value="${esc(existing?.penandatangan||'')}" placeholder="Contoh: Irfan Hidayatulloh"></div>
     <div class="field field-full"><label>Teks Footer Cetak (opsional)</label><input type="text" id="m_pen_footer" value="${esc(existing?.footer||'')}"></div>
     <div class="field field-full">
       <label>Logo (opsional)</label>
@@ -454,7 +454,7 @@ async function generateDocPdf(typeKey, id){
   const contentW = pageW - left - right;
   pdf.setTextColor(0); pdf.setDrawColor(0);
 
-  const penerbit = d.penerbitSnapshot || {};
+  const penerbit = D.penerbitDok(d);
   const pelanggan = d.pelangganSnapshot || {};
   let y = top;
   let textX = left;
@@ -472,11 +472,13 @@ async function generateDocPdf(typeKey, id){
 
   pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
   pdf.text(penerbit.nama || '(Profil penerbit belum diisi)', textX, y+4);
+  let afterKopY = y + 9;
+  if(penerbit.tagline){ pdf.setFont('helvetica','bold'); pdf.setFontSize(9); pdf.text(penerbit.tagline, textX, afterKopY); afterKopY += 4.5; }
   pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
   const alamatLines = penerbit.alamat ? pdf.splitTextToSize(penerbit.alamat, contentW*0.55) : [];
-  if(alamatLines.length) pdf.text(alamatLines, textX, y+9);
-  let afterKopY = y + 9 + alamatLines.length*4;
-  if(penerbit.telepon){ pdf.text('Telp: '+penerbit.telepon, textX, afterKopY); afterKopY += 4.5; }
+  if(alamatLines.length){ pdf.text(alamatLines, textX, afterKopY); afterKopY += alamatLines.length*4; }
+  const kontak = [penerbit.telepon && 'Telp: '+penerbit.telepon, penerbit.email && 'Email: '+penerbit.email].filter(Boolean).join('   ');
+  if(kontak){ pdf.text(kontak, textX, afterKopY); afterKopY += 4.5; }
   if(typeKey==='invoice' && penerbit.rekening){ pdf.text('Rek: '+penerbit.rekening, textX, afterKopY); afterKopY += 4.5; }
 
   pdf.setFont('helvetica','bold'); pdf.setFontSize(13);
@@ -575,8 +577,11 @@ async function generateDocPdf(typeKey, id){
   sigCols.forEach((lab,i)=>{
     const cx = left + colW*i + colW/2;
     pdf.text(lab, cx, sigY, {align:'center'});
+    if(i===0 && penerbit.nama && typeKey!=='suratjalan') pdf.text(penerbit.nama, cx, sigY+4.5, {align:'center'});
     pdf.line(cx-20, sigY+18, cx+20, sigY+18);
-    pdf.text('( ........................ )', cx, sigY+22, {align:'center'});
+    const nm = (i===0 && typeKey!=='suratjalan') ? penerbit.penandatangan : '';
+    if(nm){ pdf.setFont('helvetica','bold'); pdf.text(nm, cx, sigY+22, {align:'center'}); pdf.setFont('helvetica','normal'); }
+    else pdf.text('( ........................ )', cx, sigY+22, {align:'center'});
   });
 
   const totalPages = pdf.internal.getNumberOfPages();
@@ -605,7 +610,7 @@ async function generateSuratJalanPdf(d){
   const contentW = pageW - left - right, cx = left + contentW/2;
   const F = 'times', fs = (n) => small ? n*0.85 : n;
   pdf.setTextColor(0); pdf.setDrawColor(0);
-  const p = d.penerbitSnapshot || {};
+  const p = D.penerbitDok(d);
   const pel = d.pelangganSnapshot || {};
   let y = top;
 
@@ -816,7 +821,7 @@ const sjPenerima = (d) => { const pel = d.pelangganSnapshot || {}; return [['Nam
 /* Surat Jalan – Faktur menyusul (tanpa harga) */
 async function generateFakturMenyusulPdf(d){
   const g = sjPage(); const { pdf, L, CW, s } = g;
-  const p = d.penerbitSnapshot || {};
+  const p = D.penerbitDok(d);
   let y = await sjKop(g, p, 'SURAT JALAN', 'Faktur menyusul');
   const gap = 5, bw = (CW - gap) / 2;
   const kirim = [d.noKendaraan, d.ekspedisi].filter(Boolean).join(' / ');
@@ -844,7 +849,7 @@ async function generateFakturMenyusulPdf(d){
 /* Invoice (dengan harga), dulu bernama Nota Jual */
 async function generateNotaJualPdf(d){
   const g = sjPage(); const { pdf, L, CW, s } = g;
-  const p = d.penerbitSnapshot || {};
+  const p = D.penerbitDok(d);
   let y = await sjKop(g, p, 'INVOICE', '');
   const gap = 5, bw = (CW - gap) / 2;
   const h1 = sjInfoBox(g, L, y, bw, 'Customer', sjPenerima(d));
