@@ -433,22 +433,61 @@ $('#btnBukaSemua').onclick = async () => {
   for (const a of list) { openAcc(a); await wait(900); }
 };
 $('#btnDokumen').onclick = async () => { if (!Team.canDokumen) return; await dokCfgSinkron(); window.api.openDokumen(); };
-/* Tombol Keuangan (Owner): buka OlelaaKeuangan di browser; alamat disimpan di komputer ini */
-const KEU_KEY = 'link-keuangan';
-const keuUrl = () => { try { return localStorage.getItem(KEU_KEY) || ''; } catch { return ''; } };
-function keuDialog() {
-  $('#formKeu').url.value = keuUrl();
+/* Tombol Keuangan (Owner) & Gudang (semua anggota tim): aplikasi Lovable dibuka di jendela Olelaa Akun.
+   Alamat Keuangan disimpan di komputer ini saja. Alamat Gudang diisi Owner sekali lalu dibagikan lewat Mode tim. */
+const KEU_KEY = 'link-keuangan', GDG_KEY = 'link-gudang';
+const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const keuUrl = () => lsGet(KEU_KEY);
+let webJenis = 'keuangan';
+function keuDialog(jenis = 'keuangan') {
+  webJenis = jenis;
+  const gdg = jenis === 'gudang';
+  $('#keuJudul').textContent = gdg ? 'Alamat OlelaaGudang' : 'Alamat OlelaaKeuangan';
+  $('#keuHint').textContent = gdg
+    ? 'Tempel alamat web OlelaaGudang (yang biasa dibuka di browser). Setelah disimpan, tombol Gudang di komputer staff ikut memakai alamat ini.'
+    : 'Tempel alamat web OlelaaKeuangan (yang biasa Mas buka di browser). Disimpan di komputer ini saja dan hanya tombolnya terlihat oleh Owner.';
+  $('#formKeu').url.value = lsGet(gdg ? GDG_KEY : KEU_KEY);
   $('#keuErr').hidden = true;
+  $('#formKeu').url.closest('label').hidden = false; $('#formKeu').querySelector('[type=submit]').hidden = false;
   $('#dlgKeu').showModal();
 }
-$('#btnKeu').onclick = () => { const u = keuUrl(); if (u) window.api.openKeuangan(u); else keuDialog(); };
-$('#btnKeu').oncontextmenu = (e) => { e.preventDefault(); keuDialog(); };
+async function gudangUrl() {
+  if (Team.connected) {
+    try {
+      const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', 'link_gudang').maybeSingle();
+      const u = data && typeof data.nilai === 'string' ? data.nilai : (data?.nilai?.url || '');
+      if (u) { try { localStorage.setItem(GDG_KEY, u); } catch {} return u; }
+    } catch {}
+  }
+  return lsGet(GDG_KEY);
+}
+$('#btnKeu').onclick = () => { const u = keuUrl(); if (u) window.api.openKeuangan(u); else keuDialog('keuangan'); };
+$('#btnKeu').oncontextmenu = (e) => { e.preventDefault(); keuDialog('keuangan'); };
+$('#btnGudang').onclick = async () => {
+  const u = await gudangUrl();
+  if (u) return window.api.openWeb('gudang', u);
+  if (Team.isOwner) return keuDialog('gudang');
+  keuDialog('gudang');
+  $('#keuJudul').textContent = 'Alamat Gudang belum diisi';
+  $('#keuHint').textContent = 'Minta Owner membuka Olelaa Akun, klik kanan tombol Gudang, lalu tempel alamat OlelaaGudang. Setelah itu tombol ini langsung bisa dipakai.';
+  $('#formKeu').url.closest('label').hidden = true; $('#formKeu').querySelector('[type=submit]').hidden = true;
+};
+$('#btnGudang').oncontextmenu = (e) => { e.preventDefault(); if (Team.isOwner) keuDialog('gudang'); };
 $('#keuBatal').onclick = () => $('#dlgKeu').close();
 $('#formKeu').onsubmit = async (e) => {
   e.preventDefault();
   const u = $('#formKeu').url.value.trim();
   let ok = false; try { ok = new URL(u).protocol === 'https:'; } catch {}
   if (!ok) { $('#keuErr').textContent = 'Alamat harus diawali https://'; $('#keuErr').hidden = false; return; }
+  if (webJenis === 'gudang') {
+    try { localStorage.setItem(GDG_KEY, u); } catch {}
+    if (Team.connected && Team.isOwner) {
+      try { await Team.from('oa_pengaturan').upsert({ kunci: 'link_gudang', nilai: u, updated_at: new Date().toISOString() }); } catch {}
+    }
+    $('#dlgKeu').close();
+    window.api.openWeb('gudang', u);
+    return;
+  }
   try { localStorage.setItem(KEU_KEY, u); } catch {}
   $('#dlgKeu').close();
   window.api.openKeuangan(u);

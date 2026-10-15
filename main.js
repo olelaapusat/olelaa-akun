@@ -113,6 +113,7 @@ function createDashboard() {
   dash.on('closed', () => {
     dash = null;
     for (const w of wins.values()) if (!w.isDestroyed()) w.close();
+    for (const w of webWins.values()) if (!w.isDestroyed()) w.close();
   });
 }
 
@@ -449,11 +450,53 @@ ipcMain.handle('link:open', (e, url) => {
   if (typeof url === 'string' && /^https:\/\/(drive|docs)\.google\.com\//.test(url)) { shell.openExternal(url); return true; }
   return false;
 });
-// tautan aplikasi keuangan milik Owner (alamat https apa saja yang dia simpan sendiri)
-ipcMain.handle('keu:open', (e, url) => {
-  try { const u = new URL(url); if (u.protocol === 'https:') { shell.openExternal(u.href); return true; } } catch {}
-  return false;
-});
+// OlelaaKeuangan / OlelaaGudang (Lovable) dibuka di jendela Olelaa Akun sendiri; login tersimpan per aplikasi
+const webWins = new Map(), webSesi = new Set();
+const WEB_JUDUL = { keuangan: 'OlelaaKeuangan', gudang: 'OlelaaGudang' };
+function bukaWeb(jenis, url) {
+  let u; try { u = new URL(url); } catch { return false; }
+  if (u.protocol !== 'https:' || !WEB_JUDUL[jenis]) return false;
+  const ada = webWins.get(jenis);
+  if (ada && !ada.isDestroyed()) {
+    let asal = ''; try { asal = new URL(ada.webContents.getURL()).origin; } catch {}
+    if (asal !== u.origin) ada.loadURL(u.href);
+    if (ada.isMinimized()) ada.restore(); ada.focus(); return true;
+  }
+  const w = new BrowserWindow({
+    width: 1360, height: 880, minWidth: 900, minHeight: 600, title: WEB_JUDUL[jenis], icon: APP_ICON, show: false,
+    webPreferences: { partition: 'persist:web-' + jenis, contextIsolation: true, sandbox: true }
+  });
+  w.removeMenu();
+  w.once('ready-to-show', () => w.show());
+  setTimeout(() => { if (!w.isDestroyed() && !w.isVisible()) w.show(); }, 4000);
+  // tautan ke situs lain dibuka di browser; halaman dari aplikasinya sendiri tetap di jendela ini
+  w.webContents.setWindowOpenHandler(({ url: tujuan }) => {
+    try { if (new URL(tujuan).origin === new URL(w.webContents.getURL()).origin) { w.loadURL(tujuan); return { action: 'deny' }; } } catch {}
+    if (/^https?:/.test(tujuan)) shell.openExternal(tujuan);
+    return { action: 'deny' };
+  });
+  w.webContents.on('will-navigate', (e, tujuan) => { if (!/^https?:/.test(tujuan)) e.preventDefault(); });
+  // unduhan (export Excel/PDF) masuk ke folder Downloads
+  if (!webSesi.has(jenis)) webSesi.add(jenis), w.webContents.session.on('will-download', (e, item) => {
+    const dir = app.getPath('downloads');
+    const name = item.getFilename().replace(/[\\/:*?"<>|]+/g, '_') || 'unduhan';
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let file = path.join(dir, name);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(file);
+    item.once('done', (ev, state) => { if (state === 'completed') shell.showItemInFolder(file); });
+  });
+  // Ctrl+R / F5 muat ulang, Ctrl+F tidak perlu
+  w.webContents.on('before-input-event', (e, i) => {
+    if (i.type === 'keyDown' && (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r'))) { e.preventDefault(); w.webContents.reload(); }
+  });
+  w.on('closed', () => webWins.delete(jenis));
+  webWins.set(jenis, w);
+  w.loadURL(u.href).catch(() => {});
+  return true;
+}
+ipcMain.handle('keu:open', (e, url) => bukaWeb('keuangan', url));
+ipcMain.handle('web:open', (e, jenis, url) => bukaWeb(jenis === 'gudang' ? 'gudang' : 'keuangan', url));
 // Cetak langsung ke printer pilihan (tanpa jendela print), dari jendela Dokumen Penjualan
 ipcMain.handle('dok:printers', async (e) => {
   if (!dokWin || e.sender !== dokWin.webContents) return [];

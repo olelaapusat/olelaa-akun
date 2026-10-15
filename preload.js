@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   onDokumen: (fn) => { ipcRenderer.on('dok-status', (e, d) => fn({ type: 'status', ...d })); ipcRenderer.on('dok-aksi', (e, d) => fn({ type: 'aksi', ...d })); },
   openLink: (url) => ipcRenderer.invoke('link:open', url),
   openKeuangan: (url) => ipcRenderer.invoke('keu:open', url),
+  openWeb: (jenis, url) => ipcRenderer.invoke('web:open', jenis, url),
   onChat: (fn) => ipcRenderer.on('acc-chat', (e, d) => fn(d)),
   chatLatar: (acc) => ipcRenderer.invoke('chat:latar', { id: acc.id }),
   fokus: () => ipcRenderer.send('app:fokus'),

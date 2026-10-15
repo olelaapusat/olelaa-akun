@@ -21,6 +21,7 @@ function paintTimButton() {
   paintKantorSeg();
   $('#btnDokumen').hidden = !Team.canDokumen;
   $('#btnKeu').hidden = !(Team.connected && Team.isOwner);
+  $('#btnGudang').hidden = !Team.connected;
 }
 
 /* ---------- Kantor: Akun saya / Tim / Tugas dalam satu tempat ---------- */
