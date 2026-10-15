@@ -444,6 +444,7 @@ async function generateDocPdf(typeKey, id){
     const k = d.kategoriSJ || 'faktur';
     return k==='nota' ? generateNotaJualPdf(d) : k==='resmi' ? generateSuratJalanPdf(d) : generateFakturMenyusulPdf(d);
   }
+  if(typeKey==='invoice' || typeKey==='penawaran') return generateKotakPdf(typeKey, d);
   const cfg = DOC_TYPES[typeKey];
   const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
   const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
@@ -721,8 +722,8 @@ async function generateSuratJalanPdf(d){
 /* ---------- Cetak surat jalan: Faktur menyusul & Invoice ----------
    Satu kerangka yang sama supaya rapi: kop (logo + identitas toko, judul di kanan),
    dua kotak info sejajar, tabel barang bergaris, lalu kolom tanda tangan yang sama lebar. */
-function sjPage(){
-  const m = (App.settings.margin||{}).suratjalan || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
+function sjPage(jenis){
+  const m = (App.settings.margin||{})[jenis || 'suratjalan'] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
   const format = m.ukuran==='a5' ? 'a5' : 'a4';
   const { jsPDF } = window.jspdf;
   const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
@@ -770,7 +771,7 @@ function sjInfoBox(g, x, y, w, judul, rows){
   const { pdf, s } = g;
   const pad = 3, lab = 24*s, lh = 4.6*s;
   pdf.setFontSize(9*s);
-  const lines = rows.filter(r => r[1] !== undefined).map(([k, v]) => [k, pdf.splitTextToSize(String(v || '-'), w - pad*2 - lab - 3).slice(0, 2)]);
+  const lines = rows.filter(r => r[1] !== undefined).map(([k, v]) => [k, pdf.splitTextToSize(String(v || '-'), w - pad*2 - lab - 3).slice(0, 3)]);
   const h = 7*s + lines.reduce((n, r) => n + r[1].length*lh, 0) + 2.5;
   pdf.setDrawColor(0); pdf.setLineWidth(0.25);
   pdf.setFillColor(SJ_GRAY); pdf.rect(x, y, w, 6*s, 'FD');   // garis luar digambar pemanggil (tinggi disamakan)
@@ -890,6 +891,90 @@ async function generateNotaJualPdf(d){
   y += 9;
   sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']]);
   await sjSave(pdf, d, 'Invoice');
+}
+
+/* Invoice & Penawaran Harga bergaya kotak (sama dengan surat jalan model Invoice) */
+async function generateKotakPdf(typeKey, d){
+  const inv = typeKey === 'invoice';
+  const g = sjPage(typeKey); const { pdf, L, CW, s, H, B, T } = g;
+  const p = D.penerbitDok(d);
+  const pel = d.pelangganSnapshot || {};
+  let y = await sjKop(g, p, inv ? 'INVOICE' : 'PENAWARAN HARGA', '');
+  const gap = 5, bw = (CW - gap) / 2;
+  const kiri = [['Nama', d.kepada || pel.nama || '-'], ['Alamat', pel.alamat || '-'], ['Telepon', pel.telepon || '-']];
+  const kanan = [['Nomor', d.nomor || '-'], ...(d.noPO ? [['No. PO', d.noPO]] : []), ['Tanggal', fmtTanggalIndo(d.tanggal)]];
+  if(inv) kanan.push(['Jatuh tempo', d.jatuhTempo ? fmtTanggalIndo(d.jatuhTempo) : '-']);
+  else { kanan.push(['Berlaku s.d.', d.masaBerlakuSampai ? fmtTanggalIndo(d.masaBerlakuSampai) : '-']); if(d.perihal) kanan.push(['Perihal', d.perihal]); }
+  const h1 = sjInfoBox(g, L, y, bw, inv ? 'Customer' : 'Kepada Yth', kiri);
+  const h2 = sjInfoBox(g, L + bw + gap, y, bw, inv ? 'Invoice' : 'Penawaran', kanan);
+  const hb = Math.max(h1, h2); pdf.setLineWidth(0.25); pdf.rect(L, y, bw, hb); pdf.rect(L + bw + gap, y, bw, hb);
+  y += hb + 5;
+
+  const items = d.items || [];
+  const adaDiskon = items.some(it => toNum(it.diskon) > 0);
+  const body = items.map((it, i) => {
+    const r = [String(i + 1), it.keterangan ? `${it.nama || ''}\n${it.keterangan}` : (it.nama || ''), rupiahPlain(it.qty), it.satuan || '', rupiahPlain(toNum(it.harga))];
+    if(adaDiskon) r.push(toNum(it.diskon) ? rupiahPlain(toNum(it.diskon)) : '-');
+    r.push(rupiahPlain(computeItemJumlah(it)));
+    return r;
+  });
+  const head = ['No', 'Nama / Kode Barang', 'Qty', 'Satuan', 'Harga (Rp)'].concat(adaDiskon ? ['Diskon (Rp)'] : [], ['Jumlah (Rp)']);
+  const cs = { 0: { cellWidth: 10, halign: 'center' }, 2: { cellWidth: 14, halign: 'center' }, 3: { cellWidth: 18, halign: 'center' }, 4: { cellWidth: 27, halign: 'right' } };
+  if(adaDiskon){ cs[5] = { cellWidth: 22, halign: 'right' }; cs[6] = { cellWidth: 30, halign: 'right' }; } else cs[5] = { cellWidth: 30, halign: 'right' };
+  y = sjTabel(g, y, [head], body, cs, Math.max(body.length + 1, 4));
+
+  // kotak total di kanan
+  const subtotal = d.subtotal != null ? toNum(d.subtotal) : items.reduce((n, it) => n + computeItemJumlah(it), 0);
+  const total = d.total != null ? toNum(d.total) : subtotal;
+  const rows = [];
+  const ekstra = toNum(d.diskonTotal) || toNum(d.ongkir) || toNum(d.ppn);
+  if(ekstra) rows.push(['Subtotal', subtotal, false]);
+  if(toNum(d.diskonTotal)) rows.push(['Diskon', -toNum(d.diskonTotal), false]);
+  if(toNum(d.ongkir)) rows.push(['Ongkir', toNum(d.ongkir), false]);
+  if(toNum(d.ppn)) rows.push(['PPN', toNum(d.ppn), false]);
+  rows.push(['Total', total, true]);
+  if(inv){
+    const dibayar = (d.pembayaran || []).reduce((n, x) => n + toNum(x.nominal), 0);
+    rows.push(['Dibayar / DP', dibayar, false], ['Sisa', Math.max(0, total - dibayar), true, true]);
+  }
+  const tw = 57, tx = L + CW - tw, rh = 6.5*s;
+  if(y + rows.length*rh + 45 > H - B){ pdf.addPage(); y = T + 6; }
+  pdf.setLineWidth(0.2); pdf.setFontSize(9.5*s);
+  rows.forEach(([lab, v, bold, abu], i) => {
+    const ry = y + i*rh;
+    if(abu){ pdf.setFillColor(SJ_GRAY); pdf.rect(tx, ry, tw, rh, 'FD'); } else pdf.rect(tx, ry, tw, rh);
+    pdf.line(tx + 27, ry, tx + 27, ry + rh);
+    pdf.setFont('helvetica', bold ? 'bold' : 'normal');
+    pdf.text(lab, tx + 2, ry + rh*0.68);
+    pdf.text((v < 0 ? '- Rp ' : 'Rp ') + rupiahPlain(Math.abs(v)), tx + tw - 2, ry + rh*0.68, {align:'right'});
+  });
+  // kiri kotak total: terbilang & rekening
+  const kw = CW - tw - 6;
+  let ky = y + 4.5*s;
+  pdf.setFont('helvetica','italic'); pdf.setFontSize(8.5*s);
+  const ter = pdf.splitTextToSize('Terbilang: ' + (d.terbilang || terbilang(total)), kw);
+  pdf.text(ter, L, ky); ky += ter.length*4 + 2;
+  if(inv && p.rekening){
+    pdf.setFont('helvetica','bold'); pdf.setFontSize(9*s); pdf.text('Pembayaran ke:', L, ky); ky += 4.2;
+    pdf.setFont('helvetica','normal');
+    const rk = pdf.splitTextToSize(p.rekening, kw); pdf.text(rk, L, ky); ky += rk.length*4.2;
+  }
+  y = Math.max(y + rows.length*rh, ky) + 6;
+  pdf.setFont('helvetica','normal'); pdf.setFontSize(9*s);
+  if(d.catatan){ const c = pdf.splitTextToSize('Catatan: ' + d.catatan, CW); pdf.text(c, L, y); y += c.length*4 + 2; }
+  if(!inv && d.sk){
+    if(y + 20 > H - B){ pdf.addPage(); y = T + 6; }
+    pdf.setFont('helvetica','bold'); pdf.text('Syarat & Ketentuan:', L, y); y += 4;
+    pdf.setFont('helvetica','normal'); pdf.setFontSize(8.5*s);
+    const sk = pdf.splitTextToSize(d.sk, CW); pdf.text(sk, L, y); y += sk.length*3.8 + 2;
+  }
+  y += 7;
+  sjTtd(g, y, inv ? [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']] : [['Menyetujui,', ''], ['Hormat kami,', p.penandatangan || '']]);
+  if(p.footer){
+    const n = pdf.internal.getNumberOfPages();
+    for(let i = 1; i <= n; i++){ pdf.setPage(i); pdf.setFont('helvetica','normal'); pdf.setFontSize(8); pdf.text(p.footer, L, H - B + 8); }
+  }
+  await sjSave(pdf, d, inv ? 'Invoice' : 'Penawaran');
 }
 
 async function generateUjiCetakPdf(typeKey){
