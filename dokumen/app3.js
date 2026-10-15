@@ -900,7 +900,7 @@ async function generateKotakPdf(typeKey, d){
   let y = await sjKop(g, p, inv ? 'INVOICE' : 'PENAWARAN HARGA', '');
   const gap = 5, bw = (CW - gap) / 2;
   const kiri = [['Nama', d.kepada || pel.nama || '-'], ['Alamat', pel.alamat || '-'], ['Telepon', pel.telepon || '-']];
-  const kanan = [['Nomor', d.nomor || '-'], ...(d.noPO ? [['No. PO', d.noPO]] : []), ['Tanggal', fmtTanggalIndo(d.tanggal)]];
+  const kanan = [['Nomor', d.nomor || '-'], ...(d.noPO && inv ? [['No. PO', d.noPO]] : []), ['Tanggal', fmtTanggalIndo(d.tanggal)]];
   if(inv) kanan.push(['Jatuh tempo', d.jatuhTempo ? fmtTanggalIndo(d.jatuhTempo) : '-']);
   else { kanan.push(['Berlaku s.d.', d.masaBerlakuSampai ? fmtTanggalIndo(d.masaBerlakuSampai) : '-']); if(d.perihal) kanan.push(['Perihal', d.perihal]); }
   const h1 = sjInfoBox(g, L, y, bw, inv ? 'Customer' : 'Kepada Yth', kiri);
