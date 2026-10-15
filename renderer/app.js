@@ -433,64 +433,67 @@ $('#btnBukaSemua').onclick = async () => {
   for (const a of list) { openAcc(a); await wait(900); }
 };
 $('#btnDokumen').onclick = async () => { if (!Team.canDokumen) return; await dokCfgSinkron(); window.api.openDokumen(); };
-/* Tombol Keuangan (Owner) & Gudang (semua anggota tim): aplikasi Lovable dibuka di jendela Olelaa Akun.
-   Alamat Keuangan disimpan di komputer ini saja. Alamat Gudang diisi Owner sekali lalu dibagikan lewat Mode tim. */
-const KEU_KEY = 'link-keuangan', GDG_KEY = 'link-gudang';
+/* Tombol Keuangan (Owner + staff divisi Keuangan) & Gudang (semua anggota tim): aplikasi Lovable dibuka di jendela Olelaa Akun.
+   Alamat diisi Owner sekali lalu dibagikan lewat Mode tim (oa_pengaturan). Login tetap di aplikasinya masing-masing. */
+const WEB = {
+  keuangan: { lsKey: 'link-keuangan', kunci: 'link_keuangan', nama: 'OlelaaKeuangan', label: 'Keuangan',
+    hint: 'Tempel alamat web OlelaaKeuangan (yang biasa dibuka di browser). Setelah disimpan, tombol Keuangan di komputer staff divisi Keuangan ikut memakai alamat ini.' },
+  gudang: { lsKey: 'link-gudang', kunci: 'link_gudang', nama: 'OlelaaGudang', label: 'Gudang',
+    hint: 'Tempel alamat web OlelaaGudang (yang biasa dibuka di browser). Setelah disimpan, tombol Gudang di komputer staff ikut memakai alamat ini.' }
+};
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
-const keuUrl = () => lsGet(KEU_KEY);
 let webJenis = 'keuangan';
 function keuDialog(jenis = 'keuangan') {
-  webJenis = jenis;
-  const gdg = jenis === 'gudang';
-  $('#keuJudul').textContent = gdg ? 'Alamat OlelaaGudang' : 'Alamat OlelaaKeuangan';
-  $('#keuHint').textContent = gdg
-    ? 'Tempel alamat web OlelaaGudang (yang biasa dibuka di browser). Setelah disimpan, tombol Gudang di komputer staff ikut memakai alamat ini.'
-    : 'Tempel alamat web OlelaaKeuangan (yang biasa Mas buka di browser). Disimpan di komputer ini saja dan hanya tombolnya terlihat oleh Owner.';
-  $('#formKeu').url.value = lsGet(gdg ? GDG_KEY : KEU_KEY);
+  webJenis = jenis; const c = WEB[jenis];
+  $('#keuJudul').textContent = 'Alamat ' + c.nama;
+  $('#keuHint').textContent = c.hint;
+  $('#formKeu').url.value = lsGet(c.lsKey);
   $('#keuErr').hidden = true;
   $('#formKeu').url.closest('label').hidden = false; $('#formKeu').querySelector('[type=submit]').hidden = false;
   $('#dlgKeu').showModal();
 }
-async function gudangUrl() {
+async function webUrl(jenis) {
+  const c = WEB[jenis];
   if (Team.connected) {
     try {
-      const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', 'link_gudang').maybeSingle();
-      const u = data && typeof data.nilai === 'string' ? data.nilai : (data?.nilai?.url || '');
-      if (u) { try { localStorage.setItem(GDG_KEY, u); } catch {} return u; }
+      const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', c.kunci).maybeSingle();
+      const u = data && typeof data.nilai === 'string' ? data.nilai : '';
+      if (u) { try { localStorage.setItem(c.lsKey, u); } catch {} return u; }
     } catch {}
   }
-  return lsGet(GDG_KEY);
+  return lsGet(c.lsKey);
 }
-$('#btnKeu').onclick = () => { const u = keuUrl(); if (u) window.api.openKeuangan(u); else keuDialog('keuangan'); };
-$('#btnKeu').oncontextmenu = (e) => { e.preventDefault(); keuDialog('keuangan'); };
-$('#btnGudang').onclick = async () => {
-  const u = await gudangUrl();
-  if (u) return window.api.openWeb('gudang', u);
-  if (Team.isOwner) return keuDialog('gudang');
-  keuDialog('gudang');
-  $('#keuJudul').textContent = 'Alamat Gudang belum diisi';
-  $('#keuHint').textContent = 'Minta Owner membuka Olelaa Akun, klik kanan tombol Gudang, lalu tempel alamat OlelaaGudang. Setelah itu tombol ini langsung bisa dipakai.';
+async function bukaWebTombol(jenis) {
+  const u = await webUrl(jenis);
+  if (u) {
+    // alamat lama yang baru tersimpan di komputer Owner ikut dibagikan ke tim
+    if (Team.connected && Team.isOwner) { try { await Team.from('oa_pengaturan').upsert({ kunci: WEB[jenis].kunci, nilai: u, updated_at: new Date().toISOString() }); } catch {} }
+    return window.api.openWeb(jenis, u);
+  }
+  if (Team.isOwner || !Team.connected) return keuDialog(jenis);
+  keuDialog(jenis);
+  $('#keuJudul').textContent = `Alamat ${WEB[jenis].label} belum diisi`;
+  $('#keuHint').textContent = `Minta Owner membuka Olelaa Akun, klik kanan tombol ${WEB[jenis].label}, lalu tempel alamat ${WEB[jenis].nama}. Setelah itu tombol ini langsung bisa dipakai.`;
   $('#formKeu').url.closest('label').hidden = true; $('#formKeu').querySelector('[type=submit]').hidden = true;
-};
-$('#btnGudang').oncontextmenu = (e) => { e.preventDefault(); if (Team.isOwner) keuDialog('gudang'); };
+}
+['keuangan', 'gudang'].forEach((j) => {
+  const b = $(j === 'keuangan' ? '#btnKeu' : '#btnGudang');
+  b.onclick = () => bukaWebTombol(j);
+  b.oncontextmenu = (e) => { e.preventDefault(); if (Team.isOwner || !Team.connected) keuDialog(j); };
+});
 $('#keuBatal').onclick = () => $('#dlgKeu').close();
 $('#formKeu').onsubmit = async (e) => {
   e.preventDefault();
   const u = $('#formKeu').url.value.trim();
   let ok = false; try { ok = new URL(u).protocol === 'https:'; } catch {}
   if (!ok) { $('#keuErr').textContent = 'Alamat harus diawali https://'; $('#keuErr').hidden = false; return; }
-  if (webJenis === 'gudang') {
-    try { localStorage.setItem(GDG_KEY, u); } catch {}
-    if (Team.connected && Team.isOwner) {
-      try { await Team.from('oa_pengaturan').upsert({ kunci: 'link_gudang', nilai: u, updated_at: new Date().toISOString() }); } catch {}
-    }
-    $('#dlgKeu').close();
-    window.api.openWeb('gudang', u);
-    return;
+  const c = WEB[webJenis];
+  try { localStorage.setItem(c.lsKey, u); } catch {}
+  if (Team.connected && Team.isOwner) {
+    try { await Team.from('oa_pengaturan').upsert({ kunci: c.kunci, nilai: u, updated_at: new Date().toISOString() }); } catch {}
   }
-  try { localStorage.setItem(KEU_KEY, u); } catch {}
   $('#dlgKeu').close();
-  window.api.openKeuangan(u);
+  window.api.openWeb(webJenis, u);
 };
 $('#btnTutupSemua').onclick = () => accounts.forEach((a) => window.api.close(a.id));
 

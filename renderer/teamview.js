@@ -20,7 +20,7 @@ function paintTimButton() {
   if (!Team.isManager && document.body.dataset.view === 'tim') applyView('kantor');
   paintKantorSeg();
   $('#btnDokumen').hidden = !Team.canDokumen;
-  $('#btnKeu').hidden = !(Team.connected && Team.isOwner);
+  $('#btnKeu').hidden = !(Team.connected && (Team.isOwner || /^keuangan$/i.test(Team.profile?.divisi || '')));
   $('#btnGudang').hidden = !Team.connected;
 }
 
