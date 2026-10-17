@@ -6,9 +6,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#11141b">
 <title>Pantau Tim Olelaa</title>
+<link rel="stylesheet" href="kantor.css">
 <style>
 :root {
   --bg: #f3f4f7; --card: #ffffff; --line: #e3e6ec; --ink: #161a22; --ink2: #4b5363; --muted: #7a8293;
+  --accent: #2563eb; --accent-btn: #2563eb; --on-accent: #fff; --radius: 14px;
   --brand: #2563eb; --ok: #16a34a; --warn: #d97706; --err: #dc2626; --off: #9aa1ad; --chip: #eef1f6;
 }
 @media (prefers-color-scheme: dark) {
@@ -76,6 +78,16 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 .bar select { margin: 0; flex: 1; min-height: 38px; padding: 6px 10px; }
 .foot { margin-top: 22px; display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
 [hidden] { display: none !important; }
+/* kantor versi HP */
+.kantor { margin: 0 -16px 4px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.kantor.besar .o-room { width: 190%; }
+.kantor .o-room { width: 100%; min-width: 0; border-radius: 0; border-left: 0; border-right: 0; }
+.kantor .o-tag { font-size: 9px; max-width: 92px; padding: 1px 5px; }
+.kantor .o-bubble { font-size: 9.5px; max-width: 150px; }
+.kantor .o-legend { left: 6px; bottom: 6px; }
+.kantor .o-legend span { font-size: 9.5px; padding: 2px 6px; }
+.kantor .empty { padding: 30px 16px; text-align: center; }
+@media (min-width: 700px) { .kantor { margin: 0 0 4px; } .kantor .o-room { border-radius: 14px; border: 1px solid var(--line); } }
 @media (max-width: 380px) { .sum { grid-template-columns: repeat(2, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .feed li.baru { animation: none; } }
 </style>
@@ -115,6 +127,9 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
       <div><b id="sDok">0</b><span>Aksi dokumen</span></div>
     </div>
 
+    <h2>Kantor <small>ketuk karakter untuk detail</small><button type="button" class="btn sm" id="bZoom" style="margin-left:auto" aria-pressed="false">Perbesar</button></h2>
+    <div class="kantor" id="kantor"></div>
+
     <h2>Staff <small id="staffInfo"></small></h2>
     <div class="staff" id="staffList"></div>
 
@@ -129,15 +144,18 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 </div>
 
 <script src="supabase.js"></script>
+<script src="office.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
+  const Kantor = Office2D;
   const ONLINE_MS = 3 * 60 * 1000;
   const CFG_KEY = 'pantau-cfg';
   const PLAT = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', lainnya: 'Lainnya' };
   const LABEL = { aktif: 'Sedang kerja', jeda: 'Online, belum buka akun', error: 'Ada error', mati: 'Offline' };
   const AKUN_LABEL = { aktif: 'aktif', memuat: 'memuat', jeda: 'jeda', error: 'error', mati: 'tutup' };
+  const DIV_COLORS = { HRD: '#8b5cf6', Admin: '#3b82f6', Gudang: '#d97706', Konten: '#e0457b', CS: '#10a37f', Keuangan: '#0ea5b7', Lainnya: '#8a92a3' };
   const DOT = { aktif: 'var(--ok)', jeda: 'var(--warn)', error: 'var(--err)', mati: 'var(--off)' };
   const CHARS = ['employee-1', 'employee-3', 'dev-1', 'dev-2', 'frontend-dev-1', 'explore-1', 'security-audit-1'];
   const COWOK = ['employee-1', 'employee-3', 'dev-1', 'explore-1'];
@@ -264,7 +282,7 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
       ]);
       if (!s.error) { staff.clear(); s.data.forEach((r) => staff.set(r.user_id, r)); }
       if (!st.error) { status.clear(); st.data.forEach((r) => status.set(r.id, r)); }
-      if (!a.error) a.data.forEach((r) => tambahAkt(r, false));
+      if (!a.error) a.data.forEach((r) => { if (tambahAkt(r, false)) gerak(r); });
       gambar();
     } catch { /* coba lagi di putaran berikutnya */ }
   }
@@ -279,7 +297,7 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_status' }, (p) => {
         if (p.eventType === 'DELETE') status.delete(p.old.id); else status.set(p.new.id, p.new); gambar();
       })
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'oa_aktivitas' }, (p) => { tambahAkt(p.new, true); gambar(); })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'oa_aktivitas' }, (p) => { if (tambahAkt(p.new, true)) gerak(p.new); gambar(); })
       .subscribe((s) => setLive(s === 'SUBSCRIBED', s === 'SUBSCRIBED' ? 'Langsung' : 'Diperbarui tiap 20 detik'));
   }
   function setLive(on, t) { const l = $('#live'); l.classList.toggle('on', on); l.querySelector('em').textContent = t; }
@@ -289,6 +307,13 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
     if (!r || seen.has(r.id)) return;
     seen.add(r.id); akt.push(r); if (live) baruId = r.id;
     if (akt.length > 3000) akt.splice(0, akt.length - 3000);
+    return true;
+  }
+  // karakter berjalan ke tempat aksinya: posting -> studio upload, dokumen -> printer, komen -> papan tugas
+  function gerak(r) {
+    if (!Kantor.has(r.staff_id)) return;
+    const st = r.pos === 'kirim' && r.akun_nama !== 'Dokumen Penjualan' ? 'upload' : r.pos;
+    Kantor.pulse(r.staff_id, { label: `${r.akun_nama}: ${r.aksi}`, kind: 'ok', st });
   }
 
   /* ---------- hitungan ---------- */
@@ -322,6 +347,7 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
     $('#sOnline').textContent = online + '/' + list.length;
     $('#sPost').textContent = tot.post; $('#sBalas').textContent = tot.balas; $('#sDok').textContent = tot.dok;
     $('#staffInfo').textContent = online + ' online';
+    gambarKantor(list.map((x) => x.s));
 
     $('#staffList').innerHTML = list.length ? list.map(({ s, st }) => {
       const accs = [...status.values()].filter((r) => r.staff_id === s.user_id)
@@ -354,6 +380,19 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
     $('#feed').innerHTML = rows.length ? rows.map((r) => baris(r, true)).join('') : '<li class="empty" style="display:block">Belum ada aktivitas hari ini.</li>';
     baruId = null;
   }
+  let kantorKunci = '';
+  function gambarKantor(ss) {
+    const kunci = ss.map((s) => [s.user_id, s.nama, s.divisi, s.karakter].join('~')).sort().join('|');
+    if (kunci !== kantorKunci) {
+      kantorKunci = kunci;
+      const people = ss.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya', karakter: s.karakter || null }));
+      Kantor.mount($('#kantor'), people, {
+        colors: DIV_COLORS, statusOf: statusStaff, all: people, onLayout: () => {},
+        emptyHTML: '<p class="empty">Belum ada staff yang terhubung ke Mode tim.</p>',
+        onClick: (id) => { openId = id; gambar(); const el = document.querySelector('.st[data-id="' + CSS.escape(id) + '"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      });
+    } else ss.forEach((s) => { if (Kantor.has(s.user_id)) Kantor.setStatus(s.user_id, statusStaff(s.user_id)); });
+  }
   function baris(r, nama) {
     const s = staff.get(r.staff_id);
     return `<li class="${r.id === baruId ? 'baru' : ''}"><time>${jam(r.created_at)}</time><div>${nama ? `<b>${esc(s ? s.nama : 'Staff')}</b> · ` : ''}<span>${esc(r.akun_nama)}</span><p>${esc(r.aksi)}</p></div></li>`;
@@ -363,12 +402,17 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
     const id = b.parentElement.dataset.id; openId = openId === id ? null : id; gambar();
   });
   $('#fStaff').addEventListener('change', gambar);
+  $('#bZoom').onclick = () => {
+    const k = $('#kantor'), on = !k.classList.contains('besar');
+    k.classList.toggle('besar', on); $('#bZoom').textContent = on ? 'Perkecil' : 'Perbesar'; $('#bZoom').setAttribute('aria-pressed', on);
+    if (on) k.scrollLeft = k.scrollWidth * 0.12;
+  };
 
   $('#bKeluar').onclick = async () => {
     clearInterval(poll); clearInterval(tick);
     if (chan) { sb.removeChannel(chan); chan = null; }
     try { await sb.auth.signOut(); } catch {}
-    me = null; staff.clear(); status.clear(); akt.length = 0; seen.clear();
+    me = null; staff.clear(); status.clear(); akt.length = 0; seen.clear(); kantorKunci = ''; $('#kantor').innerHTML = '';
     tampilLogin('');
   };
 
