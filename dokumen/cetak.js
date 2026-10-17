@@ -46,17 +46,28 @@ async function cetakBlob(blob, nama){
       const page = await doc.getPage(i);
       const vp1 = page.getViewport({ scale: 1 });
       if(!ukuran) ukuran = { w: vp1.width * 25.4 / 72, h: vp1.height * 25.4 / 72 };
-      // Digambar sebagai gambar resolusi tinggi (300 dpi) dengan mesin yang sama seperti tombol Lihat,
-      // supaya hasil cetak sama persis dengan tampilan (cara vektor/SVG sebelumnya bisa miring di Windows).
-      const vp = page.getViewport({ scale: 300 / 72 });
-      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      const cx = c.getContext('2d');
-      cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
-      await page.render({ canvasContext: cx, viewport: vp }).promise;
-      let dm = false; try{ dm = localStorage.getItem('dpo_dotmatrix') === '1'; }catch(x){}
-      if(dm) tegaskan(cx, c.width, c.height);   // mode dot matrix: hitam-putih murni
-      const el = document.createElement('img'); el.src = c.toDataURL('image/png'); el.alt = 'Halaman ' + i; el.classList.add('hal');
-      c.width = c.height = 0;
+      // Utamakan VEKTOR (teks & garis asli, bukan gambar): printer dot matrix mencetaknya setajam "unduh lalu cetak PDF".
+      // Gambar (raster) dipakai hanya kalau vektor gagal; abu-abu di tepi huruf dibuang supaya tidak buram.
+      let el = null;
+      try{
+        if(lib.SVGGraphics){
+          const ops = await page.getOperatorList();
+          const g = new lib.SVGGraphics(page.commonObjs, page.objs);
+          g.embedFonts = true;
+          el = await g.getSVG(ops, vp1);
+          el.classList.add('hal');
+        }
+      }catch(e){ console.warn('svg gagal, pakai gambar', e); el = null; }
+      if(!el){
+        const vp = page.getViewport({ scale: 300 / 72 });
+        const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        const cx = c.getContext('2d');
+        cx.fillStyle = '#fff'; cx.fillRect(0, 0, c.width, c.height);
+        await page.render({ canvasContext: cx, viewport: vp }).promise;
+        tegaskan(cx, c.width, c.height);
+        el = document.createElement('img'); el.src = c.toDataURL('image/png'); el.alt = 'Halaman ' + i; el.classList.add('hal');
+        c.width = c.height = 0;
+      }
       area.appendChild(el);
     }
     // ukuran kertas mengikuti dokumen (A4 / A5 / custom), tanpa margin tambahan dari browser
