@@ -111,7 +111,9 @@ function render() {
   const emptyHTML = accounts.length
     ? '<div class="empty"><b>Tidak ada akun di saringan ini</b>Pilih saringan lain di atas, atau tambah akun baru.</div>'
     : '<div class="empty"><b>Belum ada akun</b>Klik "+ Tambah akun" untuk mulai. Tiap akun punya login sendiri, tidak saling tercampur.</div>';
-  Office.mount($('#office'), list, {
+  // di komputer staff, semua karyawan di "Akun saya" memakai karakter staff itu (cowok/cewek) yang diatur Owner
+  const kar = (typeof Team === 'object' && Team.connected && Team.profile?.karakter) || null;
+  Office.mount($('#office'), kar ? list.map((a) => ({ ...a, karakter: a.karakter || kar })) : list, {
     colors: COLORS, statusOf: (id) => st(id).status, onClick: openLive, emptyHTML, all: accounts,
     onLayout: (l) => { window.api.saveLayout(l); render(); }
   });

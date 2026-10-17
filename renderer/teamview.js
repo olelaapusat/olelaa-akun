@@ -356,9 +356,12 @@ $('#viewSeg').addEventListener('click', (e) => { if (e.target.dataset.v === 'tim
 $('#filters').addEventListener('click', (e) => { if (e.target.dataset.f && document.body.dataset.view === 'tim') { floor = 0; renderTeam(); } });
 
 // Tunggu semua skrip termuat (termasuk tugas.js) dan akun lokal siap, baru sambung ke Supabase.
+let lastKar = null;
 window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init({
   onChange: async () => {
     paintTimButton();
+    const kar = Team.connected ? Team.profile?.karakter || null : null;
+    if (kar !== lastKar) { lastKar = kar; if (typeof render === 'function') render(); }
     paintDuty();
     if (Team.connected) await Team.syncAll(accounts, (id) => st(id).status);
     if (Team.connected && typeof DOK_ACC === 'object') Team.sendStatus(DOK_ACC, dokOpen ? 'aktif' : 'mati', true);

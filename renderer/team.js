@@ -202,6 +202,7 @@ const Team = (() => {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_staff' }, (p) => {
           if (p.eventType === 'DELETE') staff.delete(p.old.user_id); else staff.set(p.new.user_id, p.new);
           if (p.new?.user_id === user.id && p.new.peran !== profile.peran) { profile = p.new; start(); onChange(); }
+          else if (p.new?.user_id === user.id && p.new.karakter !== profile.karakter) { profile = p.new; onChange(); }
           onRemote({ type: 'staff' });
         })
         .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_status' }, (p) => {
@@ -213,7 +214,7 @@ const Team = (() => {
       // staff: ikuti perubahan profil sendiri (misalnya diangkat jadi Ketua)
       chan = chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'oa_staff', filter: `user_id=eq.${user.id}` }, (p) => {
         if (p.new.peran !== profile.peran) { profile = p.new; start(); onChange(); }
-        else if (p.new.akses_dokumen !== profile.akses_dokumen) { profile = p.new; onChange(); }
+        else if (p.new.akses_dokumen !== profile.akses_dokumen || p.new.karakter !== profile.karakter) { profile = p.new; onChange(); }
       });
     }
     chan.subscribe((st) => { rtStatus = st; });
@@ -250,7 +251,13 @@ const Team = (() => {
     try {
       await loadTugas();
       onRemote({ type: 'konten' });
-      if (!isMgr()) { onRemote({ type: 'tugas' }); return; }
+      if (!isMgr()) {
+        onRemote({ type: 'tugas' });
+        // cadangan kalau siaran langsung tidak sampai: karakter kantor yang diatur Owner
+        const me = await sb.from('oa_staff').select('karakter').eq('user_id', user.id).maybeSingle();
+        if (!me.error && me.data && (me.data.karakter || null) !== (profile.karakter || null)) { profile = { ...profile, karakter: me.data.karakter }; onChange(); }
+        return;
+      }
       const since = lastAktAt || new Date(Date.now() - 3600e3).toISOString();
       const [s, st, ak] = await Promise.all([
         sb.from('oa_staff').select('*'),
