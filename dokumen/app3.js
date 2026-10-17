@@ -1102,10 +1102,20 @@ function handleModalClick(e){
 const SETUP_KEYS = ['apiKey','authDomain','projectId','storageBucket','messagingSenderId','appId'];
 function parseConnectionText(text){
   const out = {};
-  const t = String(text||'').trim();
-  // 1) kode koneksi (base64 JSON) dari tombol "Salin Kode Koneksi"
-  if(/^DPO1:/.test(t)){
-    try{ const j = JSON.parse(decodeURIComponent(escape(atob(t.slice(5).trim())))); SETUP_KEYS.forEach(k=>{ if(j[k]) out[k]=String(j[k]); }); return out; }catch(e){}
+  // buang karakter tak terlihat yang sering ikut saat menyalin dari WhatsApp
+  const t = String(text||'').replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF]/g, '').trim();
+  // 1) kode koneksi (base64 JSON) dari tombol "Salin Kode Koneksi"; boleh ada teks lain di sekitarnya
+  //    (mis. jam & nama pengirim WhatsApp) dan boleh terpotong baris/spasi
+  const m1 = t.match(/DPO1\s*:\s*([A-Za-z0-9+/=\s]+)/i);
+  if(m1){
+    try{
+      let b = m1[1].replace(/\s+/g, '');
+      b = b.slice(0, b.length - (b.length % 4 === 1 ? 1 : 0));
+      while(b.length % 4) b += '=';
+      const j = JSON.parse(decodeURIComponent(escape(atob(b))));
+      SETUP_KEYS.forEach(k=>{ if(j[k]) out[k]=String(j[k]); });
+      if(Object.keys(out).length) return out;
+    }catch(e){}
   }
   // 2) potongan kode firebaseConfig / JSON biasa
   SETUP_KEYS.forEach(k=>{
@@ -1120,6 +1130,7 @@ function applySetupPaste(text){
   SETUP_KEYS.forEach(k=>{ if(found[k]){ const el = document.getElementById('su_'+k); if(el){ el.value = found[k]; n++; } } });
   const sig = SETUP_KEYS.map(k=>found[k]||'').join('|');
   if(n && sig !== applySetupPaste._last){ applySetupPaste._last = sig; D.showToast(n+' kolom terisi otomatis.', 'ok'); }
+  else if(!n && String(text||'').trim().length > 20) D.showToast('Kode belum terbaca. Pastikan yang disalin lengkap, diawali DPO1: sampai huruf terakhir.', 'err');
 }
 async function copyConnectionCode(){
   const cfg = window.__dpoFirebase && window.__dpoFirebase.getSavedConfig();
