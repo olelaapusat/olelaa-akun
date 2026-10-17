@@ -1,6 +1,6 @@
 const COLORS = {
   tiktok: '#25c2d6', tiktokshop: '#ff3b6b', shopee: '#ee4d2d', instagram: '#d6409f',
-  facebook: '#3b82f6', whatsapp: '#25b85a', lainnya: '#8a92a3'
+  facebook: '#3b82f6', whatsapp: '#25b85a', gmail: '#ea4335', lainnya: '#8a92a3'
 };
 const STATUS_LABEL = { mati: 'Mati', memuat: 'Memuat', aktif: 'Aktif', error: 'Error', jeda: 'Jeda' };
 const STATIONS = ['buka', 'komen', 'reaksi', 'ketik', 'kirim'];

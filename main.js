@@ -34,6 +34,12 @@ const PLATFORMS = {
   whatsapp: { name: 'WhatsApp Web', url: 'https://web.whatsapp.com/', shortcuts: [
     ['Chat', 'https://web.whatsapp.com/']
   ] },
+  gmail: { name: 'Gmail', url: 'https://mail.google.com/', shortcuts: [
+    ['Kotak masuk', 'https://mail.google.com/mail/u/0/#inbox'],
+    ['Tulis email', 'https://mail.google.com/mail/u/0/#inbox?compose=new'],
+    ['Akun Google', 'https://myaccount.google.com/'],
+    ['Buat akun baru', 'https://accounts.google.com/signup']
+  ] },
   lainnya: { name: 'Lainnya', url: 'https://www.google.com/', shortcuts: [] }
 };
 
