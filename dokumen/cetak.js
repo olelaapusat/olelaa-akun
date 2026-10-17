@@ -55,7 +55,11 @@ async function cetakBlob(blob, nama){
     // ukuran kertas mengikuti dokumen (A4 / A5 / custom), tanpa margin tambahan dari browser
     let st = document.getElementById('cetakUkuran');
     if(!st){ st = document.createElement('style'); st.id = 'cetakUkuran'; document.head.appendChild(st); }
-    st.textContent = `@page { size: ${ukuran.w.toFixed(1)}mm ${ukuran.h.toFixed(1)}mm; margin: 0; } #cetakArea .hal { width: ${ukuran.w.toFixed(1)}mm !important; height: ${ukuran.h.toFixed(1)}mm !important; }`;
+    // ukuran baku (A4/A5) dikirim dengan namanya: ukuran "custom" membuat sebagian driver printer menggeser/memiringkan hasil
+    const dekat = (a, b) => Math.abs(a - b) < 1.5;
+    const kertas = dekat(ukuran.w, 210) && dekat(ukuran.h, 297) ? 'A4' : dekat(ukuran.w, 148) && dekat(ukuran.h, 210) ? 'A5' : '';
+    const pw = kertas === 'A4' ? 210 : kertas === 'A5' ? 148 : ukuran.w, ph = kertas === 'A4' ? 297 : kertas === 'A5' ? 210 : ukuran.h;
+    st.textContent = `@page { size: ${kertas ? kertas + ' portrait' : pw.toFixed(1) + 'mm ' + ph.toFixed(1) + 'mm'}; margin: 0; } #cetakArea .hal { width: ${pw}mm !important; height: ${ph}mm !important; }`;
     document.body.appendChild(area);
     await Promise.all([...area.querySelectorAll('img.hal')].map(im => im.decode ? im.decode().catch(()=>{}) : null));
     const milikIni = area;
@@ -63,7 +67,7 @@ async function cetakBlob(blob, nama){
     if(printer && window.olelaaCetak){
       try{ if(document.fonts && document.fonts.ready) await document.fonts.ready; }catch(x){}
       D.showToast('Mengirim ke ' + printer + '…', 'ok');
-      const r = await window.olelaaCetak.cetak({ printer, w: ukuran.w, h: ukuran.h });
+      const r = await window.olelaaCetak.cetak({ printer, w: pw, h: ph, kertas });
       setTimeout(() => { milikIni.remove(); }, 500);
       if(r && r.ok) D.showToast('Terkirim ke ' + printer + '.', 'ok');
       else if(r && r.alasan === 'printer-hilang') D.showToast('Printer "' + printer + '" tidak ditemukan. Nyalakan printernya atau pilih ulang di samping tombol Cetak.', 'err');

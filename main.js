@@ -517,7 +517,7 @@ ipcMain.handle('dok:cetak', async (e, o) => {
   const mm = (v, min, max) => Math.round(Math.min(max, Math.max(min, Number(v) || 0)) * 1000);
   return new Promise((ok) => {
     e.sender.print({ silent: true, deviceName: nama, printBackground: true, margins: { marginType: 'none' }, copies: 1,
-      pageSize: { width: mm(o.w, 50, 600), height: mm(o.h, 50, 900) } },
+      landscape: false, pageSize: ['A4', 'A5'].includes(o?.kertas) ? o.kertas : { width: mm(o.w, 50, 600), height: mm(o.h, 50, 900) } },
     (sukses, alasan) => ok({ ok: !!sukses, alasan: sukses ? '' : String(alasan || 'gagal') }));
   });
 });
