@@ -403,7 +403,33 @@ async function assetUrlToDataUrl(url){
     reader.onload = ()=>resolve(reader.result);
     reader.onerror = reject;
     reader.readAsDataURL(blob);
-  });
+  }).then(u => modeDotMatrix() ? logoHitamPutih(u) : u);
+}
+/* Mode dot matrix: logo diubah jadi hitam-putih murni (tanpa abu-abu/warna), ukurannya pas untuk printer jarum.
+   Abu-abu & warna pada logo dicetak printer dot matrix sebagai titik-titik acak, jadi kelihatan buram. */
+async function logoHitamPutih(dataUrl){
+  try{
+    const im = new Image(); im.src = dataUrl; await im.decode();
+    const skala = Math.min(1, 360 / Math.max(im.naturalWidth, im.naturalHeight));
+    const w = Math.max(1, Math.round(im.naturalWidth * skala)), h = Math.max(1, Math.round(im.naturalHeight * skala));
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+    cx.imageSmoothingQuality = 'high'; cx.drawImage(im, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h), a = d.data, n = w * h, lum = new Uint8Array(n), hist = new Array(256).fill(0);
+    for(let i = 0; i < n; i++){ const v = Math.round(a[i*4]*0.299 + a[i*4+1]*0.587 + a[i*4+2]*0.114); lum[i] = v; hist[v]++; }
+    // batas hitam/putih dipilih otomatis (metode Otsu), supaya logo berwarna terang pun tetap tercetak
+    let total = 0; for(let t = 0; t < 256; t++) total += t * hist[t];
+    let wB = 0, sumB = 0, best = 0, batas = 128;
+    for(let t = 0; t < 256; t++){
+      wB += hist[t]; if(!wB) continue; const wF = n - wB; if(!wF) break;
+      sumB += t * hist[t]; const mB = sumB / wB, mF = (total - sumB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+      if(v > best){ best = v; batas = t; }
+    }
+    if(batas > 235) batas = 200;   // logo hampir putih semua: jangan sampai hilang
+    for(let i = 0; i < n; i++){ const v = lum[i] <= batas ? 0 : 255; a[i*4] = a[i*4+1] = a[i*4+2] = v; a[i*4+3] = 255; }
+    cx.putImageData(d, 0, 0);
+    return c.toDataURL('image/png');
+  }catch(e){ return dataUrl; }
 }
 
 // ukuran kertas: A4, A5, atau kertas sambung dot matrix 9,5 x 11 inci (241,3 x 279,4 mm)
