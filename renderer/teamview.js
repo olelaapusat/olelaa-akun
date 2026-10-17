@@ -71,6 +71,7 @@ function paintTimDialog() {
     $('#timNama').textContent = p.nama;
     $('#timRole').textContent = ` · ${peranLabel()} · Divisi ${p.divisi || 'Lainnya'} · ${Team.email}`;
     hrdIzinReset();
+    $('#timHpRow').hidden = !Team.isOwner;
     $('#timDesc').textContent = Team.isManager
       ? `Terhubung sebagai ${peranLabel()}. Buka tampilan "Tim" untuk melihat semua staff per lantai dan membagi tugas balas komentar.`
       : 'Terhubung. Status akun dan aksi di aplikasi ini (Suka, Komen, Kirim, dll.) otomatis tampil di kantor Owner. Isi chat dan komentar tidak pernah dikirim.';
@@ -79,6 +80,13 @@ function paintTimDialog() {
 
 $('#btnTim').onclick = () => { paintTimDialog(); dlgTim.showModal(); };
 $('#timTutup').onclick = () => dlgTim.close();
+// kode koneksi untuk halaman Pantau Tim di HP (alamat Supabase + kunci anon publik; kata sandi tidak ikut)
+$('#timKodeHp').onclick = async () => {
+  const c = Team.cfg; if (!c?.url || !c?.key) return timErr('Koneksi belum tersimpan.');
+  const kode = 'OAT1:' + btoa(unescape(encodeURIComponent(JSON.stringify({ url: c.url, key: c.key }))));
+  try { await navigator.clipboard.writeText(kode); $('#timKodeHp').textContent = 'Tersalin. Kirim ke WhatsApp-mu sendiri'; setTimeout(() => { $('#timKodeHp').textContent = 'Salin kode Pantau Tim (HP)'; }, 4000); }
+  catch { timErr('Gagal menyalin. Coba lagi.'); }
+};
 $('#timKeluar').onclick = async () => {
   if (!confirm('Keluar dari Mode tim? Aktivitas aplikasi ini berhenti dikirim ke kantor Owner.')) return;
   await Team.logout();
