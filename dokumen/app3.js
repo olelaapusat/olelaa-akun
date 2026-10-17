@@ -251,6 +251,7 @@ function marginBlock(typeKey, label){
           <select id="s_margin_${typeKey}_ukuran">
             <option value="a4" ${m.ukuran==='a4'?'selected':''}>A4 (default)</option>
             <option value="a5" ${m.ukuran==='a5'?'selected':''}>A5</option>
+            <option value="cf" ${m.ukuran==='cf'?'selected':''}>Kertas sambung 9,5 x 11 inci (dot matrix)</option>
           </select>
         </label>
       </div>
@@ -335,7 +336,7 @@ function renderUjiCetakModule(){
   const type = App._ujiCetakType && DOC_TYPES[App._ujiCetakType] ? App._ujiCetakType : 'penawaran';
   App._ujiCetakType = type;
   const m = (App.settings.margin||{})[type] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
-  const dims = m.ukuran==='a5' ? {w:148,h:210} : {w:210,h:297};
+  const dims = m.ukuran==='a5' ? {w:148,h:210} : m.ukuran==='cf' ? {w:241.3,h:279.4} : {w:210,h:297};
   const scale = 1.15;
   return `
     <div class="panel">
@@ -405,6 +406,8 @@ async function assetUrlToDataUrl(url){
   });
 }
 
+// ukuran kertas: A4, A5, atau kertas sambung dot matrix 9,5 x 11 inci (241,3 x 279,4 mm)
+function formatKertas(u){ return u==='a5' ? 'a5' : u==='cf' ? [241.3, 279.4] : 'a4'; }
 function pdfLibsReady(){ return !!(window.jspdf && window.jspdf.jsPDF); }
 
 /* Mode printer dot matrix (mis. Epson LX-310), disimpan per komputer.
@@ -448,7 +451,7 @@ async function generateDocPdf(typeKey, id){
   if(typeKey==='invoice' || typeKey==='penawaran') return generateKotakPdf(typeKey, d);
   const cfg = DOC_TYPES[typeKey];
   const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
-  const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
+  const format = formatKertas(marginSet.ukuran);
   const { jsPDF } = window.jspdf;
   const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const pageW = pdf.internal.pageSize.getWidth();
@@ -605,7 +608,7 @@ async function generateDocPdf(typeKey, id){
    paragraf pembuka, tabel barang, lalu tanda tangan Supir (kiri) dan Hormat kami (kanan). */
 async function generateSuratJalanPdf(d){
   const marginSet = (App.settings.margin||{}).suratjalan || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
-  const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
+  const format = formatKertas(marginSet.ukuran);
   const small = format==='a5';
   const { jsPDF } = window.jspdf;
   const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
@@ -725,7 +728,7 @@ async function generateSuratJalanPdf(d){
    dua kotak info sejajar, tabel barang bergaris, lalu kolom tanda tangan yang sama lebar. */
 function sjPage(jenis){
   const m = (App.settings.margin||{})[jenis || 'suratjalan'] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
-  const format = m.ukuran==='a5' ? 'a5' : 'a4';
+  const format = formatKertas(m.ukuran);
   const { jsPDF } = window.jspdf;
   const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const W = pdf.internal.pageSize.getWidth(), H = pdf.internal.pageSize.getHeight();
@@ -978,7 +981,7 @@ async function generateKotakPdf(typeKey, d){
 async function generateUjiCetakPdf(typeKey){
   if(!pdfLibsReady()){ D.showToast('Pustaka PDF belum siap, coba lagi sebentar.', 'err'); return; }
   const marginSet = (App.settings.margin||{})[typeKey] || {top:15,right:15,bottom:15,left:15,ukuran:'a4'};
-  const format = marginSet.ukuran==='a5' ? 'a5' : 'a4';
+  const format = formatKertas(marginSet.ukuran);
   const { jsPDF } = window.jspdf;
   const pdf = dmPdf(new jsPDF({unit:'mm', format, orientation:'portrait'}));
   const w = pdf.internal.pageSize.getWidth();
