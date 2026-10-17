@@ -36,6 +36,7 @@ setTimeout(() => { cfgTerakhir = ''; }, 0);
 try {
   contextBridge.exposeInMainWorld('olelaaCetak', {
     printers: () => ipcRenderer.invoke('dok:printers'),
+    bukaPdf: (data, nama) => ipcRenderer.invoke('dok:buka-pdf', data, String(nama || '')),
     cetak: (o) => ipcRenderer.invoke('dok:cetak', { printer: String(o?.printer || ''), w: Number(o?.w) || 0, h: Number(o?.h) || 0, kertas: ['A4', 'A5'].includes(o?.kertas) ? o.kertas : '' })
   });
 } catch {}

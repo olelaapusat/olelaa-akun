@@ -504,6 +504,19 @@ function bukaWeb(jenis, url) {
 }
 ipcMain.handle('keu:open', (e, url) => bukaWeb('keuangan', url));
 ipcMain.handle('web:open', (e, jenis, url) => bukaWeb(jenis === 'gudang' ? 'gudang' : 'keuangan', url));
+// Cetak lewat aplikasi PDF Windows: PDF disimpan sementara lalu dibuka di aplikasi PDF bawaan (sama seperti unduh lalu cetak)
+ipcMain.handle('dok:buka-pdf', async (e, data, nama) => {
+  if (!dokWin || e.sender !== dokWin.webContents) return 'ditolak';
+  try {
+    const buf = Buffer.from(data instanceof ArrayBuffer ? new Uint8Array(data) : data);
+    if (buf.length < 5 || buf.length > 30e6 || buf.slice(0, 5).toString() !== '%PDF-') return 'bukan-pdf';
+    const dir = path.join(app.getPath('temp'), 'OlelaaCetak');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, (String(nama || 'dokumen').replace(/[^\w.-]+/g, '_').replace(/\.pdf$/i, '').slice(0, 80) || 'dokumen') + '.pdf');
+    fs.writeFileSync(file, buf);
+    return await shell.openPath(file);   // '' = berhasil
+  } catch (err) { return 'gagal'; }
+});
 // Cetak langsung ke printer pilihan (tanpa jendela print), dari jendela Dokumen Penjualan
 ipcMain.handle('dok:printers', async (e) => {
   if (!dokWin || e.sender !== dokWin.webContents) return [];

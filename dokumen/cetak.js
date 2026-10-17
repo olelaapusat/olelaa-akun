@@ -27,6 +27,13 @@ function tegaskan(cx, w, h){
   cx.putImageData(im, 0, 0);
 }
 async function cetakBlob(blob, nama){
+  let pilihan = ''; try{ pilihan = localStorage.getItem('dpo_printer') || ''; }catch(x){}
+  if(pilihan === '__pdf__' && window.olelaaCetak && window.olelaaCetak.bukaPdf){
+    const r = await window.olelaaCetak.bukaPdf(await blob.arrayBuffer(), nama);
+    if(r === '') D.showToast('Dokumen dibuka di aplikasi PDF. Tekan Ctrl+P untuk mencetak.', 'ok');
+    else D.showToast('Aplikasi PDF tidak bisa dibuka. Pakai Unduh PDF lalu cetak dari filenya.', 'err');
+    return;
+  }
   D.showToast('Menyiapkan cetak…', 'ok');
   try{
     const lib = await muatPdfjs();
@@ -64,7 +71,7 @@ async function cetakBlob(blob, nama){
     await Promise.all([...area.querySelectorAll('img.hal')].map(im => im.decode ? im.decode().catch(()=>{}) : null));
     const milikIni = area;
     let printer = ''; try{ printer = localStorage.getItem('dpo_printer') || ''; }catch(x){}
-    if(printer && window.olelaaCetak){
+    if(printer && printer !== '__pdf__' && window.olelaaCetak){
       try{ if(document.fonts && document.fonts.ready) await document.fonts.ready; }catch(x){}
       D.showToast('Mengirim ke ' + printer + '…', 'ok');
       const r = await window.olelaaCetak.cetak({ printer, w: pw, h: ph, kertas });
@@ -105,8 +112,9 @@ async function isiPrinter(sel){
   const pilih = sel.value;
   sel.innerHTML = '';
   sel.appendChild(new Option('Cetak: tampilkan jendela print', ''));
+  if(window.olelaaCetak.bukaPdf) sel.appendChild(new Option('Cetak lewat aplikasi PDF Windows (paling mirip unduh lalu cetak)', '__pdf__'));
   list.forEach(p => { const o = new Option('Cetak langsung ke: ' + p.label + (p.utama ? ' (utama)' : ''), p.name); sel.appendChild(o); });
-  if(pilih && !list.some(p => p.name === pilih)) sel.appendChild(new Option('Cetak langsung ke: ' + pilih + ' (tidak ditemukan)', pilih));
+  if(pilih && pilih !== '__pdf__' && !list.some(p => p.name === pilih)) sel.appendChild(new Option('Cetak langsung ke: ' + pilih + ' (tidak ditemukan)', pilih));
   sel.value = pilih;
 }
 ['mousedown', 'focusin', 'touchstart'].forEach(ev => document.addEventListener(ev, (e) => {
@@ -115,7 +123,7 @@ async function isiPrinter(sel){
 document.addEventListener('change', (e) => {
   const sel = e.target.closest && e.target.closest('[data-printer-pilih]'); if(!sel) return;
   try{ localStorage.setItem('dpo_printer', sel.value); }catch(x){}
-  D.showToast(sel.value ? 'Tombol Cetak sekarang langsung ke ' + sel.value + ' (tanpa jendela print).' : 'Tombol Cetak menampilkan jendela print lagi.', 'ok');
+  D.showToast(sel.value === '__pdf__' ? 'Tombol Cetak sekarang membuka dokumen di aplikasi PDF Windows.' : sel.value ? 'Tombol Cetak sekarang langsung ke ' + sel.value + ' (tanpa jendela print).' : 'Tombol Cetak menampilkan jendela print lagi.', 'ok');
 });
 /* ---------- Lihat hasil (pratinjau) tanpa mengunduh ---------- */
 async function lihatBlob(blob, nama){
