@@ -151,6 +151,17 @@ function stopLiveView(id) {
   timers.delete(id);
 }
 
+// Halaman web kadang mencoba membuka aplikasi lain (mis. tautan bytedance:// atau tiktok:// dari TikTok Shop),
+// sehingga Windows memunculkan "You'll need a new app to open this link" terus-menerus. Ditolak diam-diam:
+// halamannya tetap lanjut versi web.
+const sesiDijaga = new WeakSet();
+function jagaSesi(ses) {
+  if (sesiDijaga.has(ses)) return;
+  sesiDijaga.add(ses);
+  ses.setPermissionRequestHandler((wc, izin, cb) => cb(izin !== 'openExternal'));
+}
+const webBiasa = (u) => /^(https?:|about:blank|blob:|data:)/i.test(u || '');
+
 function openAccount(acc) {
   const existing = wins.get(acc.id);
   if (existing && !existing.isDestroyed()) {
@@ -163,6 +174,7 @@ function openAccount(acc) {
   const partition = 'persist:akun-' + acc.id;
   const ses = session.fromPartition(partition);
   ses.setUserAgent(cleanUA());
+  jagaSesi(ses);
   sessions.set(ses.storagePath, acc.id);
   const webPreferences = { partition, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'akun-preload.js') };
 
@@ -178,8 +190,15 @@ function openAccount(acc) {
   const wc = win.webContents;
   let failed = false;
   wc.setWindowOpenHandler(({ url }) => {
+    if (!webBiasa(url)) return { action: 'deny' };   // tautan pembuka aplikasi (bytedance://, intent://, dll.)
     // Popup login (mis. Google/FB) tetap di sesi akun yang sama
     return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
+  });
+  wc.on('will-navigate', (e, url) => { if (!webBiasa(url)) e.preventDefault(); });
+  wc.on('will-frame-navigate', (e) => { if (!webBiasa(e.url)) e.preventDefault(); });
+  wc.on('did-create-window', (child) => {
+    child.webContents.on('will-navigate', (e, url) => { if (!webBiasa(url)) e.preventDefault(); });
+    child.webContents.setWindowOpenHandler(({ url }) => webBiasa(url) ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences } } : { action: 'deny' });
   });
   win.on('page-title-updated', (e, title) => {
     e.preventDefault();
@@ -489,6 +508,7 @@ function bukaWeb(jenis, url) {
   // unduhan (export Excel/PDF) masuk ke folder Downloads
   w.webContents.setUserAgent(cleanUA());                                     // Chrome biasa: Google menolak login di browser "Electron"
   if (!webSesi.has(jenis)) w.webContents.session.setUserAgent(cleanUA());
+  jagaSesi(w.webContents.session);
   if (!webSesi.has(jenis)) webSesi.add(jenis), w.webContents.session.on('will-download', (e, item) => {
     const dir = app.getPath('downloads');
     const name = item.getFilename().replace(/[\\/:*?"<>|]+/g, '_') || 'unduhan';
