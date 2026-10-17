@@ -56,10 +56,6 @@ function makeOffice() {
   const STUDIO_SVG = `<svg viewBox="0 0 224 252" preserveAspectRatio="none">
     <polygon points="88,146 132,168 88,190 44,168" fill="#262b38" stroke="#11141b" stroke-width="2"/>
     <polygon points="88,152 120,168 88,184 56,168" fill="none" stroke="#ff5a7e" stroke-width="1.5" opacity=".75"/>
-    <g transform="translate(6,70) ${MIRING}">
-      <rect x="-1" y="-2" width="92" height="15" rx="2" fill="#151821" stroke="#3a4152" stroke-width="1.2"/>
-      <text x="4" y="9" class="st-neon">STUDIO UPLOAD</text>
-    </g>
     <g transform="translate(-150,4)">
     <path d="M168 178 L168 92" stroke="#2c313d" stroke-width="3"/>
     <path d="M168 178 L156 190 M168 178 L180 190 M168 178 L168 192" stroke="#2c313d" stroke-width="2.5"/>
@@ -91,6 +87,10 @@ function makeOffice() {
       <rect x="3" y="3" width="92" height="56" fill="url(#stKilap)" opacity=".18"/>
     </g>
     <defs><linearGradient id="stKilap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <g transform="translate(16,55) ${MIRING}">
+      <rect x="0" y="0" width="84" height="17" rx="2.5" fill="#0d0f15" stroke="#ff5a7e" stroke-width="1.6"/>
+      <text x="42" y="12.2" text-anchor="middle" class="st-neon">STUDIO UPLOAD</text>
+    </g>
   </svg>`;
   const FX = { komen: 'typing', ketik: 'typing', reaksi: 'thumb-up', kirim: 'rocket', upload: 'rocket', buka: 'star' };
   const WP = {

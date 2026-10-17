@@ -1052,7 +1052,7 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 /* layar upload di kantor 2D */
 .o-studio { position: absolute; width: 28%; height: 42%; pointer-events: none; }
 .o-studio svg { width: 100%; height: 100%; display: block; overflow: visible; }
-.o-studio .st-neon { font: 800 10.5px/1 ui-monospace, Consolas, monospace; letter-spacing: .08em; fill: #ff7aa0; filter: drop-shadow(0 0 2px #ff3b6b); }
+.o-studio .st-neon { font: 800 10px/1 'Segoe UI', Arial, sans-serif; letter-spacing: .06em; fill: #ffffff; paint-order: stroke; stroke: #ff3b6b; stroke-width: .6px; filter: drop-shadow(0 0 2px #ff3b6b); }
 .o-studio .st-prog { transform-box: fill-box; transform-origin: left center; animation: stProg 3.2s linear infinite; }
 .o-studio .st-kedip { animation: stKedip 1s steps(2) infinite; }
 .o-studio .st-ring { filter: drop-shadow(0 0 3px #fff3c4); }
