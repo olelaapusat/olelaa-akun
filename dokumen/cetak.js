@@ -21,16 +21,24 @@ function muatPdfjs(){
 function tegaskan(cx, w, h){
   const im = cx.getImageData(0, 0, w, h), a = im.data;
   for(let i = 0; i < a.length; i += 4){
-    const v = (a[i] * 299 + a[i+1] * 587 + a[i+2] * 114) / 1000 < 215 ? 0 : 255;
+    const v = (a[i] * 299 + a[i+1] * 587 + a[i+2] * 114) / 1000 < 150 ? 0 : 255;
     a[i] = a[i+1] = a[i+2] = v; a[i+3] = 255;
   }
   cx.putImageData(im, 0, 0);
 }
+// Mesin cetak bawaan aplikasi menebalkan huruf di printer dot matrix, sedangkan aplikasi PDF Windows mencetak tajam.
+// Jadi di Olelaa Akun, pilihan awal tombol Cetak = buka di aplikasi PDF (sekali saja; pilihan printer langsung tidak diubah).
+try{
+  if(window.olelaaCetak && window.olelaaCetak.bukaPdf && localStorage.getItem('dpo_cetak_v2') !== '1'){
+    if(!localStorage.getItem('dpo_printer')) localStorage.setItem('dpo_printer', '__pdf__');
+    localStorage.setItem('dpo_cetak_v2', '1');
+  }
+}catch(x){}
 async function cetakBlob(blob, nama){
   let pilihan = ''; try{ pilihan = localStorage.getItem('dpo_printer') || ''; }catch(x){}
   if(pilihan === '__pdf__' && window.olelaaCetak && window.olelaaCetak.bukaPdf){
     const r = await window.olelaaCetak.bukaPdf(await blob.arrayBuffer(), nama);
-    if(r === '') D.showToast('Dokumen dibuka di aplikasi PDF. Tekan Ctrl+P untuk mencetak.', 'ok');
+    if(r === '') D.showToast('Dokumen dibuka di aplikasi PDF. Tekan Ctrl+P, pilih printer, lalu Print.', 'ok');
     else D.showToast('Aplikasi PDF tidak bisa dibuka. Pakai Unduh PDF lalu cetak dari filenya.', 'err');
     return;
   }
@@ -122,8 +130,8 @@ async function isiPrinter(sel){
   const list = await window.olelaaCetak.printers();
   const pilih = sel.value;
   sel.innerHTML = '';
-  sel.appendChild(new Option('Cetak: tampilkan jendela print', ''));
-  if(window.olelaaCetak.bukaPdf) sel.appendChild(new Option('Cetak lewat aplikasi PDF Windows (paling mirip unduh lalu cetak)', '__pdf__'));
+  if(window.olelaaCetak.bukaPdf) sel.appendChild(new Option('Cetak lewat aplikasi PDF (paling tajam, disarankan)', '__pdf__'));
+  sel.appendChild(new Option('Cetak dengan jendela print aplikasi (huruf bisa tebal di dot matrix)', ''));
   list.forEach(p => { const o = new Option('Cetak langsung ke: ' + p.label + (p.utama ? ' (utama)' : ''), p.name); sel.appendChild(o); });
   if(pilih && pilih !== '__pdf__' && !list.some(p => p.name === pilih)) sel.appendChild(new Option('Cetak langsung ke: ' + pilih + ' (tidak ditemukan)', pilih));
   sel.value = pilih;
@@ -134,7 +142,7 @@ async function isiPrinter(sel){
 document.addEventListener('change', (e) => {
   const sel = e.target.closest && e.target.closest('[data-printer-pilih]'); if(!sel) return;
   try{ localStorage.setItem('dpo_printer', sel.value); }catch(x){}
-  D.showToast(sel.value === '__pdf__' ? 'Tombol Cetak sekarang membuka dokumen di aplikasi PDF Windows.' : sel.value ? 'Tombol Cetak sekarang langsung ke ' + sel.value + ' (tanpa jendela print).' : 'Tombol Cetak menampilkan jendela print lagi.', 'ok');
+  D.showToast(sel.value === '__pdf__' ? 'Tombol Cetak membuka dokumen di aplikasi PDF. Lalu tekan Ctrl+P.' : sel.value ? 'Tombol Cetak sekarang langsung ke ' + sel.value + ' (tanpa jendela print). Di dot matrix huruf bisa tebal.' : 'Tombol Cetak memakai jendela print aplikasi. Di dot matrix huruf bisa tebal.', 'ok');
 });
 /* ---------- Lihat hasil (pratinjau) tanpa mengunduh ---------- */
 async function lihatBlob(blob, nama){
