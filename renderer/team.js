@@ -32,7 +32,13 @@ const Team = (() => {
     if (/Invalid API key|JWT|apikey/i.test(m)) return 'Kunci anon (anon public key) tidak cocok dengan Project URL.';
     if (/row-level security|permission denied/i.test(m)) return 'Akses ditolak. Hanya Owner atau Ketua yang boleh mengubah ini.';
     if (/check constraint/i.test(m)) return 'Isian tidak sesuai aturan (cek panjang teks, shift, atau peran).';
-    return 'Terjadi kendala saat menghubungi Supabase. Coba lagi sebentar lagi.';
+    if (/secret API key|service_role/i.test(m)) return 'Yang dimasukkan kunci rahasia (secret / service_role). Pakai kunci "anon public" atau "Publishable key".';
+    if (/Legacy API keys are disabled/i.test(m)) return 'Kunci anon lama sudah dimatikan di Supabase. Pakai "Publishable key" (sb_publishable_...).';
+    if (/User not found|user_not_found/i.test(m)) return 'Email ini belum terdaftar di Supabase (Authentication > Users).';
+    if (/rate limit|too many/i.test(m)) return 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.';
+    if (/paused|inactive/i.test(m)) return 'Project Supabase sedang berhenti (paused). Buka supabase.com lalu klik Restore project.';
+    const kode = err?.status || err?.code || '';
+    return 'Terjadi kendala saat menghubungi Supabase. Cek lagi Project URL dan kunci anon, lalu coba lagi.' + (kode ? ` (kode ${String(kode).slice(0, 20)})` : '');
   }
 
   async function init(handlers) {
@@ -54,9 +60,16 @@ const Team = (() => {
   }
 
   async function login({ url, key, email, password }) {
-    cfg = { url: url.trim().replace(/\/+$/, ''), key: key.trim() };
-    if (!/^https:\/\/.+/.test(cfg.url)) throw new Error('Project URL harus diawali https://');
+    // Project URL cukup alamat utamanya (sering ikut tersalin /rest/v1 atau garis miring di akhir)
+    let u = url.trim().replace(/^["'\s]+|["'\s]+$/g, '');
+    if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+    try { u = new URL(u).origin; } catch { /* dicek di bawah */ }
+    const k = key.trim().replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, '');
+    cfg = { url: u, key: k };
+    if (!/^https:\/\/[^/]+\.[^/]+$/.test(cfg.url)) throw new Error('Project URL harus seperti https://xxxx.supabase.co');
     if (!cfg.key) throw new Error('Kunci anon wajib diisi.');
+    if (/^sb_secret_/.test(cfg.key) || /"role"\s*:\s*"service_role"/.test((() => { try { return atob(cfg.key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')); } catch { return ''; } })()))
+      throw new Error('Ini kunci rahasia (secret / service_role), jangan dipakai di aplikasi. Pakai kunci "anon public" atau "Publishable key".');
     connect();
     const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw new Error(friendly(error));

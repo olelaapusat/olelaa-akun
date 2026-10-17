@@ -179,7 +179,11 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
     if (/Email not confirmed/i.test(m)) return 'Email ini belum dikonfirmasi di Supabase.';
     if (/Failed to fetch|NetworkError|fetch failed|Load failed/i.test(m)) return 'Tidak bisa menghubungi server. Cek internet dan Project URL.';
     if (/Invalid API key|JWT|apikey/i.test(m)) return 'Kunci anon tidak cocok dengan Project URL.';
-    return 'Terjadi kendala. Coba lagi sebentar lagi.';
+    if (/secret API key|service_role/i.test(m)) return 'Yang dimasukkan kunci rahasia. Pakai kunci "anon public" atau "Publishable key".';
+    if (/paused|inactive/i.test(m)) return 'Project Supabase sedang berhenti (paused). Buka supabase.com lalu Restore project.';
+    if (/rate limit|too many/i.test(m)) return 'Terlalu banyak percobaan. Tunggu beberapa menit.';
+    const kode = err?.status || err?.code || '';
+    return 'Terjadi kendala. Cek lagi Project URL dan kunci, lalu coba lagi.' + (kode ? ' (kode ' + String(kode).slice(0, 20) + ')' : '');
   }
 
   /* ---------- koneksi ---------- */
@@ -219,11 +223,15 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 
   $('#fLogin').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const url = $('#url').value.trim().replace(/\/+$/, ''), key = $('#key').value.trim();
+    let url = $('#url').value.trim().replace(/^["'\s]+|["'\s]+$/g, '');
+    if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+    try { url = new URL(url).origin; } catch {}
+    const key = $('#key').value.trim().replace(/^["'\s]+|["'\s]+$/g, '').replace(/\s+/g, '');
     const email = $('#email').value.trim(), pass = $('#pass').value;
     const err = (m) => { const x = $('#loginErr'); x.textContent = m; x.hidden = !m; };
     if (!/^https:\/\/.+/.test(url) || !key) return err('Isi kode koneksi dulu (atau Project URL dan kunci anon).');
     if (!email || !pass) return err('Isi email dan kata sandi.');
+    if (/^sb_secret_/.test(key)) return err('Itu kunci rahasia. Pakai kunci "anon public" atau "Publishable key".');
     err(''); const b = $('#bMasuk'); b.disabled = true; b.textContent = 'Masuk…';
     try {
       cfg = { url, key }; sambung();
