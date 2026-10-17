@@ -49,8 +49,49 @@ function makeOffice() {
     komen: { x: 73.5, y: 56.7, f: 'rear-left', label: 'Papan tugas (Komen)' },
     reaksi: { x: 56, y: 47.7, f: 'rear-left', label: 'Pojok reaksi' },
     kirim: { x: 81, y: 63, f: 'rear-left', label: 'Printer (cetak dokumen)' },
-    upload: { x: 15.5, y: 57.5, f: 'rear-right', label: 'Layar upload (posting & kirim)' }
+    upload: { x: 23.5, y: 53.6, f: 'rear-left', label: 'Studio upload (posting & kirim)' }
   };
+  // Studio upload: karpet, layar besar berdiri (miring mengikuti dinding kiri), lampu ring + HP, papan neon.
+  const MIRING = 'matrix(1,-0.5,0,1,0,0)';
+  const STUDIO_SVG = `<svg viewBox="0 0 224 252" preserveAspectRatio="none">
+    <polygon points="88,146 132,168 88,190 44,168" fill="#262b38" stroke="#11141b" stroke-width="2"/>
+    <polygon points="88,152 120,168 88,184 56,168" fill="none" stroke="#ff5a7e" stroke-width="1.5" opacity=".75"/>
+    <g transform="translate(6,70) ${MIRING}">
+      <rect x="-1" y="-2" width="92" height="15" rx="2" fill="#151821" stroke="#3a4152" stroke-width="1.2"/>
+      <text x="4" y="9" class="st-neon">STUDIO UPLOAD</text>
+    </g>
+    <g transform="translate(-150,4)">
+    <path d="M168 178 L168 92" stroke="#2c313d" stroke-width="3"/>
+    <path d="M168 178 L156 190 M168 178 L180 190 M168 178 L168 192" stroke="#2c313d" stroke-width="2.5"/>
+    <ellipse cx="168" cy="78" rx="15" ry="17" fill="none" stroke="#fff6dc" stroke-width="5" class="st-ring"/>
+    <ellipse cx="168" cy="78" rx="15" ry="17" fill="none" stroke="#3a4152" stroke-width="1.2"/>
+    <rect x="163.5" y="68" width="9" height="17" rx="1.5" fill="#10131a"/><rect x="164.8" y="69.5" width="6.4" height="13" fill="#25c2d6" opacity=".8"/>
+    </g>
+    <path d="M52 128 L52 160 M60 124 L60 156" stroke="#2c313d" stroke-width="4"/>
+    <polygon points="40,160 72,144 84,150 52,166" fill="#1f232d"/>
+    <g transform="translate(8,86) ${MIRING}">
+      <rect x="0" y="0" width="98" height="62" rx="3" fill="#10131a"/>
+      <rect x="3" y="3" width="92" height="56" rx="1.5" fill="#1b2130"/>
+      <rect x="3" y="3" width="92" height="7" fill="#262e42"/>
+      <circle cx="7" cy="6.5" r="1.4" fill="#ff5f57"/><circle cx="11" cy="6.5" r="1.4" fill="#febc2e"/><circle cx="15" cy="6.5" r="1.4" fill="#28c840"/>
+      <rect x="20" y="4.8" width="22" height="3.4" rx="1.7" fill="#3a4560"/>
+      <rect x="6" y="13" width="13" height="5" rx="2.5" fill="#25c2d6"/><rect x="21" y="13" width="13" height="5" rx="2.5" fill="#ee4d2d"/>
+      <rect x="36" y="13" width="13" height="5" rx="2.5" fill="#d6409f"/><rect x="51" y="13" width="13" height="5" rx="2.5" fill="#3b82f6"/>
+      <rect x="6" y="21" width="40" height="28" rx="1.5" fill="#e9d8b8"/>
+      <path d="M6 28 h40 M6 35 h40 M6 42 h40" stroke="#cdb48a" stroke-width="1.2"/>
+      <path d="M14 21 v28 M26 21 v28 M38 21 v28" stroke="#d9c39c" stroke-width=".8"/>
+      <circle cx="26" cy="35" r="6.5" fill="#000" opacity=".55"/><polygon points="24,31.5 24,38.5 30,35" fill="#fff"/>
+      <rect x="6" y="52" width="40" height="3" rx="1.5" fill="#323b52"/>
+      <rect x="6" y="52" width="40" height="3" rx="1.5" fill="#7ee2b8" class="st-prog"/>
+      <rect x="50" y="21" width="41" height="6" rx="1" fill="#232b3d"/><rect x="52" y="23" width="3" height="2" fill="#28c840"/><rect x="57" y="23" width="26" height="2" rx="1" fill="#5a6782"/>
+      <rect x="50" y="29" width="41" height="6" rx="1" fill="#232b3d"/><rect x="52" y="31" width="3" height="2" fill="#28c840"/><rect x="57" y="31" width="20" height="2" rx="1" fill="#5a6782"/>
+      <rect x="50" y="37" width="41" height="6" rx="1" fill="#232b3d"/><rect x="52" y="39" width="3" height="2" fill="#febc2e" class="st-kedip"/><rect x="57" y="39" width="23" height="2" rx="1" fill="#5a6782"/>
+      <rect x="50" y="46" width="41" height="9" rx="1.5" fill="#ff3b6b"/><rect x="58" y="49.5" width="25" height="2" rx="1" fill="#fff"/>
+      <rect x="0" y="0" width="98" height="62" rx="3" fill="none" stroke="#3a4152" stroke-width="2"/>
+      <rect x="3" y="3" width="92" height="56" fill="url(#stKilap)" opacity=".18"/>
+    </g>
+    <defs><linearGradient id="stKilap" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+  </svg>`;
   const FX = { komen: 'typing', ketik: 'typing', reaksi: 'thumb-up', kirim: 'rocket', upload: 'rocket', buka: 'star' };
   const WP = {
     'door': [67.5, 48.9, ['door-2', 'door-3']], 'door-2': [64, 46.6, ['door', 'water-1', 'n6']], 'door-3': [69.9, 50.8, ['door', 'coffee-1', 's10', 'n7']],
@@ -63,7 +104,7 @@ function makeOffice() {
     'n1': [44.8, 63.1, ['n3']], 'n2': [57.5, 51.6, ['s2', 'n5']], 'n3': [37.5, 67.6, ['n1']], 'n4': [44.3, 63.3, ['filing', 'n14']],
     'n5': [47.4, 58.3, ['n2']], 'n6': [57, 52.2, ['door-2', 'n8']], 'n7': [63.9, 46.8, ['door-3']], 'n8': [68.5, 49.9, ['n6']],
     'n10': [55.6, 49.2, ['water-2']], 'n12': [36.3, 76.8, ['s1', 'n13']], 'n13': [25.8, 72.2, ['n12', 'n16']], 'n14': [36.9, 76.7, ['n4']],
-    'n16': [18.5, 59.5, ['n13', 'n18', 'upload']], 'upload': [15.5, 57.5, ['n16', 'n19']], 'n18': [29.9, 47.1, ['n16', 'n20']], 'n19': [18.3, 57.7, ['s4', 'upload']], 'n20': [38.8, 54.2, ['n18']],
+    'n16': [18.5, 59.5, ['n13', 'n18', 'upload']], 'upload': [23.5, 53.6, ['n16', 'n18', 'n19']], 'n18': [29.9, 47.1, ['n16', 'n20', 'upload']], 'n19': [18.3, 57.7, ['s4', 'upload']], 'n20': [38.8, 54.2, ['n18']],
     'n22': [76.3, 70.5, ['s8', 'n24']], 'n23': [66.8, 75.6, ['printer']], 'n24': [81.3, 62.5, ['n22']]
   };
   const ADJ = {};
@@ -277,10 +318,11 @@ function makeOffice() {
     // layar upload: tempat berdiri saat posting/kirim ke platform
     if (!layout.bg) {
       const up = station('upload');
-      const tv = div('o-tv', room);
-      tv.innerHTML = '<b>UPLOAD</b><i></i><i></i><i></i><i></i>';
-      Object.assign(tv.style, { left: (up.x - 5.5) + '%', top: (up.y - 17) + '%', zIndex: Math.round(up.y) - 1 });
-      tv.setAttribute('aria-hidden', 'true');
+      const st = div('o-studio', room);
+      st.innerHTML = STUDIO_SVG;
+      // kotak studio: 28% x 42% ruangan (224 x 252 satuan = piksel ruangan 800x600)
+      Object.assign(st.style, { left: (up.x - 12.5) + '%', top: (up.y - 27.3) + '%', zIndex: Math.round(up.y) - 2 });
+      st.setAttribute('aria-hidden', 'true');
     }
     // legenda tim
     const counts = {};

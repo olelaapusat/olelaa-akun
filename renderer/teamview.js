@@ -349,7 +349,7 @@ $('#stfAkses').addEventListener('change', async (e) => {
   finally { e.target.disabled = false; }
 });
 $('#stfTutup').onclick = () => dlgStaff.close();
-dlgStaff.addEventListener('close', () => { stfOpen = null; });
+dlgStaff.addEventListener('close', () => { if (!dlgStaff.open) stfOpen = null; });
 
 /* ---------- Sambungan ke tampilan & filter ---------- */
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.dataset.v === 'tim') { floorNews.delete(floor); renderTeam(); paintTugasIfOpen(); } });
