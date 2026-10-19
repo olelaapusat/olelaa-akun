@@ -42,6 +42,8 @@ function makeOffice() {
     { x: 52.7, y: 78.8, f: 'rear-left', z: 95 }, { x: 65.9, y: 75.8, f: 'rear-right', z: 95 }, { x: 55.2, y: 66.8, f: 'front-left', z: 55 },
     { x: 68.7, y: 66.2, f: 'front-right', z: 55 }
   ];
+  // tim: tiap orang dapat meja di kluster berbeda dulu (meja sendiri), baru kursi kedua di kluster yang sama
+  const SPREAD = [3, 6, 0, 9, 4, 7, 1, 8, 2, 5];
   // tempat berdiri cadangan untuk akun ke-11 dan seterusnya
   const EXTRA = [{ x: 36.3, y: 76.8 }, { x: 76.3, y: 70.5 }, { x: 18.5, y: 59.5 }, { x: 47.4, y: 58.3 }, { x: 57.5, y: 51.6 }, { x: 44.8, y: 63.1 }];
   const STATIONS = {
@@ -167,6 +169,7 @@ function makeOffice() {
     ch.el.classList.toggle('away', ch.mode === 'away');
     ch.el.classList.toggle('walking', ch.mode === 'walk');
     ch.el.classList.toggle('working', ch.mode === 'work');
+    ch.el.classList.toggle('typing', ch.mode === 'seat' && ch.status === 'aktif');
     ch.el.classList.toggle('error', ch.status === 'error' && ch.mode !== 'away');
     const fx = ch.fx || (ch.status === 'jeda' && ch.mode === 'seat' ? 'sleeping' : null);
     if (fx !== ch.fxShown) {
@@ -271,8 +274,42 @@ function makeOffice() {
     } else start(ch, job);
   }
 
+  function paintPc(ch) {
+    if (!ch.pc || !opts.desk) return;
+    const list = opts.desk(ch.id) || [];
+    ch.pc.innerHTML = '';
+    ch.pc.hidden = !list.length;
+    const n = list.filter((r) => r.status === 'aktif' || r.status === 'memuat').length;
+    ch.pc.title = `Komputer ${ch.name}: ${list.length} akun, ${n} sedang dibuka`;
+    ch.pc.setAttribute('aria-label', ch.pc.title);
+    list.slice(0, 8).forEach((r) => {
+      const sc = document.createElement('i');
+      sc.className = 'o-scr ' + (r.status === 'aktif' || r.status === 'memuat' ? 'on' : r.status === 'error' ? 'err' : '');
+      sc.style.setProperty('--pc', opts.colors[r.platform] || '#8a92a3');
+      sc.title = `${r.akun_nama} · ${TEAM[r.platform] || r.platform} · ${r.status === 'aktif' ? 'sedang dibuka' : r.status === 'memuat' ? 'memuat' : r.status === 'error' ? 'error' : 'ditutup'}`;
+      ch.pc.appendChild(sc);
+    });
+    if (list.length > 8) ch.pc.appendChild(Object.assign(document.createElement('b'), { textContent: '+' + (list.length - 8) }));
+  }
+
+  // Saat tidak ada aksi: yang akunnya terbuka terlihat mengetik di mejanya, sesekali istirahat ke dispenser/kopi lalu kembali.
+  const BREAKS = ['water-1', 'coffee-1'];
+  const diam = matchMedia('(prefers-reduced-motion: reduce)');
+  setInterval(() => {
+    if (!room || editMode || layout.bg || document.hidden || diam.matches) return;
+    const now = performance.now();
+    people.forEach((ch) => {
+      if (ch.busy || ch.mode !== 'seat' || ch.status !== 'aktif' || now < ch.breakAt) return;
+      ch.breakAt = now + 180000 + Math.random() * 240000;
+      const [bx, by] = WP[BREAKS.at(Math.floor(Math.random() * BREAKS.length))];
+      ch.busy = true; ch.atDesk = false;
+      walk(ch, { x: bx, y: by }, () => { setFacing(ch, 'rear-right'); ch.mode = 'stand'; ch.until = performance.now() + 5000; place(ch); wake(); });
+    });
+  }, 5000);
+
   function setStatus(id, status) {
     const ch = people.get(id); if (!ch) return;
+    paintPc(ch);
     const prev = ch.status;
     ch.status = status;
     ch.tag.dataset.status = status;
@@ -337,7 +374,7 @@ function makeOffice() {
 
     // urutan duduk: per platform, mengikuti urutan akun di daftar lengkap
     const order = [...o.all].sort((a, b) => a.platform === b.platform ? 0 : (a.platform < b.platform ? -1 : 1));
-    const idx = new Map(order.map((a, i) => [a.id, i]));
+    const idx = new Map(order.map((a, i) => [a.id, o.spread ? (SPREAD.at(i) ?? i) : i]));
 
     accounts.forEach((a) => {
       const seat = seatFor(idx.get(a.id) ?? 0, a.id);
@@ -364,6 +401,13 @@ function makeOffice() {
       ch.tag = div('o-tag'); ch.tag.innerHTML = '<i></i><span></span>'; ch.tag.querySelector('span').textContent = a.name;
       ch.el.append(ch.bubble, ch.fxImg, mark, ch.img, ch.tag);
       room.appendChild(ch.el);
+      if (o.desk) {   // komputer sendiri: satu layar per akun yang dipegang, menyala kalau akunnya sedang dibuka
+        ch.pc = div('o-pc', room);
+        Object.assign(ch.pc.style, { left: (seat.x + 2.4) + '%', top: (seat.y - 8.6) + '%', zIndex: Math.max(1, (seat.z || Math.round(seat.y)) - 1) });
+        ch.pc.addEventListener('click', () => { if (!editMode) o.onClick(a.id); });
+        paintPc(ch);
+      }
+      ch.breakAt = performance.now() + 60000 + Math.random() * 180000;
       people.set(a.id, ch);
       setFacing(ch, ch.mode === 'seat' ? seat.f || 'front-left' : dirOf(0, 1));
       ch.tag.dataset.status = status;

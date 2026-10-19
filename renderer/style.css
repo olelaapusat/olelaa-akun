@@ -1060,3 +1060,17 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 @keyframes stKedip { 50% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .o-studio .st-prog, .o-studio .st-kedip { animation: none; } }
 .pj-jenis { min-height: 32px; padding: 4px 8px; font-size: 13px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel, transparent); color: inherit; max-width: 220px; }
+
+/* komputer sendiri per orang (tampilan Tim): satu layar per akun, menyala kalau akunnya dibuka */
+.o-pc { position: absolute; display: flex; flex-wrap: wrap; gap: 2px; max-width: 7.2%; padding: 3px; border-radius: 4px;
+  background: rgba(20, 22, 28, .82); box-shadow: 0 2px 0 rgba(0,0,0,.35); cursor: pointer; transform: translate(0, -100%); }
+.o-pc[hidden] { display: none; }
+.o-scr { display: block; width: 13px; height: 10px; border-radius: 2px; border: 1.5px solid var(--pc); background: #2a2f3a; }
+.o-scr.on { background: var(--pc); box-shadow: 0 0 6px var(--pc); animation: oScr 2.4s ease-in-out infinite; }
+.o-scr.err { border-color: #f07a7a; background: #5a2328; }
+.o-pc b { font: 700 9px/10px system-ui, sans-serif; color: #fff; padding: 0 2px; }
+@keyframes oScr { 50% { filter: brightness(1.25); } }
+/* akun terbuka & tidak ada aksi: tetap terlihat mengetik pelan */
+.o-char.typing .o-sprite { animation: oType 1.6s ease-in-out infinite; }
+@keyframes oType { 0%, 100% { transform: translateY(0); } 25% { transform: translate(-1px, .5%); } 50% { transform: translateY(0); } 75% { transform: translate(1px, .5%); } }
+@media (prefers-reduced-motion: reduce) { .o-char.typing .o-sprite, .o-scr.on { animation: none; } }

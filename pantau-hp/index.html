@@ -86,6 +86,8 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
 .kantor .o-bubble { font-size: 9.5px; max-width: 150px; }
 .kantor .o-legend { left: 6px; bottom: 6px; }
 .kantor .o-legend span { font-size: 9.5px; padding: 2px 6px; }
+.kantor .o-scr { width: 7px; height: 5px; border-width: 1px; }
+.kantor.besar .o-scr { width: 11px; height: 8px; }
 .kantor .empty { padding: 30px 16px; text-align: center; }
 @media (min-width: 700px) { .kantor { margin: 0 0 4px; } .kantor .o-room { border-radius: 14px; border: 1px solid var(--line); } }
 @media (max-width: 380px) { .sum { grid-template-columns: repeat(2, 1fr); } }
@@ -395,7 +397,9 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
       kantorKunci = kunci;
       const people = ss.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya', karakter: s.karakter || null }));
       Kantor.mount($('#kantor'), people, {
-        colors: DIV_COLORS, statusOf: statusStaff, all: people, onLayout: () => {},
+        colors: { ...DIV_COLORS, tiktok: '#25c2d6', tiktokshop: '#ff3b6b', shopee: '#ee4d2d', instagram: '#d6409f', facebook: '#3b82f6', whatsapp: '#25b85a', gmail: '#ea4335', lainnya: '#8a92a3' },
+        statusOf: statusStaff, all: people, onLayout: () => {}, spread: true,
+        desk: (id) => [...status.values()].filter((r) => r.staff_id === id).sort((x, y) => String(x.platform).localeCompare(String(y.platform))),
         emptyHTML: '<p class="empty">Belum ada staff yang terhubung ke Mode tim.</p>',
         onClick: (id) => { openId = id; gambar(); const el = document.querySelector('.st[data-id="' + CSS.escape(id) + '"]'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
       });

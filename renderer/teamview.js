@@ -167,6 +167,7 @@ function renderTeam() {
   const people = here.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya', karakter: s.karakter || null }));
   TeamOffice.mount($('#teamOffice'), people, {
     colors: { ...COLORS, ...DIV_COLORS }, statusOf: (id) => Team.staffStatus(id), onClick: openStaff, emptyHTML, all: people,
+    spread: true, desk: (id) => Team.accountsOf(id).slice().sort((x, y) => String(x.platform).localeCompare(String(y.platform)) || String(x.akun_nama).localeCompare(String(y.akun_nama))),
     countOf: (id) => Team.accountsOf(id).reduce((n, r) => n + Team.kirimOf(id, r.akun_nama, r.platform), 0),
     onLayout: () => {}
   });
