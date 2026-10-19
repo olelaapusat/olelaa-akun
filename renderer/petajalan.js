@@ -20,6 +20,24 @@ const pjBisaSuplier = () => Team.isManager || /^(keuangan|admin)$/i.test(Team.pr
 const pjBox = () => $('#petajalan');
 const pjNama = (uid) => Team.staff.get(uid)?.nama || 'Staff';
 const pjKunciContoh = (s) => (s?.peran === 'owner' ? 'Owner' : PJ_CONTOH[s?.divisi] ? s.divisi : 'Lainnya');
+// jenis rencana per orang: dipilih Owner/Ketua di Rekap tim (tersimpan di komputer ini), awalnya ditebak dari peran/nama/divisi
+function pjJenisOf(s) {
+  try { const v = localStorage.getItem('pj-jenis-' + s.user_id); if (v && PJ_CONTOH[v]) return v; } catch {}
+  if (s.peran === 'owner') return 'Owner operasional';
+  const n = String(s.nama || '').toLowerCase();
+  if (/\bcici\b/.test(n)) return 'Admin utama & broadcast';
+  if (/arsyil|arsil/.test(n)) return 'Admin kedua';
+  if (/dillah|dilla\b/.test(n) || s.divisi === 'Konten') return 'Konten kreator';
+  return pjKunciContoh(s);
+}
+function pjJenisSet(uid, v) { try { localStorage.setItem('pj-jenis-' + uid, v); } catch {} }
+function pjJenisSelect(s, onChange) {
+  const sel = node('select', 'pj-jenis'); sel.setAttribute('aria-label', 'Jenis rencana ' + s.nama);
+  PJ_JENIS.forEach((k) => sel.appendChild(new Option(k, k)));
+  sel.value = pjJenisOf(s);
+  sel.onchange = () => { pjJenisSet(s.user_id, sel.value); if (onChange) onChange(sel.value); };
+  return sel;
+}
 
 async function pjLoad(force) {
   if (!Team.connected) { PJ.data = null; pjRender(); return; }
@@ -144,10 +162,10 @@ function pjRencana(box) {
   const bisaTulis = saya || Team.isManager;
   const bar = node('div', 'hj-sopbar');
   bar.appendChild(node('p', 'team-sum', saya ? 'Centang setelah selesai dan tulis hasilnya. Rencana dari Owner/Ketua tidak bisa diubah isinya, hanya dicentang.' : `Rencana ${orang.nama}. Dia bisa mencentang dan menulis hasil.`));
-  const kunci = pjKunciContoh(orang);
   if (bisaTulis) {
-    const isi = node('button', 'ghost sm', `Isi contoh rencana ${kunci === 'Owner' ? 'Owner' : 'divisi ' + kunci}`); isi.type = 'button';
-    isi.onclick = () => pjIsiContoh(orang, kunci, isi);
+    const isi = node('button', 'ghost sm', 'Isi rencana: ' + pjJenisOf(orang)); isi.type = 'button';
+    if (Team.isManager) bar.appendChild(pjJenisSelect(orang, (v) => { isi.textContent = 'Isi rencana: ' + v; }));
+    isi.onclick = () => pjIsiContoh(orang, pjJenisOf(orang), isi);
     bar.appendChild(isi);
     const baru = node('button', 'primary sm', '+ Rencana baru'); baru.type = 'button';
     baru.onclick = () => { PJ.edit = {}; pjRender(); };
@@ -532,9 +550,17 @@ async function pjSimpanSup(row, btn, sukses) {
 
 /* Isi rencana contoh untuk banyak orang sekaligus (sesuai divisi masing-masing) */
 async function pjIsiSemua(orang, btn) {
-  if (!confirm(`Berikan rencana contoh 90 hari ke ${orang.map((s) => s.nama).join(', ')}? Isinya sesuai divisi masing-masing, target 30/60/90 hari dari hari ini.`)) return;
   const today = pjTgl(new Date());
-  const rows = orang.flatMap((s) => (PJ_CONTOH[pjKunciContoh(s)] || []).map((c, i) => ({ staff_id: s.user_id, fase: c.f, tangga: c.t, judul: c.j, langkah: c.l, target: pjTambahHari(today, c.f * 30 - 1), urutan: i })));
+  // rencana yang judulnya sudah dimiliki orang itu tidak digandakan
+  const rows = orang.flatMap((s) => {
+    const ada = new Set(pjTugasOf(s.user_id).map((t) => t.judul.trim().toLowerCase()));
+    const mulai = pjTugasOf(s.user_id).length;
+    return (PJ_CONTOH[pjJenisOf(s)] || []).filter((c) => !ada.has(c.j.toLowerCase()))
+      .map((c, i) => ({ staff_id: s.user_id, fase: c.f, tangga: c.t, judul: c.j, langkah: c.l, target: pjTambahHari(today, c.f * 30 - 1), urutan: mulai + i }));
+  });
+  if (!rows.length) { pjToast('Semua orang sudah punya rencana sesuai jenisnya.', true); return; }
+  const rinci = orang.map((s) => `${s.nama}: ${pjJenisOf(s)} (${rows.filter((r) => r.staff_id === s.user_id).length} rencana baru)`).join('\n');
+  if (!confirm(`Berikan rencana 90 hari sesuai jenis masing-masing?\n\n${rinci}\n\nTarget otomatis 30/60/90 hari dari hari ini. Rencana yang sudah ada tidak diubah.`)) return;
   btn.disabled = true;
   const { error } = await Team.from('oa_pj_tugas').insert(rows);
   btn.disabled = false;
@@ -546,16 +572,16 @@ async function pjIsiSemua(orang, btn) {
 /* ---------- Rekap tim (Owner & Ketua) ---------- */
 function pjTim(box) {
   const today = pjTgl(new Date()), ini = pjSenin();
-  const kosong = [...Team.staff.values()].filter((s) => !pjTugasOf(s.user_id).length);
+  const semua = [...Team.staff.values()];
   const bar = node('div', 'hj-sopbar');
-  bar.appendChild(node('p', 'team-sum', 'Kemajuan rencana 90 hari, relasi, dan catatan mingguan setiap orang. Klik nama untuk membuka rencananya.'));
-  if (kosong.length) {
-    const b = node('button', 'primary sm', `Berikan rencana contoh ke ${kosong.length} orang yang belum punya`); b.type = 'button';
-    b.onclick = () => pjIsiSemua(kosong, b);
+  bar.appendChild(node('p', 'team-sum', 'Kemajuan rencana 90 hari, relasi, dan catatan mingguan setiap orang. Pilih jenis rencana tiap orang di kolom "Jenis rencana", lalu klik Berikan. Klik nama untuk membuka rencananya.'));
+  if (semua.length) {
+    const b = node('button', 'primary sm', 'Berikan rencana 90 hari sesuai jenis ke semua'); b.type = 'button';
+    b.onclick = () => pjIsiSemua(semua, b);
     bar.appendChild(b);
   }
   box.appendChild(bar);
-  const t = table([['Nama'], ['Divisi'], ['Rencana', 'num'], ['Lewat target', 'num'], ['Relasi aktif', 'num'], ['Deal', 'num'], ['Follow up terlambat', 'num'], ['Catatan minggu ini']]);
+  const t = table([['Nama'], ['Divisi'], ['Jenis rencana'], ['Rencana', 'num'], ['Lewat target', 'num'], ['Relasi aktif', 'num'], ['Deal', 'num'], ['Follow up terlambat', 'num'], ['Catatan minggu ini']]);
   [...Team.staff.values()].sort((a, b) => (a.peran === 'owner' ? -1 : b.peran === 'owner' ? 1 : a.nama.localeCompare(b.nama))).forEach((s) => {
     const tg = pjTugasOf(s.user_id), d = tg.filter((x) => x.selesai).length;
     const rel = PJ.data.relasi.filter((r) => r.staff_id === s.user_id && r.aktif);
@@ -563,6 +589,7 @@ function pjTim(box) {
     const td = node('td'); const b = node('button', 'linkbtn', s.nama); b.type = 'button';
     b.onclick = () => { PJ.tab = 'rencana'; PJ.siapa = s.user_id; pjRender(); }; td.appendChild(b); tr.appendChild(td);
     tr.appendChild(node('td', '', s.peran === 'owner' ? 'Owner' : s.divisi || 'Lainnya'));
+    const tj = node('td'); tj.appendChild(pjJenisSelect(s)); tr.appendChild(tj);
     const tp = node('td', 'num hj-cell-prog'); tp.appendChild(node('span', '', tg.length ? `${d}/${tg.length}` : 'Belum ada'));
     if (tg.length) tp.appendChild(hjBar(d / tg.length * 100, d === tg.length ? 'full' : '')); tr.appendChild(tp);
     const lewat = tg.filter((x) => !x.selesai && x.target && x.target < today).length;

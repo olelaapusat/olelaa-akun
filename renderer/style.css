@@ -1059,3 +1059,4 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 @keyframes stProg { from { transform: scaleX(.05); } to { transform: scaleX(1); } }
 @keyframes stKedip { 50% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .o-studio .st-prog, .o-studio .st-kedip { animation: none; } }
+.pj-jenis { min-height: 32px; padding: 4px 8px; font-size: 13px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel, transparent); color: inherit; max-width: 220px; }
