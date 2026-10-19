@@ -186,3 +186,123 @@ const SOP_CONTOH = {
       'Kirim ringkasan ke Owner: omzet, biaya, perkiraan laba, dibanding minggu lalu.'] }
   ]
 };
+
+/* Tugas harian per PERAN (sama dengan jenis rencana 90 hari di Peta Jalan), diberikan khusus ke orangnya (staff_id). */
+const SOP_PERAN = {
+  'Owner operasional': [
+    { jam: '08.00', hari: [1], judul: 'Rapat Senin 30 menit', langkah: [
+      'Buka Peta Jalan > Rekap tim: lihat rencana yang lewat target.',
+      'Bahas 4 hal bersama tim: omzet minggu lalu, stok tipis, rencana konten, kendala.',
+      'Tutup dengan 3 keputusan: apa, siapa, sampai kapan.',
+      'Tulis keputusannya di catatan tugas ini.'] },
+    { jam: '11.00', hari: [1, 4], judul: 'Setujui draf PO dari cici', langkah: [
+      'Baca draf PO: produk, jumlah, harga terakhir, suplier.',
+      'Cek sisa kas di Keuangan dan bandingkan jumlahnya dengan penjualan.',
+      'Setujui, ubah jumlah, atau negosiasi dulu dengan suplier.',
+      'Balas "OK kirim" ke cici supaya PO dikirim hari ini.'] },
+    { jam: '13.00', judul: 'Cek iklan dan ROAS', langkah: [
+      'Buka iklan di setiap toko.',
+      'Matikan iklan yang ROAS-nya di bawah batas yang sudah ditetapkan.',
+      'Pastikan biaya iklan harian tidak melewati batas.'] },
+    { jam: '16.30', judul: 'Baca laporan sore dari cici', langkah: [
+      'Lihat pesanan yang belum beres dan kendalanya.',
+      'Putuskan yang perlu keputusan Owner (stok kosong, pembatalan, retur).'] },
+    { jam: '14.00', hari: [5], judul: 'Tinjau keuangan mingguan', langkah: [
+      'Buka Keuangan: omzet, HPP, laba bersih, kas minggu ini.',
+      'Baca laporan piutang dari Arsyil.',
+      'Catat 1 hal yang diperbaiki minggu depan.'] },
+    { jam: '15.00', hari: [6], judul: 'Tanggapi catatan mingguan tim', langkah: [
+      'Buka Peta Jalan > Catatan mingguan.',
+      'Beri tanggapan singkat ke setiap staff: apa yang bagus, apa yang diperbaiki.'] }
+  ],
+  'Admin utama & broadcast': [
+    { jam: '08.00', judul: 'Cek pesanan baru semua toko', langkah: [
+      'Buka setiap toko lewat Olelaa Akun, lihat pesanan baru dan yang belum dikirim.',
+      'Cocokkan dengan Pesanan Keluar di Gudang.',
+      'Pesanan bermasalah: tanyakan ke pembeli lewat chat toko, bukan WhatsApp.'] },
+    { jam: '08.30', hari: [1], judul: 'Broadcast Senin: stok ready & motif baru', langkah: [
+      'Pakai template broadcast Senin yang sudah disetujui Owner.',
+      'Isi motif yang ready dan motif baru.',
+      'Kirim ke grup reseller dan grup afiliasi saja.',
+      'Catat tanggal dan isinya.'] },
+    { jam: '08.30', hari: [3], judul: 'Broadcast Rabu: tips jualan', langkah: [
+      'Pakai bahan konten dari dillah (dikirim Selasa).',
+      'Tulis 1 tips jualan singkat + foto/video siap pakai.',
+      'Kirim ke grup reseller dan grup afiliasi.'] },
+    { jam: '08.30', hari: [5], judul: 'Broadcast Jumat: promo atau challenge', langkah: [
+      'Pakai template promo, isi produk, harga reseller, dan batas tanggal.',
+      'Kirim ke grup reseller dan grup afiliasi.',
+      'Catat pesanan reseller 3 hari sesudahnya.'] },
+    { jam: '10.00', hari: [1, 4], judul: 'Buat draf PO dari daftar stok tipis', langkah: [
+      'Ambil daftar stok tipis dari Arsyil.',
+      'Isi template draf PO, harga terakhir dari Peta Jalan > Suplier.',
+      'Kirim ke Owner untuk disetujui.',
+      'Setelah disetujui, kirim ke suplier dan catat tanggal pesan di tab Suplier.'] },
+    { jam: '11.00', hari: [1], judul: 'Follow up penawaran B2B', langkah: [
+      'Cari penawaran di Dokumen Penjualan yang lebih dari 7 hari belum dijawab.',
+      'Hubungi kontak perusahaannya (bukan pembeli marketplace).',
+      'Perbarui status dan tanggal follow up di Peta Jalan > Relasi.'] },
+    { jam: '13.00', judul: 'Cek pesanan siang', langkah: [
+      'Ulangi cek pesanan semua toko.',
+      'Pastikan pesanan pagi sudah dikirim sebelum batas.'] },
+    { jam: '15.00', judul: 'Catat PO dan barang datang', langkah: [
+      'Barang dari suplier yang datang hari ini: catat tanggal datangnya di tab Suplier.',
+      'PO yang belum datang lewat dari perkiraan: tanyakan ke suplier.'] },
+    { jam: '16.30', judul: 'Laporan sore ke Owner', langkah: [
+      'Kirim ke Owner: pesanan yang belum beres dan kendalanya.',
+      'Kalau semua beres, cukup tulis "Semua pesanan hari ini beres".'] }
+  ],
+  'Admin kedua': [
+    { jam: '08.00', judul: 'Balas chat semua toko (pagi)', langkah: [
+      'Buka setiap toko lewat Olelaa Akun, mulai dari chat paling lama.',
+      'Pakai Template balasan untuk pertanyaan umum.',
+      'Pertanyaan yang belum ada jawabannya: tanyakan ke cici.'] },
+    { jam: '09.00', hari: [1, 4], judul: 'Cek stok tipis dan kirim ke cici', langkah: [
+      'Buka Gudang, cari motif yang stoknya di bawah batas.',
+      'Hitung rata-rata keluar per minggu.',
+      'Kirim daftar STOK TIPIS ke cici sebelum jam 10.00.'] },
+    { jam: '09.30', hari: [1], judul: 'Laporan piutang B2B', langkah: [
+      'Dari Dokumen Penjualan, daftar invoice yang belum lunas.',
+      'Urutkan dari jatuh tempo terdekat, tandai yang lewat 14 hari.',
+      'Kirim ke Owner.'] },
+    { jam: '10.00', judul: 'Rapikan 5 listing produk', langkah: [
+      'Mulai dari produk terlaris.',
+      'Cek judul, foto, ukuran, dan stok di semua toko.',
+      'Samakan stok toko dengan Gudang.'] },
+    { jam: '12.30', judul: 'Balas chat semua toko (siang)', langkah: [
+      'Balas chat yang masuk sejak pagi.',
+      'Chat pembeli yang komplain: catat untuk rekap retur.'] },
+    { jam: '15.30', judul: 'Balas chat dan cek skor chat', langkah: [
+      'Balas chat sore.',
+      'Lihat skor performa chat setiap toko. Di bawah 90%: laporkan ke cici.'] },
+    { jam: '16.00', judul: 'Cocokkan laporan harian Keuangan', langkah: [
+      'Buka Keuangan, pastikan Transaksi dari Gudang hari ini sudah dikonfirmasi.',
+      'Cocokkan jumlahnya dengan pesanan yang dikirim.',
+      'Ada selisih: laporkan ke Owner, jangan diubah sendiri.'] }
+  ],
+  'Konten kreator': [
+    { jam: '08.00', judul: 'Cek jadwal posting hari ini', langkah: [
+      'Buka Konten > Jadwal posting.',
+      'Siapkan konten untuk setiap slot hari ini dari bank konten.',
+      'Ambil caption, hook, dan CTA dari Paket konten wallpaper.'] },
+    { jam: '09.00', hari: [1, 4], judul: 'Rekam konten batch (6-8 video)', langkah: [
+      'Siapkan daftar shot, properti, dan motif.',
+      'Rekam 6-8 video sesuai naskah.',
+      'Simpan file mentah dengan nama tanggal_platform_tema.'] },
+    { jam: '10.30', judul: 'Edit konten dan simpan ke bank konten', langkah: [
+      'Edit video yang sudah direkam.',
+      'Simpan ke bank konten dengan label platform dan rencana tanggal posting.'] },
+    { jam: '11.30', judul: 'Posting slot siang', langkah: [
+      'Posting sesuai Jadwal posting.',
+      'Centang di jadwal setelah naik.'] },
+    { jam: '13.00', hari: [2], judul: 'Kirim 3 bahan broadcast ke cici', langkah: [
+      'Pilih 3 konten atau foto terbaik minggu ini.',
+      'Kirim ke cici dengan teks singkat yang bisa langsung dipakai.'] },
+    { jam: '15.30', judul: 'Posting slot sore', langkah: [
+      'Posting sesuai Jadwal posting.',
+      'Balas komentar baru di konten hari ini lewat Olelaa Akun.'] },
+    { jam: '10.00', hari: [6], judul: 'Baca angka konten minggu ini', langkah: [
+      'Catat 3 konten terbaik dan 3 terburuk (tayangan, durasi tonton, klik ke toko).',
+      'Tulis 1 pelajaran di Catatan mingguan Peta Jalan.'] }
+  ]
+};

@@ -244,6 +244,12 @@ function hjRekap(box) {
   const today = hjTgl(new Date());
   const people = [...Team.staff.values()].filter((s) => s.peran !== 'owner').sort((a, b) => hjDiv(a).localeCompare(hjDiv(b)) || a.nama.localeCompare(b.nama));
   box.appendChild(node('p', 'team-sum', `Hari ini, ${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })}. Data dicentang langsung oleh staff.`));
+  if ([...Team.staff.values()].some((s) => !HJ.data.sop.some((x) => x.aktif && (x.staff_id ? x.staff_id === s.user_id : x.divisi === hjDiv(s))))) {
+    const b = node('button', 'primary sm', 'Berikan tugas harian sesuai jenis ke semua'); b.type = 'button';
+    b.onclick = () => hjBeriPeranSemua(b);
+    box.appendChild(b);
+    const err = node('p', 'form-err'); err.id = 'hjErr'; err.hidden = true; err.setAttribute('role', 'alert'); box.appendChild(err);
+  }
   if (!people.length) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada staff</b>'; return; }
   const t = table([['Staff'], ['Divisi'], ['Hari ini'], ['Bulan ini', 'num'], ['Belum dikerjakan'], ['Catatan staff']]);
   people.forEach((s) => {
@@ -296,6 +302,9 @@ function hjSop(box) {
   const baru = node('button', 'primary sm', '+ Tugas baru'); baru.type = 'button';
   baru.onclick = () => { HJ.edit = {}; hjRender(); };
   bar.appendChild(baru);
+  const semua = node('button', 'primary sm', 'Berikan tugas harian sesuai jenis ke semua'); semua.type = 'button';
+  semua.onclick = () => hjBeriPeranSemua(semua);
+  bar.appendChild(semua);
   box.appendChild(bar);
   const err = node('p', 'form-err'); err.id = 'hjErr'; err.hidden = true; err.setAttribute('role', 'alert'); box.appendChild(err);
 
@@ -408,6 +417,36 @@ async function hjIsiContoh(div, btn) {
   if (error) { hjErr(Team.friendly(error)); return; }
   HJ.data.sop.push(...[].concat(data || []));
   hjRender();
+}
+
+// Tugas harian per peran (jenis yang sama dengan rencana 90 hari), khusus untuk orangnya. Tidak menggandakan judul yang sudah ada.
+async function hjBeriPeran(orang) {
+  const jenisOf = (s) => (typeof pjJenisOf === 'function' ? pjJenisOf(s) : (s.peran === 'owner' ? 'Owner operasional' : hjDiv(s)));
+  const ids = orang.map((s) => s.user_id);
+  const { data: ada, error: e1 } = await Team.from('oa_sop').select('staff_id,judul').in('staff_id', ids).limit(5000);
+  if (e1) return { error: Team.friendly(e1) };
+  const rows = orang.flatMap((s) => {
+    const sudah = new Set((ada || []).filter((x) => x.staff_id === s.user_id).map((x) => x.judul.toLowerCase()));
+    return (SOP_PERAN[jenisOf(s)] || []).filter((c) => !sudah.has(c.judul.toLowerCase())).map((c, i) => ({
+      divisi: s.peran === 'owner' ? 'Owner' : hjDiv(s), staff_id: s.user_id, judul: c.judul, jam: c.jam || null,
+      hari: c.hari || SOP_KERJA, langkah: c.langkah.join('\n'), urutan: i, dibuat_oleh: Team.uid
+    }));
+  });
+  if (!rows.length) return { n: 0 };
+  const { error } = await Team.from('oa_sop').insert(rows);
+  if (error) return { error: Team.friendly(error) };
+  if (typeof hjLoad === 'function') hjLoad(true);
+  return { n: rows.length };
+}
+async function hjBeriPeranSemua(btn) {
+  const orang = [...Team.staff.values()];
+  const jenisOf = (s) => (typeof pjJenisOf === 'function' ? pjJenisOf(s) : hjDiv(s));
+  if (!confirm(`Berikan tugas harian sesuai jenis masing-masing?\n\n${orang.map((s) => `${s.nama}: ${jenisOf(s)}`).join('\n')}\n\nJenis bisa diganti di Peta Jalan > Rekap tim. Tugas yang sudah ada tidak digandakan.`)) return;
+  btn.disabled = true;
+  const r = await hjBeriPeran(orang);
+  btn.disabled = false;
+  if (r.error) { hjErr(r.error); return; }
+  hjToast(r.n ? `${r.n} tugas harian diberikan.` : 'Semua orang sudah punya tugas harian sesuai jenisnya.');
 }
 
 // --- Target & bonus (Owner) ---

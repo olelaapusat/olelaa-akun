@@ -558,14 +558,20 @@ async function pjIsiSemua(orang, btn) {
     return (PJ_CONTOH[pjJenisOf(s)] || []).filter((c) => !ada.has(c.j.toLowerCase()))
       .map((c, i) => ({ staff_id: s.user_id, fase: c.f, tangga: c.t, judul: c.j, langkah: c.l, target: pjTambahHari(today, c.f * 30 - 1), urutan: mulai + i }));
   });
-  if (!rows.length) { pjToast('Semua orang sudah punya rencana sesuai jenisnya.', true); return; }
+  if (!rows.length) {
+    const h = typeof hjBeriPeran === 'function' ? await hjBeriPeran(orang) : { n: 0 };
+    pjToast(h.error ? 'Tugas harian gagal: ' + h.error : h.n ? `Rencana 90 hari sudah lengkap. ${h.n} tugas harian diberikan.` : 'Semua orang sudah punya rencana dan tugas harian sesuai jenisnya.', !h.error);
+    return;
+  }
   const rinci = orang.map((s) => `${s.nama}: ${pjJenisOf(s)} (${rows.filter((r) => r.staff_id === s.user_id).length} rencana baru)`).join('\n');
-  if (!confirm(`Berikan rencana 90 hari sesuai jenis masing-masing?\n\n${rinci}\n\nTarget otomatis 30/60/90 hari dari hari ini. Rencana yang sudah ada tidak diubah.`)) return;
+  if (!confirm(`Berikan rencana 90 hari sesuai jenis masing-masing?\n\n${rinci}\n\nSekalian tugas harian (checklist jam per hari) sesuai jenis yang sama.\nTarget otomatis 30/60/90 hari dari hari ini. Rencana yang sudah ada tidak diubah.`)) return;
   btn.disabled = true;
   const { error } = await Team.from('oa_pj_tugas').insert(rows);
+  if (error) { btn.disabled = false; pjErr(error); return; }
+  // sekalian tugas harian sesuai jenis yang sama
+  const h = typeof hjBeriPeran === 'function' ? await hjBeriPeran(orang) : { n: 0 };
   btn.disabled = false;
-  if (error) { pjErr(error); return; }
-  pjToast(`${rows.length} rencana diberikan ke ${orang.length} orang.`, true);
+  pjToast(`${rows.length} rencana 90 hari` + (h.n ? ` dan ${h.n} tugas harian` : '') + ` diberikan ke ${orang.length} orang.` + (h.error ? ' Tugas harian gagal: ' + h.error : ''), !h.error);
   pjLoad(true);
 }
 
@@ -576,7 +582,7 @@ function pjTim(box) {
   const bar = node('div', 'hj-sopbar');
   bar.appendChild(node('p', 'team-sum', 'Kemajuan rencana 90 hari, relasi, dan catatan mingguan setiap orang. Pilih jenis rencana tiap orang di kolom "Jenis rencana", lalu klik Berikan. Klik nama untuk membuka rencananya.'));
   if (semua.length) {
-    const b = node('button', 'primary sm', 'Berikan rencana 90 hari sesuai jenis ke semua'); b.type = 'button';
+    const b = node('button', 'primary sm', 'Berikan rencana 90 hari + tugas harian sesuai jenis ke semua'); b.type = 'button';
     b.onclick = () => pjIsiSemua(semua, b);
     bar.appendChild(b);
   }
