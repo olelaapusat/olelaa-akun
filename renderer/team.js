@@ -227,7 +227,7 @@ const Team = (() => {
       // staff: ikuti perubahan profil sendiri (misalnya diangkat jadi Ketua)
       chan = chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'oa_staff', filter: `user_id=eq.${user.id}` }, (p) => {
         if (p.new.peran !== profile.peran) { profile = p.new; start(); onChange(); }
-        else if (p.new.akses_dokumen !== profile.akses_dokumen || p.new.karakter !== profile.karakter) { profile = p.new; onChange(); }
+        else if (['akses_dokumen', 'akses_gudang', 'akses_keuangan', 'karakter', 'divisi'].some((k) => p.new[k] !== profile[k])) { profile = p.new; onChange(); }
       });
     }
     chan.subscribe((st) => { rtStatus = st; });
@@ -332,6 +332,17 @@ const Team = (() => {
     if (error) throw new Error(/akses_dokumen/.test(error.message || '') ? 'Kolom akses belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : friendly(error));
     staff.set(uid, data);
   }
+  // akses tombol Gudang / Keuangan (versi 14)
+  async function setAksesWeb(uid, kolom, boleh) {
+    if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur akses.');
+    if (!['akses_gudang', 'akses_keuangan'].includes(kolom)) throw new Error('Akses tidak dikenal.');
+    const { data, error } = await sb.from('oa_staff').update({ [kolom]: !!boleh }).eq('user_id', uid).select().single();
+    if (error) throw new Error(/akses_(gudang|keuangan)/.test(error.message || '') ? 'Kolom akses belum ada. Jalankan ulang mode-tim.sql terbaru (versi 14) di Supabase.' : friendly(error));
+    staff.set(uid, data);
+    if (uid === user?.id) profile = data;
+    return data;
+  }
+
   async function saveBank(teks) {
     const { error } = await sb.from('oa_template_bank').upsert({ id: 1, teks, updated_by: user.id, updated_at: new Date().toISOString() });
     if (error) throw new Error(friendly(error));
@@ -356,7 +367,7 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, saveBank, kirimOf, postOf,
+    addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, setAksesWeb, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },
@@ -374,6 +385,8 @@ const Team = (() => {
     get isOwner() { return profile?.peran === 'owner'; },
     // Surat jalan & invoice: tanpa Mode tim boleh; di Mode tim hanya Owner dan staff yang diberi akses
     get canDokumen() { return !profile || profile.peran === 'owner' || !!profile.akses_dokumen; },
+    get canGudang() { return !!profile && (profile.peran === 'owner' || profile.akses_gudang !== false); },
+    get canKeuangan() { return !!profile && (profile.peran === 'owner' || !!profile.akses_keuangan || /^keuangan$/i.test(profile.divisi || '')); },
     get profile() { return profile; },
     get email() { return user?.email; },
     get cfg() { return cfg; },

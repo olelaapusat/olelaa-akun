@@ -51,7 +51,8 @@ function makeOffice() {
     komen: { x: 73.5, y: 56.7, f: 'rear-left', label: 'Papan tugas (Komen)' },
     reaksi: { x: 56, y: 47.7, f: 'rear-left', label: 'Pojok reaksi' },
     kirim: { x: 81, y: 63, f: 'rear-left', label: 'Printer (cetak dokumen)' },
-    upload: { x: 23.5, y: 53.6, f: 'rear-left', label: 'Studio upload (posting & kirim)' }
+    upload: { x: 23.5, y: 53.6, f: 'rear-left', label: 'Studio upload (posting & kirim)' },
+    gudang: { x: 47.8, y: 57.6, f: 'rear-left', label: 'Rak arsip (buka Gudang)' }
   };
   // Studio upload: karpet, layar besar berdiri (miring mengikuti dinding kiri), lampu ring + HP, papan neon.
   const MIRING = 'matrix(1,-0.5,0,1,0,0)';
@@ -94,7 +95,7 @@ function makeOffice() {
       <text x="42" y="12.2" text-anchor="middle" class="st-neon">STUDIO UPLOAD</text>
     </g>
   </svg>`;
-  const FX = { komen: 'typing', ketik: 'typing', reaksi: 'thumb-up', kirim: 'rocket', upload: 'rocket', buka: 'star' };
+  const FX = { komen: 'typing', ketik: 'typing', reaksi: 'thumb-up', kirim: 'rocket', upload: 'rocket', buka: 'star', gudang: 'typing' };
   const WP = {
     'door': [67.5, 48.9, ['door-2', 'door-3']], 'door-2': [64, 46.6, ['door', 'water-1', 'n6']], 'door-3': [69.9, 50.8, ['door', 'coffee-1', 's10', 'n7']],
     'water-1': [53.3, 46.6, ['door-2', 'water-2', 's5']], 'water-2': [56, 47.7, ['water-1', 'door-2', 'n10']],

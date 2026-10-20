@@ -671,6 +671,43 @@ window.api.onDokumen((ev) => {
   Team.sendAction(DOK_ACC, ev.label, ev.pos);
 });
 
+/* ---------- Gudang & Keuangan: tampil di Kantor ----------
+   Jendela Gudang/Keuangan melapor saat dibuka/ditutup dan halaman apa yang dibuka (hanya nama halamannya,
+   bukan isi datanya). Di Kantor tim: layar di meja staff menyala, karakter ke rak arsip (Gudang)
+   atau mengetik di mejanya (Keuangan). */
+const WEB_ACC = {
+  gudang: { id: 'olelaa-gudang', name: 'Gudang', platform: 'lainnya', jenis: 'brand' },
+  keuangan: { id: 'olelaa-keuangan', name: 'Keuangan', platform: 'lainnya', jenis: 'brand' }
+};
+const webOpen = { gudang: false, keuangan: false };
+const KATA_HALAMAN = { '': 'Dashboard', gudang: 'Dashboard', keuangan: 'Dashboard', dashboard: 'Dashboard', pesanan: 'Pesanan Keluar', scan: 'Scan pesanan',
+  batch: 'Isi kode batch', stok: 'Stok', motif: 'Motif', produk: 'Produk', laporan: 'Laporan', harian: 'Laporan harian', bulanan: 'Laporan bulanan',
+  transaksi: 'Transaksi', margin: 'Margin', hpp: 'HPP', pengaturan: 'Pengaturan', retur: 'Retur', kirim: 'Kirim', omzet: 'Papan omzet', 'papan-omzet': 'Papan omzet' };
+function namaHalaman(jalur) {
+  const bag = String(jalur || '').split('/').filter((x) => x && !/^[0-9a-f-]{8,}$/i.test(x) && !/^\d+$/.test(x)).slice(-2);
+  if (!bag.length) return 'Dashboard';
+  return bag.map((x) => KATA_HALAMAN[x.toLowerCase()] || (x.charAt(0).toUpperCase() + x.slice(1).replace(/[-_]+/g, ' '))).join(' › ');
+}
+function feedWeb(nama, text, status) {
+  const li = document.createElement('li');
+  li.innerHTML = `<i class="dot ${status}"></i><div><b>${esc(nama)}</b><span>${esc(text)}</span><time>${clock(Date.now())}</time></div>`;
+  feed.prepend(li);
+  while (feed.children.length > 120) feed.lastChild.remove();
+}
+window.api.onWeb((ev) => {
+  const acc = WEB_ACC[ev.jenis]; if (!acc) return;
+  if (ev.type === 'status') {
+    webOpen[ev.jenis] = !!ev.open;
+    feedWeb(acc.name, ev.open ? `Membuka ${acc.name}` : `Menutup ${acc.name}`, ev.open ? 'aktif' : 'mati');
+    Team.sendStatus(acc, ev.open ? 'aktif' : 'mati');
+    if (ev.open) Team.sendAction(acc, `Membuka ${acc.name}`, 'buka');
+    return;
+  }
+  const label = `Buka ${namaHalaman(ev.jalur)}`.slice(0, 60);
+  feedWeb(acc.name, namaHalaman(ev.jalur), 'aktif');
+  Team.sendAction(acc, label, 'ketik');
+});
+
 /* ---------- Kantor 3D / 2D ---------- */
 function paint3DButtons() { document.querySelectorAll('.k3d-btn').forEach((b) => { b.textContent = kantor3D ? 'Tampilan 2D' : 'Tampilan 3D'; }); }
 document.querySelectorAll('.k3d-btn').forEach((b) => b.addEventListener('click', () => {

@@ -322,18 +322,20 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
   // karakter berjalan ke tempat aksinya: posting -> studio upload, dokumen -> printer, komen -> papan tugas
   function gerak(r) {
     if (!Kantor.has(r.staff_id)) return;
-    const st = r.pos === 'kirim' && r.akun_nama !== 'Dokumen Penjualan' ? 'upload' : r.pos;
+    const st = r.akun_nama === 'Gudang' ? 'gudang' : r.akun_nama === 'Keuangan' ? 'ketik' : r.pos === 'kirim' && r.akun_nama !== 'Dokumen Penjualan' ? 'upload' : r.pos;
     Kantor.pulse(r.staff_id, { label: `${r.akun_nama}: ${r.aksi}`, kind: 'ok', st });
   }
 
   /* ---------- hitungan ---------- */
   const isPost = (r) => /^Posting konten/.test(r.aksi || '');
   const isDok = (r) => r.akun_nama === 'Dokumen Penjualan';
+  const isWeb = (r) => r.akun_nama === 'Gudang' || r.akun_nama === 'Keuangan';
   function hitung(uid) {
     const hari = awalHari(); let post = 0, balas = 0, dok = 0;
     for (const r of akt) {
       if (r.created_at < hari || (uid && r.staff_id !== uid)) continue;
       if (isDok(r)) dok++;
+      else if (isWeb(r)) continue;
       else if (r.pos === 'kirim') { if (isPost(r)) post++; else balas++; }
     }
     return { post, balas, dok };

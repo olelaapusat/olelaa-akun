@@ -20,8 +20,8 @@ function paintTimButton() {
   if (!Team.isManager && document.body.dataset.view === 'tim') applyView('kantor');
   paintKantorSeg();
   $('#btnDokumen').hidden = !Team.canDokumen;
-  $('#btnKeu').hidden = !(Team.connected && (Team.isOwner || /^keuangan$/i.test(Team.profile?.divisi || '')));
-  $('#btnGudang').hidden = !Team.connected;
+  $('#btnKeu').hidden = !(Team.connected && Team.canKeuangan);
+  $('#btnGudang').hidden = !(Team.connected && Team.canGudang);
   if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }
 
@@ -207,7 +207,8 @@ function onRemote(ev) {
     pushTeamFeed(r, true);
     if (document.body.dataset.view !== 'tim') $('#kantorSeg [data-ks="tim"]').classList.add('news');
     // kirim dari akun platform = unggah/posting (layar upload); kirim dari Dokumen Penjualan = cetak (printer)
-    const stTim = r.pos === 'kirim' && r.akun_nama !== 'Dokumen Penjualan' ? 'upload' : r.pos;
+    const stTim = r.akun_nama === 'Gudang' ? 'gudang' : r.akun_nama === 'Keuangan' ? 'ketik'
+      : r.pos === 'kirim' && r.akun_nama !== 'Dokumen Penjualan' ? 'upload' : r.pos;
     if (TeamOffice.has(r.staff_id)) TeamOffice.pulse(r.staff_id, { label: `${r.akun_nama}: ${r.aksi}`, kind: 'ok', st: stTim });
     else {
       const f = floorOf(r.staff_id);
@@ -289,6 +290,11 @@ function paintStaff() {
   $('#stfKarRow').hidden = !(Team.isOwner || s.user_id === Team.uid);
   $('#stfKarakter').value = s.karakter || '';
   $('#stfAkses').checked = !!s.akses_dokumen;
+  $('#stfGudRow').hidden = !canSet; $('#stfKeuRow').hidden = !canSet;
+  $('#stfGudang').checked = s.akses_gudang !== false;
+  $('#stfKeuangan').checked = !!s.akses_keuangan || /^keuangan$/i.test(s.divisi || '');
+  $('#stfKeuangan').disabled = /^keuangan$/i.test(s.divisi || '');
+  $('#stfKeuangan').title = $('#stfKeuangan').disabled ? 'Divisi Keuangan selalu boleh membuka Keuangan' : '';
   stfErr('');
   const tg = [...Team.tugas.values()].filter((t) => t.staff_id === stfOpen);
   const now = slotNow();
@@ -357,6 +363,13 @@ $('#stfAkses').addEventListener('change', async (e) => {
   catch (err) { e.target.checked = !!s.akses_dokumen; stfErr(err.message); }
   finally { e.target.disabled = false; }
 });
+[['#stfGudang', 'akses_gudang'], ['#stfKeuangan', 'akses_keuangan']].forEach(([sel, kolom]) => $(sel).addEventListener('change', async (e) => {
+  const s = Team.staff.get(stfOpen); if (!s) return;
+  e.target.disabled = true;
+  try { await Team.setAksesWeb(s.user_id, kolom, e.target.checked); paintStaff(); }
+  catch (err) { paintStaff(); stfErr(err.message); }
+  finally { if (kolom === 'akses_gudang') e.target.disabled = false; }
+}));
 $('#stfTutup').onclick = () => dlgStaff.close();
 dlgStaff.addEventListener('close', () => { if (!dlgStaff.open) stfOpen = null; });
 
@@ -374,6 +387,7 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     paintDuty();
     if (Team.connected) await Team.syncAll(accounts, (id) => st(id).status);
     if (Team.connected && typeof DOK_ACC === 'object') Team.sendStatus(DOK_ACC, dokOpen ? 'aktif' : 'mati', true);
+    if (Team.connected && typeof WEB_ACC === 'object') Object.entries(WEB_ACC).forEach(([j, acc]) => { if (webOpen[j]) Team.sendStatus(acc, 'aktif', true); });
     if (Team.isManager && !kantorSub && document.body.dataset.view === 'kantor') goKantor('tim');   // pertama kali: langsung tampilkan tim
     if (Team.isManager) paintTeamSum();
     if (Team.isManager && document.body.dataset.view === 'tim') { renderTeam(); paintTugasIfOpen(); }

@@ -523,6 +523,19 @@ function bukaWeb(jenis, url) {
     if (i.type === 'keyDown' && (i.key === 'F5' || (i.control && i.key.toLowerCase() === 'r'))) { e.preventDefault(); w.webContents.reload(); }
     if (i.type === 'keyDown' && i.alt && i.key === 'ArrowLeft' && w.webContents.navigationHistory?.canGoBack()) { e.preventDefault(); w.webContents.navigationHistory.goBack(); }
   });
+  if (jenis === 'gudang' || jenis === 'keuangan') {
+    send('web-status', { jenis, open: true });
+    let jalurTerakhir = '', waktuTerakhir = 0;
+    const lapor = (alamat) => {
+      let jalur = ''; try { jalur = new URL(alamat).pathname; } catch { return; }
+      if (jalur === jalurTerakhir || Date.now() - waktuTerakhir < 8000) return;
+      jalurTerakhir = jalur; waktuTerakhir = Date.now();
+      send('web-aksi', { jenis, jalur: jalur.slice(0, 80) });
+    };
+    w.webContents.on('did-navigate', (e, alamat) => lapor(alamat));
+    w.webContents.on('did-navigate-in-page', (e, alamat, utama) => { if (utama) lapor(alamat); });
+    w.on('closed', () => send('web-status', { jenis, open: false }));
+  }
   w.on('closed', () => webWins.delete(jenis));
   webWins.set(jenis, w);
   w.loadURL(u.href).catch(() => {});
