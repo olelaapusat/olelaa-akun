@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 14: + akses Gudang & Keuangan per staff)
+-- Olelaa Akun: Mode Tim (versi 15: + ID mesin fingerprint per staff)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -368,13 +368,18 @@ alter table public.oa_staff add constraint oa_staff_karakter_cek check (karakter
 -- Gudang: awalnya boleh untuk semua. Keuangan: awalnya hanya divisi Keuangan (dan Owner).
 alter table public.oa_staff add column if not exists akses_gudang boolean not null default true;
 alter table public.oa_staff add column if not exists akses_keuangan boolean not null default false;
+-- Nomor ID staff di mesin absen fingerprint (versi 15), untuk impor log absen dari flashdisk. Diatur Owner.
+alter table public.oa_staff add column if not exists id_fingerprint text;
+alter table public.oa_staff drop constraint if exists oa_staff_idfp_cek;
+alter table public.oa_staff add constraint oa_staff_idfp_cek check (id_fingerprint is null or length(trim(id_fingerprint)) between 1 and 20);
 create or replace function public.oa_staff_jaga() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
-    if not public.oa_is_owner() then new.akses_dokumen := false; new.divisi := 'Lainnya'; new.akses_gudang := true; new.akses_keuangan := false; end if;
+    if not public.oa_is_owner() then new.akses_dokumen := false; new.divisi := 'Lainnya'; new.akses_gudang := true; new.akses_keuangan := false; new.id_fingerprint := null; end if;
   elsif not public.oa_is_owner() and (new.akses_dokumen is distinct from old.akses_dokumen or new.divisi is distinct from old.divisi
-        or new.akses_gudang is distinct from old.akses_gudang or new.akses_keuangan is distinct from old.akses_keuangan) then
+        or new.akses_gudang is distinct from old.akses_gudang or new.akses_keuangan is distinct from old.akses_keuangan
+        or new.id_fingerprint is distinct from old.id_fingerprint) then
     raise exception 'Hanya Owner yang boleh mengatur akses surat jalan, gudang, keuangan, dan divisi';
   end if;
   return new;

@@ -332,6 +332,17 @@ const Team = (() => {
     if (error) throw new Error(/akses_dokumen/.test(error.message || '') ? 'Kolom akses belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : friendly(error));
     staff.set(uid, data);
   }
+  // ID staff di mesin fingerprint (versi 15); kosong = hapus pasangan
+  async function setIdFingerprint(uid, id) {
+    if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur ID fingerprint.');
+    const v = String(id || '').trim();
+    if (v && !/^\d{1,20}$/.test(v)) throw new Error('ID fingerprint berupa angka (sesuai nomor di mesin).');
+    const { data, error } = await sb.from('oa_staff').update({ id_fingerprint: v || null }).eq('user_id', uid).select().single();
+    if (error) throw new Error(/id_fingerprint/.test(error.message || '') ? 'Kolom ID fingerprint belum ada. Jalankan ulang mode-tim.sql terbaru (versi 15) di Supabase.' : friendly(error));
+    staff.set(uid, data);
+    if (uid === user?.id) profile = data;
+    return data;
+  }
   // akses tombol Gudang / Keuangan (versi 14)
   async function setAksesWeb(uid, kolom, boleh) {
     if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur akses.');
@@ -367,7 +378,7 @@ const Team = (() => {
 
   return {
     init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
-    addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, setAksesWeb, saveBank, kirimOf, postOf,
+    addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, setAksesWeb, setIdFingerprint, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },
     get tugas() { return tugas; },

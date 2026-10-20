@@ -289,6 +289,8 @@ function paintStaff() {
   }
   $('#stfKarRow').hidden = !(Team.isOwner || s.user_id === Team.uid);
   $('#stfKarakter').value = s.karakter || '';
+  $('#stfFpRow').hidden = !Team.isOwner;
+  $('#stfFp').value = s.id_fingerprint || '';
   $('#stfAkses').checked = !!s.akses_dokumen;
   $('#stfGudRow').hidden = !canSet; $('#stfKeuRow').hidden = !canSet;
   $('#stfGudang').checked = s.akses_gudang !== false;
@@ -340,6 +342,13 @@ $('#stfPeran').addEventListener('change', async (e) => {
   e.target.disabled = true;
   try { await Team.setPeran(s.user_id, to); paintStaff(); }
   catch (err) { e.target.value = s.peran; stfErr(err.message); }
+  finally { e.target.disabled = false; }
+});
+$('#stfFp').addEventListener('change', async (e) => {
+  const s = Team.staff.get(stfOpen); if (!s) return;
+  e.target.disabled = true;
+  try { await Team.setIdFingerprint(s.user_id, e.target.value); stfErr(''); }
+  catch (err) { e.target.value = s.id_fingerprint || ''; stfErr(err.message); }
   finally { e.target.disabled = false; }
 });
 $('#stfDivisi').addEventListener('change', async (e) => {
