@@ -275,6 +275,12 @@ const SOP_PERAN = {
     { jam: '15.30', judul: 'Balas chat dan cek skor chat', langkah: [
       'Balas chat sore.',
       'Lihat skor performa chat setiap toko. Di bawah 90%: laporkan ke cici.'] },
+    { jam: '10.00', hari: [4], judul: 'Riset kompetitor mingguan', langkah: [
+      'Buka Tugas harian > Tabel nilai > Analisa kompetitor, klik "+ Isi analisa hari ini" (daftar minggu lalu otomatis muncul).',
+      'Cari produk yang sama dengan produk terlaris kita di TikTok Shop dan Shopee. Ambil 5-10 toko teratas.',
+      'Catat harga, jumlah terjual, bintang, dan promo/voucher yang mereka pasang. Isi juga harga kita untuk produk setara.',
+      'Beri skor thumbnail dan konten video 1-5, lalu tulis satu hal yang bisa kita tiru.',
+      'Kalau harga kita merah (lebih mahal dari 15%), laporkan ke Owner. Jangan ubah harga sendiri.'] },
     { jam: '16.00', judul: 'Cocokkan laporan harian Keuangan', langkah: [
       'Buka Keuangan, pastikan Transaksi dari Gudang hari ini sudah dikonfirmasi.',
       'Cocokkan jumlahnya dengan pesanan yang dikirim.',
@@ -301,6 +307,10 @@ const SOP_PERAN = {
     { jam: '15.30', judul: 'Posting slot sore', langkah: [
       'Posting sesuai Jadwal posting.',
       'Balas komentar baru di konten hari ini lewat Olelaa Akun.'] },
+    { jam: '14.00', hari: [3], judul: 'Amati konten kompetitor', langkah: [
+      'Buka 5 akun kompetitor di TikTok dan Instagram.',
+      'Di Tabel nilai > Analisa kompetitor, isi skor thumbnail, skor konten, dan jumlah video per minggu mereka.',
+      'Tulis ide yang bisa ditiru (hook, sudut kamera, teks di layar, musik) dengan gaya Olelaa sendiri. Jangan menyalin video mereka.'] },
     { jam: '10.00', hari: [6], judul: 'Baca angka konten minggu ini', langkah: [
       'Catat 3 konten terbaik dan 3 terburuk (tayangan, durasi tonton, klik ke toko).',
       'Tulis 1 pelajaran di Catatan mingguan Peta Jalan.'] }

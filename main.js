@@ -114,6 +114,9 @@ function createDashboard() {
     item.once('done', (ev, state) => send('dl-done', { ok: state === 'completed', file, name: path.basename(file) }));
   });
   setTimeout(() => { if (dash && !dash.isDestroyed() && !dash.isVisible()) dash.show(); }, 4000);
+  // tautan dari dashboard (mis. link produk kompetitor) dibuka di browser biasa, bukan jendela aplikasi
+  dash.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  dash.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) { e.preventDefault(); if (/^https?:\/\//i.test(url)) shell.openExternal(url); } });
   dash.removeMenu();
   dash.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   dash.on('closed', () => {

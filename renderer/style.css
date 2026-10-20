@@ -1126,3 +1126,12 @@ small.nl-b { color: var(--ok); } small.nl-k { color: var(--err); }
 .nl-plat { padding: 5px 6px; width: 8.5em; }
 .nl-lihat { display: inline-flex; margin: 0 8px 8px 0; }
 .nl-csv { float: right; }
+.nl-teks { width: 12em; padding: 5px 7px; }
+.nl-teks.nl-link { width: 10em; }
+.nl-skor { padding: 5px 4px; }
+.nl-tekscell { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-insight { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 6px; }
+.nl-insight li { padding: 8px 12px; border-radius: 8px; border-left: 3px solid var(--line-strong); background: var(--panel); font-size: 13.5px; }
+.nl-insight li.nl-i-b { border-left-color: var(--ok); }
+.nl-insight li.nl-i-c { border-left-color: var(--jeda); }
+.nl-insight li.nl-i-k { border-left-color: var(--err); }
