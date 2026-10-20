@@ -46,6 +46,7 @@ const PW_JUDUL = {
 };
 function pwTujuanSop(s) {
   const judul = s.judul || '', isi = judul + '\n' + (s.langkah || '');
+  if (typeof pgOrangDari === 'function' && pgOrangDari(s)) return [null, 'Progres ' + pgOrangDari(s).nama, () => { PG.buka.add(s.id); HJ.tab = 'saya'; pwBuka('harian'); }];
   if (PW_JUDUL[judul]) return PW_TUJUAN.find((t) => t[1] === PW_JUDUL[judul]);
   return PW_TUJUAN.find(([re]) => re.test(judul)) || PW_TUJUAN.find(([re]) => re.test(isi)) || null;
 }

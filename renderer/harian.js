@@ -182,6 +182,7 @@ function hjSaya(box) {
         row.appendChild(bt);
       }
       const nb = nlTombol(s); if (nb) row.appendChild(nb);
+      const pb = typeof pgTombol === 'function' ? pgTombol(s) : null; if (pb) row.appendChild(pb);
       li.appendChild(row);
       if (steps.length && HJ.openSteps.has(s.id)) {
         const ol = node('ol', 'hj-steps');
@@ -189,6 +190,7 @@ function hjSaya(box) {
         li.appendChild(ol);
       }
       nlEditorUntuk(li, s, c);
+      if (typeof pgPanel === 'function') pgPanel(li, s);
       const cat = node('input', 'hj-cat'); cat.placeholder = 'Catatan / kendala (opsional)'; cat.maxLength = 300; cat.value = c?.catatan || '';
       cat.onchange = () => hjCentang(s, ok, cat.value.trim() || null, null);
       li.appendChild(cat);
