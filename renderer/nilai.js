@@ -1,0 +1,518 @@
+/*
+  Tabel nilai (tabel pintar) untuk tugas harian yang butuh angka penilaian.
+  - Tugas yang judulnya cocok (mis. "Cek iklan dan ROAS") dapat tombol "Isi tabel": isi angka mentah per baris
+    (platform / toko / pelanggan), kolom hitungan & status Bagus / Cukup / Perlu perhatian terisi otomatis.
+  - Simpan = data tersimpan di oa_nilai (satu lembar per jenis, per orang, per hari) + tugas otomatis dicentang
+    dengan ringkasan singkat di catatan.
+  - Tab "Tabel nilai": riwayat per jenis, bisa diurutkan, disaring, total otomatis, dibanding periode sebelumnya,
+    dan ekspor CSV. Owner bisa mengubah batas Bagus/Cukup tiap ukuran.
+*/
+const NL_TOKO = ['TikTok Shop', 'Shopee', 'Instagram', 'Facebook', 'WhatsApp', 'Offline / reseller'];
+const NL_KONTEN = ['TikTok', 'Instagram Reels', 'Facebook', 'Shopee Video', 'YouTube Shorts'];
+const NL_PRODUK = ['Wallpaper', 'Wallfoam', 'Wallpanel', 'Linen rol', 'List & moulding', 'Lainnya'];
+const nlBagi = (a, b) => (b ? a / b : null);
+
+// t: rp | n (angka) | x (kali) | % ; nilai: b = batas Bagus, c = batas Cukup, naik = makin besar makin baik
+// agg kolom input: 'jumlah' (default) | 'rata' | 'maks' — dipakai di baris total
+const NL_JENIS = [
+  { id: 'iklan', judul: 'Iklan & ROAS', cocok: /iklan|roas/i, baris: NL_TOKO, labelBaris: 'Platform',
+    kolom: [{ k: 'biaya', l: 'Biaya iklan', t: 'rp', alias: 'biaya' }, { k: 'pesanan', l: 'Pesanan', t: 'n', alias: 'pesanan' }, { k: 'pendapatan', l: 'Pendapatan', t: 'rp', alias: 'pendapatan|omzet|gmv' }],
+    hitung: [
+      { k: 'bpp', l: 'Biaya per pesanan', t: 'rp', f: (r) => nlBagi(r.biaya, r.pesanan) },
+      { k: 'roas', l: 'ROAS', t: 'x', f: (r) => nlBagi(r.pendapatan, r.biaya), nilai: { b: 8, c: 4, naik: true } },
+      { k: 'acos', l: 'Biaya iklan / pendapatan', t: '%', f: (r) => nlBagi(r.biaya * 100, r.pendapatan), nilai: { b: 12.5, c: 25, naik: false } }],
+    utama: 'roas', info: 'ROAS = pendapatan dibagi biaya iklan. Batas aman tergantung margin: kalau untung kotor 25% dari harga jual, ROAS minimal 4x supaya iklan tidak rugi.' },
+  { id: 'chat', judul: 'Balas chat', cocok: /balas chat|skor chat/i, baris: NL_TOKO, labelBaris: 'Toko',
+    kolom: [{ k: 'masuk', l: 'Chat masuk', t: 'n', alias: 'masuk' }, { k: 'dibalas', l: 'Dibalas', t: 'n', alias: 'dibalas|balas' },
+      { k: 'menit', l: 'Rata-rata waktu balas (menit)', t: 'n', agg: 'rata', alias: 'menit|waktu', nilai: { b: 5, c: 15, naik: false } }],
+    hitung: [{ k: 'persen', l: 'Chat dibalas', t: '%', f: (r) => nlBagi(r.dibalas * 100, r.masuk), nilai: { b: 95, c: 85, naik: true } }],
+    utama: 'persen' },
+  { id: 'pesanan', judul: 'Proses pesanan', cocok: /proses pesanan|cek pesanan/i, baris: NL_TOKO, labelBaris: 'Toko',
+    kolom: [{ k: 'masuk', l: 'Pesanan masuk', t: 'n', alias: 'masuk|pesanan' }, { k: 'diproses', l: 'Sudah diproses', t: 'n', alias: 'proses' }, { k: 'batal', l: 'Batal / gagal', t: 'n', alias: 'batal' }],
+    hitung: [{ k: 'proses', l: 'Terproses', t: '%', f: (r) => nlBagi(r.diproses * 100, r.masuk), nilai: { b: 98, c: 90, naik: true } },
+      { k: 'batalp', l: 'Batal', t: '%', f: (r) => nlBagi(r.batal * 100, r.masuk), nilai: { b: 2, c: 5, naik: false } }],
+    utama: 'proses' },
+  { id: 'kirim', judul: 'Packing & kirim', cocok: /packing|serahkan paket|kurir/i, baris: NL_TOKO, labelBaris: 'Toko',
+    kolom: [{ k: 'harus', l: 'Harus dikirim hari ini', t: 'n', alias: 'harus' }, { k: 'terkirim', l: 'Sudah ke kurir', t: 'n', alias: 'terkirim|kirim' }, { k: 'salah', l: 'Salah kirim / rusak', t: 'n', alias: 'salah|rusak' }],
+    hitung: [{ k: 'tepat', l: 'Terkirim tepat hari', t: '%', f: (r) => nlBagi(r.terkirim * 100, r.harus), nilai: { b: 98, c: 90, naik: true } },
+      { k: 'salahp', l: 'Salah / rusak', t: '%', f: (r) => nlBagi(r.salah * 100, r.terkirim), nilai: { b: 0.5, c: 2, naik: false } }],
+    utama: 'tepat' },
+  { id: 'opname', judul: 'Stock opname', cocok: /stock opname|stok opname/i, baris: NL_PRODUK, labelBaris: 'Kategori',
+    kolom: [{ k: 'dicek', l: 'Item dicek', t: 'n', alias: 'dicek|cek' }, { k: 'selisih', l: 'Item selisih', t: 'n', alias: 'selisih' }, { k: 'rugi', l: 'Nilai selisih', t: 'rp', alias: 'nilai' }],
+    hitung: [{ k: 'akurasi', l: 'Akurasi stok', t: '%', f: (r) => nlBagi((r.dicek - r.selisih) * 100, r.dicek), nilai: { b: 98, c: 95, naik: true } }],
+    utama: 'akurasi' },
+  { id: 'ulasan', judul: 'Retur, komplain & ulasan', cocok: /retur|komplain|ulasan/i, baris: NL_TOKO, labelBaris: 'Toko',
+    kolom: [{ k: 'pesanan', l: 'Pesanan selesai', t: 'n', alias: 'pesanan|selesai' }, { k: 'retur', l: 'Retur', t: 'n', alias: 'retur' }, { k: 'komplain', l: 'Komplain', t: 'n', alias: 'komplain' },
+      { k: 'bintang', l: 'Rata-rata bintang', t: 'n', agg: 'rata', alias: 'bintang|rating', nilai: { b: 4.8, c: 4.5, naik: true } }],
+    hitung: [{ k: 'returp', l: 'Retur', t: '%', f: (r) => nlBagi(r.retur * 100, r.pesanan), nilai: { b: 1, c: 3, naik: false } }],
+    utama: 'bintang' },
+  { id: 'konten', judul: 'Performa konten', cocok: /performa video|angka konten/i, baris: NL_KONTEN, labelBaris: 'Platform',
+    kolom: [{ k: 'video', l: 'Jumlah video', t: 'n', alias: 'video' }, { k: 'tayang', l: 'Penayangan', t: 'n', alias: 'tayang|views?' }, { k: 'suka', l: 'Suka', t: 'n', alias: 'suka|like' },
+      { k: 'komentar', l: 'Komentar', t: 'n', alias: 'komen' }, { k: 'bagikan', l: 'Dibagikan', t: 'n', alias: 'bagi|share' }, { k: 'pesanan', l: 'Pesanan dari konten', t: 'n', alias: 'pesanan|order' }],
+    hitung: [{ k: 'ratatayang', l: 'Tayang per video', t: 'n', f: (r) => nlBagi(r.tayang, r.video), nilai: { b: 1000, c: 300, naik: true } },
+      { k: 'er', l: 'Interaksi', t: '%', f: (r) => nlBagi((r.suka + r.komentar + r.bagikan) * 100, r.tayang), nilai: { b: 5, c: 3, naik: true } },
+      { k: 'konv', l: 'Pesanan per 1.000 tayang', t: 'n', f: (r) => nlBagi(r.pesanan * 1000, r.tayang) }],
+    utama: 'er' },
+  { id: 'broadcast', judul: 'Broadcast reseller', cocok: /broadcast/i, baris: ['Grup reseller 1', 'Grup reseller 2', 'Grup affiliate', 'Lainnya'], labelBaris: 'Grup',
+    kolom: [{ k: 'penerima', l: 'Anggota grup', t: 'n', alias: 'anggota|penerima' }, { k: 'balas', l: 'Yang merespons', t: 'n', alias: 'respon|balas' }, { k: 'pesanan', l: 'Pesanan / PO', t: 'n', alias: 'pesanan|po' }],
+    hitung: [{ k: 'respon', l: 'Respons', t: '%', f: (r) => nlBagi(r.balas * 100, r.penerima), nilai: { b: 10, c: 5, naik: true } },
+      { k: 'konv', l: 'Jadi pesanan', t: '%', f: (r) => nlBagi(r.pesanan * 100, r.penerima), nilai: { b: 3, c: 1, naik: true } }],
+    utama: 'respon' },
+  { id: 'checkout', judul: 'Follow up belum checkout', cocok: /belum checkout/i, baris: NL_TOKO, labelBaris: 'Toko',
+    kolom: [{ k: 'difollow', l: 'Difollow up (chat toko)', t: 'n', alias: 'follow' }, { k: 'beli', l: 'Jadi beli', t: 'n', alias: 'beli' }],
+    hitung: [{ k: 'konv', l: 'Konversi', t: '%', f: (r) => nlBagi(r.beli * 100, r.difollow), nilai: { b: 15, c: 5, naik: true } }],
+    utama: 'konv' },
+  { id: 'b2b', judul: 'Penawaran B2B', cocok: /penawaran b2b/i, baris: null, labelBaris: 'Hari ini',
+    kolom: [{ k: 'kirim', l: 'Penawaran dikirim', t: 'n', alias: 'kirim|penawaran' }, { k: 'deal', l: 'Deal', t: 'n', alias: 'deal' }, { k: 'nilaideal', l: 'Nilai deal', t: 'rp', alias: 'nilai' }],
+    hitung: [{ k: 'closing', l: 'Closing', t: '%', f: (r) => nlBagi(r.deal * 100, r.kirim), nilai: { b: 30, c: 15, naik: true } },
+      { k: 'ratadeal', l: 'Rata-rata per deal', t: 'rp', f: (r) => nlBagi(r.nilaideal, r.deal) }],
+    utama: 'closing' },
+  { id: 'piutang', judul: 'Piutang B2B', cocok: /piutang/i, baris: [], labelBaris: 'Pelanggan',
+    kolom: [{ k: 'tagihan', l: 'Tagihan', t: 'rp', alias: 'tagihan' }, { k: 'bayar', l: 'Sudah dibayar', t: 'rp', alias: 'bayar' },
+      { k: 'telat', l: 'Hari lewat jatuh tempo', t: 'n', agg: 'maks', alias: 'telat|lewat', nilai: { b: 0, c: 14, naik: false } }],
+    hitung: [{ k: 'sisa', l: 'Sisa piutang', t: 'rp', f: (r) => r.tagihan - r.bayar },
+      { k: 'lunas', l: 'Terbayar', t: '%', f: (r) => nlBagi(r.bayar * 100, r.tagihan), nilai: { b: 100, c: 50, naik: true } }],
+    utama: 'lunas' },
+  { id: 'kas', judul: 'Kas harian', cocok: /rekap kas|kas harian/i, baris: null, labelBaris: 'Kas',
+    kolom: [{ k: 'awal', l: 'Saldo awal', t: 'rp', alias: 'awal' }, { k: 'masuk', l: 'Uang masuk', t: 'rp', alias: 'masuk' }, { k: 'keluar', l: 'Uang keluar', t: 'rp', alias: 'keluar' },
+      { k: 'nyata', l: 'Saldo nyata (hitung / cek bank)', t: 'rp', alias: 'nyata|akhir|fisik' }],
+    hitung: [{ k: 'harus', l: 'Saldo seharusnya', t: 'rp', f: (r) => r.awal + r.masuk - r.keluar },
+      { k: 'selisih', l: 'Selisih', t: 'rp', f: (r) => r.nyata - (r.awal + r.masuk - r.keluar), nilai: { b: 0, c: 50000, naik: false, abs: true } }],
+    utama: 'selisih' },
+  { id: 'laba', judul: 'Omzet & laba', cocok: /omzet & laba|omzet dan laba|keuangan mingguan/i, baris: NL_TOKO, labelBaris: 'Toko',
+    kolom: [{ k: 'omzet', l: 'Omzet', t: 'rp', alias: 'omzet' }, { k: 'hpp', l: 'Modal barang (HPP)', t: 'rp', alias: 'hpp|modal' }, { k: 'iklan', l: 'Biaya iklan', t: 'rp', alias: 'iklan' },
+      { k: 'ops', l: 'Biaya operasional', t: 'rp', alias: 'operasional|ops' }],
+    hitung: [{ k: 'kotor', l: 'Laba kotor', t: 'rp', f: (r) => r.omzet - r.hpp },
+      { k: 'bersih', l: 'Laba bersih', t: 'rp', f: (r) => r.omzet - r.hpp - r.iklan - r.ops },
+      { k: 'margin', l: 'Margin bersih', t: '%', f: (r) => nlBagi((r.omzet - r.hpp - r.iklan - r.ops) * 100, r.omzet), nilai: { b: 15, c: 8, naik: true } }],
+    utama: 'margin' }
+];
+
+const NL = { jenis: null, per: '30', staff: '', baris: '', sort: null, data: null, prev: null, loading: false, buka: new Set(), draft: new Map(), batas: {} };
+const nlJenisOf = (judul) => NL_JENIS.find((j) => j.cocok.test(judul || ''));
+const nlJenisId = (id) => NL_JENIS.find((j) => j.id === id);
+
+/* ---------- angka ---------- */
+function nlAngka(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return isFinite(v) ? v : null;
+  let s = String(v).replace(/[^\d,.-]/g, '');
+  if (!s || s === '-') return null;
+  // format Indonesia: titik = ribuan, koma = desimal. "16.53" (satu titik, 2 angka di belakang) dianggap desimal.
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d+\.\d{1,2}$/.test(s)) { /* desimal */ } else s = s.replace(/\./g, '');
+  const n = Number(s);
+  return isFinite(n) ? n : null;
+}
+function nlFmt(v, t) {
+  if (v == null || !isFinite(v)) return '-';
+  if (t === 'rp') return (v < 0 ? '-Rp' : 'Rp') + Math.round(Math.abs(v)).toLocaleString('id-ID');
+  if (t === 'x') return (Math.round(v * 100) / 100).toLocaleString('id-ID') + 'x';
+  if (t === '%') return (Math.round(v * 10) / 10).toLocaleString('id-ID') + '%';
+  return (Math.round(v * 100) / 100).toLocaleString('id-ID');
+}
+function nlBatas(j, c) {
+  const o = NL.batas[j.id]?.[c.k];
+  return c.nilai ? { ...c.nilai, ...(o || {}) } : null;
+}
+// 'b' bagus | 'c' cukup | 'k' perlu perhatian | null
+function nlStatus(j, c, v) {
+  const n = nlBatas(j, c); if (!n || v == null || !isFinite(v)) return null;
+  const x = n.abs ? Math.abs(v) : v;
+  if (n.naik) return x >= n.b ? 'b' : x >= n.c ? 'c' : 'k';
+  return x <= n.b ? 'b' : x <= n.c ? 'c' : 'k';
+}
+const NL_ST = { b: 'Bagus', c: 'Cukup', k: 'Perlu perhatian' };
+const nlUkur = (j) => [...j.kolom.filter((c) => c.nilai), ...j.hitung];
+
+// isi nilai mentah + hasil hitungan satu baris
+function nlHitungBaris(j, raw) {
+  const r = {};
+  j.kolom.forEach((c) => (r[c.k] = nlAngka(raw[c.k]) ?? 0));
+  j.hitung.forEach((h) => { const v = h.f(r); r[h.k] = v == null || !isFinite(v) ? null : v; });
+  return r;
+}
+function nlTotal(j, rows) {
+  const t = {};
+  j.kolom.forEach((c) => {
+    const vs = rows.map((r) => nlAngka(r[c.k])).filter((v) => v != null);
+    t[c.k] = !vs.length ? 0 : c.agg === 'rata' ? vs.reduce((a, b) => a + b, 0) / vs.length : c.agg === 'maks' ? Math.max(...vs) : vs.reduce((a, b) => a + b, 0);
+  });
+  return nlHitungBaris(j, t);
+}
+const nlIsi = (j, r) => j.kolom.some((c) => nlAngka(r[c.k]) != null);
+function nlRingkas(j, rows) {
+  const isi = rows.filter((r) => nlIsi(j, r));
+  if (!isi.length) return '';
+  const t = nlTotal(j, isi), u = nlUkur(j).find((c) => c.k === j.utama);
+  const st = nlStatus(j, u, t[u.k]);
+  return `${u.l} ${nlFmt(t[u.k], u.t)}${st ? ' (' + NL_ST[st] + ')' : ''} · ${isi.length} ${j.labelBaris.toLowerCase()} · lihat Tabel nilai`.slice(0, 300);
+}
+
+// tebak isi dari catatan teks lama, mis. "tiktok - biaya: 257.223 - pesanan: 53 - pendapatan: 4.251.892"
+function nlDariCatatan(j, teks) {
+  if (!teks) return null;
+  const r = { label: '' };
+  const low = teks.toLowerCase();
+  const lab = (j.baris || []).find((b) => low.includes(b.toLowerCase().split(' ')[0]));
+  r.label = lab || (j.baris ? '' : j.labelBaris);
+  let ada = false;
+  j.kolom.forEach((c) => {
+    const m = new RegExp('(?:' + c.alias + ')[a-z ]*[:=]?\\s*(?:rp\\.?\\s*)?([\\d.,]+)', 'i').exec(teks);
+    if (m) { r[c.k] = m[1].replace(/[.,]$/, ''); ada = true; }
+  });
+  return ada ? r : null;
+}
+
+/* ---------- data ---------- */
+async function nlMuatBatas() {
+  const { data } = await Team.from('oa_pengaturan').select('*').like('kunci', 'nilai:%');
+  (data || []).forEach((p) => { try { NL.batas[p.kunci.slice(6)] = JSON.parse(p.nilai) || {}; } catch {} });
+}
+async function nlLembar(jenis, tanggal, uid) {
+  const { data, error } = await Team.from('oa_nilai').select('*').eq('jenis', jenis).eq('staff_id', uid).eq('tanggal', tanggal).maybeSingle();
+  if (error) throw new Error(nlErr(error));
+  return data;
+}
+const nlErr = (e) => /oa_nilai|does not exist|schema cache/i.test(e?.message || '') ? 'Tabel nilai belum ada. Owner perlu menjalankan mode-tim.sql terbaru (versi 17) di Supabase.' : Team.friendly(e);
+
+/* ---------- editor di Tugas saya ---------- */
+// dipanggil dari hjSaya untuk setiap tugas; mengembalikan tombol atau null
+function nlTombol(s) {
+  const j = nlJenisOf(s.judul); if (!j) return null;
+  const b = node('button', NL.buka.has(s.id) ? 'ghost sm' : 'primary sm', NL.buka.has(s.id) ? 'Tutup tabel' : 'Isi tabel'); b.type = 'button';
+  b.onclick = () => { NL.buka.has(s.id) ? NL.buka.delete(s.id) : NL.buka.add(s.id); hjRender(); };
+  return b;
+}
+function nlEditorUntuk(li, s, cek) {
+  const j = nlJenisOf(s.judul);
+  if (!j || !NL.buka.has(s.id)) return;
+  const wrap = node('div', 'nl-ed'); li.appendChild(wrap);
+  const tgl = hjTgl(new Date()), key = s.id + '|' + tgl;
+  const gambar = (rows, info) => nlGambarEditor(wrap, j, s, rows, info);
+  if (NL.draft.has(key)) { gambar(NL.draft.get(key)); return; }
+  wrap.appendChild(node('p', 'team-sum', 'Memuat tabel...'));
+  nlLembar(j.id, tgl, Team.uid).then((ada) => {
+    let rows = ada?.data?.rows, info = '';
+    if (!rows?.length) {
+      const tebak = nlDariCatatan(j, cek?.catatan);
+      rows = tebak ? [tebak] : [];
+      if (tebak) info = 'Angka dari catatan kamu sudah dipindah ke tabel. Periksa lalu klik Simpan.';
+      if (!rows.length) rows = j.baris ? (j.baris.length ? [{ label: j.baris[0] }] : [{ label: '' }]) : [{ label: j.labelBaris }];
+    }
+    NL.draft.set(key, rows);
+    gambar(rows, info);
+  }).catch((e) => { wrap.innerHTML = ''; wrap.appendChild(node('p', 'form-err', e.message)); });
+}
+
+function nlGambarEditor(wrap, j, s, rows, info) {
+  wrap.innerHTML = '';
+  if (info) wrap.appendChild(node('p', 'nl-info', info));
+  if (j.info) wrap.appendChild(node('p', 'hint', j.info));
+  const t = node('table', 'tbl nl-tbl');
+  const hr = node('tr');
+  const kolomTampil = [...j.kolom.map((c) => ({ ...c, input: true })), ...j.hitung];
+  [j.labelBaris, ...kolomTampil.map((c) => c.l), ''].forEach((h, i) => hr.appendChild(node('th', i > 0 && h ? 'num' + (kolomTampil[i - 1]?.input ? '' : ' nl-auto') : '', h)));
+  t.createTHead().appendChild(hr);
+  const tb = t.createTBody(), tf = t.createTFoot();
+  const isiHitung = (tr, raw) => {
+    const r = nlHitungBaris(j, raw);
+    j.hitung.forEach((h) => { const td = tr.querySelector(`[data-h="${h.k}"]`); nlSel(td, j, h, nlIsi(j, raw) ? r[h.k] : null); });
+    j.kolom.filter((c) => c.nilai).forEach((c) => { const inp = tr.querySelector(`[data-k="${c.k}"]`); const st = nlIsi(j, raw) ? nlStatus(j, c, r[c.k]) : null; inp.className = 'nl-in' + (st ? ' nl-' + st : ''); });
+  };
+  const gambarTotal = () => {
+    tf.innerHTML = '';
+    const isi = rows.filter((r) => nlIsi(j, r));
+    if (rows.length < 2 || !isi.length) return;
+    const tot = nlTotal(j, isi), tr = node('tr', 'nl-total');
+    tr.appendChild(node('td', '', 'Total'));
+    j.kolom.forEach((c) => tr.appendChild(node('td', 'num', nlFmt(tot[c.k], c.t) + (c.agg === 'rata' ? ' (rata-rata)' : c.agg === 'maks' ? ' (terbesar)' : ''))));
+    j.hitung.forEach((h) => { const td = node('td', 'num'); nlSel(td, j, h, tot[h.k]); tr.appendChild(td); });
+    tr.appendChild(node('td'));
+    tf.appendChild(tr);
+  };
+  rows.forEach((raw, i) => {
+    const tr = node('tr');
+    const tdL = node('td');
+    if (j.baris === null) tdL.textContent = raw.label || j.labelBaris;
+    else {
+      const inp = node('input', 'nl-lab'); inp.value = raw.label || ''; inp.maxLength = 40; inp.placeholder = j.labelBaris;
+      inp.setAttribute('aria-label', j.labelBaris);
+      if (j.baris.length) { const dl = node('datalist'); dl.id = 'nlDl-' + j.id; j.baris.forEach((b) => dl.appendChild(new Option(b, b))); tdL.appendChild(dl); inp.setAttribute('list', dl.id); }
+      inp.oninput = () => (raw.label = inp.value);
+      tdL.appendChild(inp);
+    }
+    tr.appendChild(tdL);
+    j.kolom.forEach((c) => {
+      const td = node('td', 'num');
+      const inp = node('input', 'nl-in'); inp.dataset.k = c.k; inp.inputMode = 'decimal'; inp.setAttribute('aria-label', c.l + ' ' + (raw.label || ''));
+      inp.value = raw[c.k] != null && raw[c.k] !== '' ? (c.t === 'rp' ? Math.round(nlAngka(raw[c.k])).toLocaleString('id-ID') : String(raw[c.k])) : '';
+      inp.placeholder = c.t === 'rp' ? 'Rp' : '0';
+      inp.oninput = () => { raw[c.k] = inp.value; isiHitung(tr, raw); gambarTotal(); };
+      inp.onblur = () => { const v = nlAngka(inp.value); if (v != null && c.t === 'rp') inp.value = Math.round(v).toLocaleString('id-ID'); };
+      td.appendChild(inp); tr.appendChild(td);
+    });
+    j.hitung.forEach((h) => { const td = node('td', 'num nl-auto'); td.dataset.h = h.k; tr.appendChild(td); });
+    const tdX = node('td');
+    if (rows.length > 1) {
+      const x = node('button', 'ghost sm nl-x', '×'); x.type = 'button'; x.title = 'Buang baris ini dari isian'; x.setAttribute('aria-label', 'Buang baris ' + (raw.label || i + 1));
+      x.onclick = () => { rows.splice(i, 1); nlGambarEditor(wrap, j, s, rows); };
+      tdX.appendChild(x);
+    }
+    tr.appendChild(tdX);
+    tb.appendChild(tr);
+    isiHitung(tr, raw);
+  });
+  gambarTotal();
+  const w = node('div', 'tbl-wrap'); w.appendChild(t); wrap.appendChild(w);
+  const bar = node('div', 'nl-bar');
+  if (j.baris !== null) {
+    const tambah = node('button', 'ghost sm', '+ ' + j.labelBaris); tambah.type = 'button';
+    tambah.onclick = () => { const pakai = new Set(rows.map((r) => r.label)); rows.push({ label: (j.baris || []).find((b) => !pakai.has(b)) || '' }); nlGambarEditor(wrap, j, s, rows); };
+    bar.appendChild(tambah);
+  }
+  const err = node('span', 'form-err'); err.hidden = true; err.setAttribute('role', 'alert');
+  const simpan = node('button', 'primary sm', 'Simpan & tandai selesai'); simpan.type = 'button';
+  simpan.onclick = async () => {
+    const isi = rows.filter((r) => nlIsi(j, r));
+    if (!isi.length) { err.textContent = 'Isi minimal satu angka dulu.'; err.hidden = false; return; }
+    if (j.baris !== null && isi.some((r) => !String(r.label || '').trim())) { err.textContent = `Isi nama ${j.labelBaris.toLowerCase()} di setiap baris.`; err.hidden = false; return; }
+    simpan.disabled = true; simpan.textContent = 'Menyimpan...';
+    const bersih = isi.map((r) => { const o = { label: String(r.label || '').trim().slice(0, 40) }; j.kolom.forEach((c) => { const v = nlAngka(r[c.k]); if (v != null) o[c.k] = v; }); return o; });
+    const tgl = hjTgl(new Date());
+    const { error } = await Team.from('oa_nilai').upsert({ jenis: j.id, staff_id: Team.uid, tanggal: tgl, sop_id: s.id, data: { rows: bersih } }, { onConflict: 'jenis,staff_id,tanggal' });
+    simpan.disabled = false; simpan.textContent = 'Simpan & tandai selesai';
+    if (error) { err.textContent = nlErr(error); err.hidden = false; return; }
+    NL.draft.delete(s.id + '|' + tgl); NL.buka.delete(s.id); NL.data = null;
+    await hjCentang(s, true, nlRingkas(j, bersih), null);
+  };
+  bar.append(err, simpan);
+  wrap.appendChild(bar);
+}
+
+function nlSel(td, j, c, v) {
+  td.innerHTML = '';
+  const st = nlStatus(j, c, v);
+  const sp = node('span', 'nl-v' + (st ? ' nl-' + st : ''), nlFmt(v, c.t));
+  if (st) sp.title = NL_ST[st] + nlBatasTeks(j, c);
+  td.appendChild(sp);
+}
+function nlBatasTeks(j, c) {
+  const n = nlBatas(j, c); if (!n) return '';
+  const f = (v) => nlFmt(v, c.t);
+  return n.naik ? ` (Bagus ≥ ${f(n.b)}, Cukup ≥ ${f(n.c)})` : ` (Bagus ≤ ${f(n.b)}${n.abs ? ' plus/minus' : ''}, Cukup ≤ ${f(n.c)})`;
+}
+
+/* ---------- tab Tabel nilai ---------- */
+function nlRange(per, mundur) {
+  const end = new Date(); end.setHours(0, 0, 0, 0);
+  let n = per === 'bulan' ? end.getDate() : Number(per);
+  const start = new Date(end); start.setDate(start.getDate() - (n - 1));
+  if (mundur) { end.setTime(start.getTime() - 86400e3); start.setDate(start.getDate() - n); }
+  return { from: hjTgl(start), to: hjTgl(end), n };
+}
+async function nlLoad() {
+  if (NL.loading) return;
+  NL.loading = true;
+  try {
+    const r = nlRange(NL.per), p = nlRange(NL.per, true);
+    const [a, b] = await Promise.all([
+      Team.from('oa_nilai').select('*').gte('tanggal', r.from).lte('tanggal', r.to).limit(5000),
+      Team.from('oa_nilai').select('jenis,staff_id,tanggal,data').gte('tanggal', p.from).lte('tanggal', p.to).limit(5000),
+      nlMuatBatas().catch(() => {})
+    ]);
+    if (a.error) throw new Error(nlErr(a.error));
+    NL.data = { rows: a.data || [], prev: b.error ? [] : (b.data || []), r, p };
+  } catch (e) { NL.data = { error: e.message }; }
+  NL.loading = false;
+  hjRender();
+}
+
+function nlTab(box) {
+  if (!NL.data) { box.appendChild(node('p', 'team-sum', 'Memuat tabel nilai...')); nlLoad(); return; }
+  if (NL.data.error) { const e = node('div', 'empty'); e.appendChild(node('b', '', 'Tabel nilai belum bisa dimuat')); e.append(NL.data.error); box.appendChild(e); return; }
+  const d = NL.data;
+  // jenis yang relevan: yang punya data, atau cocok dengan tugas yang terlihat
+  const sopJ = new Set(HJ.data.sop.filter((s) => s.aktif && (Team.isManager || (s.staff_id ? s.staff_id === Team.uid : s.divisi === hjDiv(Team.profile)))).map((s) => nlJenisOf(s.judul)?.id).filter(Boolean));
+  const ada = new Set(d.rows.map((x) => x.jenis));
+  const daftar = NL_JENIS.filter((j) => sopJ.has(j.id) || ada.has(j.id));
+  if (!daftar.length) {
+    box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada tugas yang dinilai dengan angka</b>Tugas seperti "Cek iklan dan ROAS", "Balas chat", "Packing pesanan", atau "Rekap kas harian" otomatis punya tombol "Isi tabel" di Tugas saya.';
+    return;
+  }
+  if (!NL.jenis || !daftar.some((j) => j.id === NL.jenis)) NL.jenis = (daftar.find((j) => ada.has(j.id)) || daftar[0]).id;
+  const j = nlJenisId(NL.jenis);
+
+  const chips = node('div', 'chips hj-divs');
+  daftar.forEach((x) => {
+    const n = d.rows.filter((r) => r.jenis === x.id).length;
+    const b = node('button', x.id === NL.jenis ? 'on' : '', x.judul + (n ? ` · ${n}` : '')); b.type = 'button';
+    b.onclick = () => { NL.jenis = x.id; NL.baris = ''; NL.sort = null; hjRender(); };
+    chips.appendChild(b);
+  });
+  box.appendChild(chips);
+
+  const bar = node('div', 'nl-bar nl-filter');
+  const seg = node('div', 'seg');
+  [['7', '7 hari'], ['30', '30 hari'], ['bulan', 'Bulan ini']].forEach(([v, t]) => {
+    const b = node('button', v === NL.per ? 'on' : '', t); b.type = 'button'; b.setAttribute('aria-pressed', v === NL.per);
+    b.onclick = () => { NL.per = v; NL.data = null; hjRender(); };
+    seg.appendChild(b);
+  });
+  bar.appendChild(seg);
+  let lembar = d.rows.filter((r) => r.jenis === j.id);
+  if (Team.isManager) {
+    const sel = node('select'); sel.setAttribute('aria-label', 'Staff');
+    sel.appendChild(new Option('Semua orang', ''));
+    [...new Set(lembar.map((r) => r.staff_id))].forEach((u) => sel.appendChild(new Option(Team.staff.get(u)?.nama || 'Staff', u)));
+    sel.value = NL.staff; sel.onchange = () => { NL.staff = sel.value; hjRender(); };
+    bar.appendChild(sel);
+  }
+  if (NL.staff) lembar = lembar.filter((r) => r.staff_id === NL.staff);
+  // pecah lembar jadi baris tabel
+  let baris = [];
+  lembar.forEach((l) => (l.data?.rows || []).forEach((x) => baris.push({ tanggal: l.tanggal, staff_id: l.staff_id, raw: x, ...nlHitungBaris(j, x), label: x.label })));
+  if (j.baris !== null) {
+    const sb = node('select'); sb.setAttribute('aria-label', j.labelBaris);
+    sb.appendChild(new Option('Semua ' + j.labelBaris.toLowerCase(), ''));
+    [...new Set(baris.map((b) => b.label))].sort().forEach((x) => sb.appendChild(new Option(x, x)));
+    sb.value = NL.baris; sb.onchange = () => { NL.baris = sb.value; hjRender(); };
+    bar.appendChild(sb);
+    if (NL.baris) baris = baris.filter((b) => b.label === NL.baris);
+  }
+  bar.appendChild(node('span', 'hrd-gap'));
+  const seg2 = node('button', 'ghost sm', 'Segarkan'); seg2.type = 'button'; seg2.onclick = () => { NL.data = null; hjRender(); }; bar.appendChild(seg2);
+  if (Team.isOwner && nlUkur(j).some((c) => c.nilai)) { const at = node('button', 'ghost sm', 'Atur batas nilai'); at.type = 'button'; at.onclick = () => nlAturBatas(j); bar.appendChild(at); }
+  const csv = node('button', 'ghost sm', 'Ekspor CSV'); csv.type = 'button'; csv.onclick = () => nlCSV(j, baris); bar.appendChild(csv);
+  box.appendChild(bar);
+
+  // ringkasan vs periode sebelumnya
+  const u = nlUkur(j).find((c) => c.k === j.utama);
+  const raws = baris.map((b) => b.raw);
+  let prevRaw = [];
+  d.prev.filter((l) => l.jenis === j.id && (!NL.staff || l.staff_id === NL.staff)).forEach((l) => (l.data?.rows || []).forEach((x) => { if (!NL.baris || x.label === NL.baris) prevRaw.push(x); }));
+  const kartu = node('div', 'nl-kartu');
+  nlUkur(j).concat(j.kolom.filter((c) => !c.nilai && c.t === 'rp').slice(0, 1)).forEach((c) => {
+    const now = raws.length ? nlTotal(j, raws)[c.k] : null, lalu = prevRaw.length ? nlTotal(j, prevRaw)[c.k] : null;
+    const st = nlStatus(j, c, now);
+    const k = node('div', 'nl-card' + (c.k === j.utama ? ' utama' : ''));
+    k.appendChild(node('span', '', c.l));
+    k.appendChild(node('b', st ? 'nl-' + st : '', nlFmt(now, c.t)));
+    if (st) k.appendChild(node('em', 'nl-' + st, NL_ST[st]));
+    if (lalu != null && now != null && isFinite(lalu)) {
+      const naik = now > lalu, sama = Math.abs(now - lalu) < 1e-9;
+      const baik = c.nilai ? (c.nilai.naik ? naik : !naik) : null;
+      k.appendChild(node('small', sama ? '' : baik == null ? '' : baik ? 'nl-b' : 'nl-k', `${sama ? '=' : naik ? '▲' : '▼'} periode sebelumnya ${nlFmt(lalu, c.t)}`));
+    }
+    kartu.appendChild(k);
+  });
+  box.appendChild(kartu);
+
+  if (!baris.length) {
+    box.appendChild(node('p', 'team-sum', `Belum ada isian ${j.judul} di periode ini. Isi lewat tombol "Isi tabel" pada tugasnya di Tugas saya.`));
+    return;
+  }
+  // tabel: bisa diurutkan dengan klik judul kolom
+  const kolom = [{ k: 'tanggal', l: 'Tanggal', s: true }];
+  if (Team.isManager && !NL.staff) kolom.push({ k: 'staff', l: 'Staff', s: true });
+  if (j.baris !== null) kolom.push({ k: 'label', l: j.labelBaris, s: true });
+  j.kolom.forEach((c) => kolom.push({ ...c, num: true }));
+  j.hitung.forEach((c) => kolom.push({ ...c, num: true, auto: true }));
+  const nilaiUrut = (b, k) => k === 'staff' ? (Team.staff.get(b.staff_id)?.nama || '') : b[k];
+  const sort = NL.sort || { k: 'tanggal', turun: true };
+  baris.sort((a, b) => {
+    const x = nilaiUrut(a, sort.k), y = nilaiUrut(b, sort.k);
+    const c = x == null ? 1 : y == null ? -1 : typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+    return sort.turun ? -c : c;
+  });
+  const t = node('table', 'tbl nl-tbl nl-riwayat');
+  const hr = node('tr');
+  kolom.forEach((c) => {
+    const th = node('th', (c.num ? 'num' : '') + (c.auto ? ' nl-auto' : ''));
+    const b = node('button', 'nl-sort', c.l + (sort.k === c.k ? (sort.turun ? ' ▼' : ' ▲') : '')); b.type = 'button';
+    b.title = 'Urutkan';
+    b.onclick = () => { NL.sort = { k: c.k, turun: sort.k === c.k ? !sort.turun : c.num }; hjRender(); };
+    th.setAttribute('aria-sort', sort.k === c.k ? (sort.turun ? 'descending' : 'ascending') : 'none');
+    th.appendChild(b); hr.appendChild(th);
+  });
+  t.createTHead().appendChild(hr);
+  const tb = t.createTBody();
+  baris.forEach((b) => {
+    const tr = node('tr');
+    kolom.forEach((c) => {
+      if (c.k === 'tanggal') tr.appendChild(node('td', '', new Date(b.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })));
+      else if (c.k === 'staff') tr.appendChild(node('td', '', Team.staff.get(b.staff_id)?.nama || 'Staff'));
+      else if (c.k === 'label') tr.appendChild(node('td', '', b.label || '-'));
+      else { const td = node('td', 'num'); if (c.nilai || c.auto) nlSel(td, j, c, b[c.k]); else td.textContent = nlFmt(b[c.k], c.t); tr.appendChild(td); }
+    });
+    tb.appendChild(tr);
+  });
+  const tot = nlTotal(j, raws), tf = t.createTFoot(), tr = node('tr', 'nl-total');
+  kolom.forEach((c, i) => {
+    if (!c.num) { tr.appendChild(node('td', '', i === 0 ? `Total (${baris.length} baris)` : '')); return; }
+    const td = node('td', 'num');
+    if (c.nilai || c.auto) nlSel(td, j, c, tot[c.k]); else td.textContent = nlFmt(tot[c.k], c.t) + (c.agg === 'rata' ? ' rata-rata' : c.agg === 'maks' ? ' terbesar' : '');
+    tr.appendChild(td);
+  });
+  tf.appendChild(tr);
+  const w = node('div', 'tbl-wrap'); w.appendChild(t); box.appendChild(w);
+  box.appendChild(node('p', 'hint', `Kolom abu-abu dihitung otomatis. Total dihitung ulang dari jumlah angka mentah (bukan rata-rata persen). ${nlUkur(j).filter((c) => c.nilai).map((c) => c.l + nlBatasTeks(j, c)).join('; ')}.${j.info ? ' ' + j.info : ''}`));
+}
+
+function nlAturBatas(j) {
+  let dlg = document.getElementById('dlgNlBatas');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgNlBatas'; dlg.className = 'fp-dlg'; document.body.appendChild(dlg); }
+  dlg.innerHTML = '';
+  dlg.appendChild(node('h2', '', 'Batas nilai: ' + j.judul));
+  dlg.appendChild(node('p', 'hint', 'Angka ini menentukan warna Bagus (hijau), Cukup (kuning), dan Perlu perhatian (merah) untuk semua orang.'));
+  const t = node('table', 'tbl'); const hr = node('tr');
+  ['Ukuran', 'Bagus kalau', 'Cukup kalau'].forEach((h) => hr.appendChild(node('th', '', h)));
+  t.createTHead().appendChild(hr);
+  const tb = t.createTBody(), inputs = [];
+  nlUkur(j).filter((c) => c.nilai).forEach((c) => {
+    const n = nlBatas(j, c), tr = node('tr');
+    tr.appendChild(node('td', '', c.l + (c.t === '%' ? ' (%)' : c.t === 'x' ? ' (x)' : c.t === 'rp' ? ' (Rp)' : '')));
+    const tanda = n.naik ? '≥' : '≤';
+    [['b', n.b], ['c', n.c]].forEach(([k, v]) => {
+      const td = node('td'); td.append(tanda + ' ');
+      const inp = node('input'); inp.inputMode = 'decimal'; inp.value = String(v).replace('.', ','); inp.style.width = '8em';
+      inp.setAttribute('aria-label', `${c.l} batas ${k === 'b' ? 'Bagus' : 'Cukup'}`);
+      inputs.push({ c, k, inp }); td.appendChild(inp); tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  });
+  dlg.appendChild(t);
+  const err = node('p', 'form-err'); err.hidden = true; dlg.appendChild(err);
+  const row = node('div', 'row');
+  const batal = node('button', 'ghost', 'Batal'); batal.type = 'button'; batal.onclick = () => dlg.close();
+  const ok = node('button', 'primary', 'Simpan'); ok.type = 'button';
+  ok.onclick = async () => {
+    const o = {};
+    for (const { c, k, inp } of inputs) {
+      const v = nlAngka(inp.value);
+      if (v == null) { err.textContent = 'Isi semua batas dengan angka.'; err.hidden = false; return; }
+      (o[c.k] = o[c.k] || {})[k] = v;
+    }
+    const nilai = JSON.stringify(o);
+    if (nilai.length > 500) { err.textContent = 'Terlalu banyak angka.'; err.hidden = false; return; }
+    const { error } = await Team.from('oa_pengaturan').upsert({ kunci: 'nilai:' + j.id, nilai, updated_at: new Date().toISOString() });
+    if (error) { err.textContent = Team.friendly(error); err.hidden = false; return; }
+    NL.batas[j.id] = o; dlg.close(); hjRender();
+  };
+  row.append(batal, ok); dlg.appendChild(row);
+  dlg.showModal();
+}
+
+function nlCSV(j, baris) {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const num = (v) => (v == null || !isFinite(v) ? '' : String(Math.round(v * 100) / 100).replace('.', ','));
+  const head = ['Tanggal', 'Staff', j.labelBaris, ...j.kolom.map((c) => c.l), ...j.hitung.map((c) => c.l), 'Status ' + nlUkur(j).find((c) => c.k === j.utama).l];
+  const u = nlUkur(j).find((c) => c.k === j.utama);
+  const lines = [head.map(q).join(';')];
+  baris.forEach((b) => lines.push([b.tanggal, Team.staff.get(b.staff_id)?.nama || '', b.label, ...j.kolom.map((c) => num(b[c.k])), ...j.hitung.map((c) => num(b[c.k])), NL_ST[nlStatus(j, u, b[u.k])] || ''].map(q).join(';')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' }));
+  a.download = `nilai-${j.id}-${NL.data.r.from}_${NL.data.r.to}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}

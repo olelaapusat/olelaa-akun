@@ -101,7 +101,7 @@ function hjRender() {
   }
   if (!HJ.data) { box.appendChild(node('p', 'team-sum', 'Memuat tugas harian...')); return; }
   if (HJ.data.error) { const e = node('div', 'empty'); e.appendChild(node('b', '', 'Tugas harian belum bisa dimuat')); e.append(HJ.data.error); box.appendChild(e); return; }
-  const tabs = [['saya', 'Tugas saya']];
+  const tabs = [['saya', 'Tugas saya'], ['nilai', 'Tabel nilai']];
   if (Team.isManager) tabs.push(['rekap', 'Rekap tim'], ['sop', 'Atur SOP divisi']);
   if (Team.isOwner) tabs.push(['target', 'Target & bonus']);
   if (!tabs.some(([k]) => k === HJ.tab)) HJ.tab = 'saya';
@@ -115,7 +115,7 @@ function hjRender() {
     });
     box.appendChild(seg);
   }
-  ({ saya: hjSaya, rekap: hjRekap, sop: hjSop, target: hjTarget })[HJ.tab](box);
+  ({ saya: hjSaya, nilai: nlTab, rekap: hjRekap, sop: hjSop, target: hjTarget })[HJ.tab](box);
 }
 
 function hjBadge() {
@@ -181,12 +181,14 @@ function hjSaya(box) {
         bt.onclick = () => { HJ.openSteps.has(s.id) ? HJ.openSteps.delete(s.id) : HJ.openSteps.add(s.id); hjRender(); };
         row.appendChild(bt);
       }
+      const nb = nlTombol(s); if (nb) row.appendChild(nb);
       li.appendChild(row);
       if (steps.length && HJ.openSteps.has(s.id)) {
         const ol = node('ol', 'hj-steps');
         steps.forEach((x) => ol.appendChild(node('li', '', x)));
         li.appendChild(ol);
       }
+      nlEditorUntuk(li, s, c);
       const cat = node('input', 'hj-cat'); cat.placeholder = 'Catatan / kendala (opsional)'; cat.maxLength = 300; cat.value = c?.catatan || '';
       cat.onchange = () => hjCentang(s, ok, cat.value.trim() || null, null);
       li.appendChild(cat);

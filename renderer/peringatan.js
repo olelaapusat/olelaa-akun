@@ -71,6 +71,12 @@ function pwKerjakanSop(s) {
   ok.onclick = async () => { ok.disabled = true; await hjCentang(s, true, catat.value.trim() || null); p.remove(); pwPaint(); };
   const lihat = node('button', 'ghost sm', 'Lihat semua tugas'); lihat.type = 'button'; lihat.onclick = () => { p.remove(); pwBuka('harian'); };
   row.append(lihat, ok);
+  if (typeof nlJenisOf === 'function' && nlJenisOf(s.judul)) {
+    const tb = node('button', 'primary sm', 'Isi tabel nilai'); tb.type = 'button';
+    tb.onclick = () => { p.remove(); NL.buka.add(s.id); HJ.tab = 'saya'; pwBuka('harian'); };
+    row.prepend(tb);
+    ok.className = 'ghost sm'; ok.textContent = 'Tandai selesai tanpa tabel';
+  }
   p.appendChild(row);
   ok.focus();
 }

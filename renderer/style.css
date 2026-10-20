@@ -1094,3 +1094,32 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 .hrd-lb-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
 .hrd-total td { font-weight: 600; background: color-mix(in srgb, currentColor 4%, transparent); }
 #dlgLembur label.inline { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+/* Tabel nilai */
+.nl-ed { margin: 10px 0 4px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.nl-tbl { font-size: 13px; }
+.nl-tbl td, .nl-tbl th { padding: 5px 8px; white-space: nowrap; }
+.nl-tbl th.nl-auto, .nl-tbl td.nl-auto { background: color-mix(in srgb, var(--muted) 10%, transparent); }
+.nl-in, .nl-lab { width: 9em; padding: 5px 7px; text-align: right; }
+.nl-lab { text-align: left; width: 11em; }
+.nl-in.nl-b { border-color: var(--ok); } .nl-in.nl-c { border-color: var(--jeda); } .nl-in.nl-k { border-color: var(--err); }
+.nl-v { display: inline-block; padding: 1px 7px; border-radius: 999px; font-weight: 600; }
+.nl-v.nl-b, .nl-card b.nl-b, em.nl-b { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.nl-v.nl-c, .nl-card b.nl-c, em.nl-c { background: color-mix(in srgb, var(--jeda) 16%, transparent); color: var(--jeda); }
+.nl-v.nl-k, .nl-card b.nl-k, em.nl-k { background: color-mix(in srgb, var(--err) 16%, transparent); color: var(--err); }
+small.nl-b { color: var(--ok); } small.nl-k { color: var(--err); }
+.nl-total td { font-weight: 700; border-top: 2px solid var(--line-strong); }
+.nl-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.nl-bar .form-err { margin: 0 auto 0 0; }
+.nl-bar > .primary { margin-left: auto; }
+.nl-filter { margin: 10px 0; }
+.nl-info { margin: 0 0 6px; font-size: 13px; color: var(--accent); }
+.nl-x { padding: 2px 8px; }
+.nl-kartu { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.nl-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 3px; }
+.nl-card.utama { border-color: var(--accent); }
+.nl-card span { font-size: 12px; color: var(--muted); }
+.nl-card b { font-size: 20px; align-self: flex-start; padding: 0 6px; border-radius: 6px; }
+.nl-card em { font-style: normal; font-size: 11.5px; font-weight: 600; align-self: flex-start; padding: 1px 7px; border-radius: 999px; }
+.nl-card small { font-size: 11.5px; color: var(--muted); }
+.nl-sort { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }
+.nl-sort:hover { color: var(--accent); }

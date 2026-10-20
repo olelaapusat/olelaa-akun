@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 16: + jam scan fingerprint untuk hitung lembur)
+-- Olelaa Akun: Mode Tim (versi 17: + tabel nilai untuk tugas harian berangka)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -530,6 +530,46 @@ end $$;
 drop trigger if exists oa_sop_cek_jaga on public.oa_sop_cek;
 create trigger oa_sop_cek_jaga before insert or update on public.oa_sop_cek
   for each row execute function public.oa_sop_cek_jaga();
+
+-- versi 17: tabel nilai (angka penilaian tugas harian, mis. iklan & ROAS, balas chat, kas harian)
+create table if not exists public.oa_nilai (
+  id         uuid primary key default gen_random_uuid(),
+  jenis      text not null check (length(jenis) between 1 and 30),
+  staff_id   uuid not null references public.oa_staff(user_id) on delete cascade,
+  tanggal    date not null,
+  sop_id     uuid references public.oa_sop(id) on delete set null,
+  data       jsonb not null default '{}'::jsonb check (pg_column_size(data) <= 20000),
+  updated_at timestamptz not null default now(),
+  unique (jenis, staff_id, tanggal)
+);
+create index if not exists oa_nilai_tgl on public.oa_nilai (tanggal);
+
+-- isian hanya untuk hari ini / kemarin (Owner & Ketua bebas), dan tidak bisa dipindah ke orang/tanggal lain
+create or replace function public.oa_nilai_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.jenis := old.jenis; new.staff_id := old.staff_id; new.tanggal := old.tanggal;
+  end if;
+  if not public.oa_is_manager()
+     and new.tanggal not between (now() at time zone 'Asia/Jakarta')::date - 1 and (now() at time zone 'Asia/Jakarta')::date then
+    raise exception 'Isian nilai hanya untuk hari ini';
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_nilai_jaga on public.oa_nilai;
+create trigger oa_nilai_jaga before insert or update on public.oa_nilai
+  for each row execute function public.oa_nilai_jaga();
+
+alter table public.oa_nilai enable row level security;
+drop policy if exists oa_nl_baca  on public.oa_nilai;
+drop policy if exists oa_nl_tulis on public.oa_nilai;
+drop policy if exists oa_nl_ubah  on public.oa_nilai;
+create policy oa_nl_baca  on public.oa_nilai for select to authenticated using (staff_id = auth.uid() or public.oa_is_manager());
+create policy oa_nl_tulis on public.oa_nilai for insert to authenticated with check (staff_id = auth.uid() and public.oa_is_member());
+create policy oa_nl_ubah  on public.oa_nilai for update to authenticated using (staff_id = auth.uid()) with check (staff_id = auth.uid());
+grant select, insert, update on public.oa_nilai to authenticated;
 
 create table if not exists public.oa_target (
   staff_id       uuid primary key references public.oa_staff(user_id) on delete cascade,
