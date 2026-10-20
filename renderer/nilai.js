@@ -461,7 +461,7 @@ function nlGambarEditor(wrap, j, s, rows, info) {
 }
 
 /* ---------- ambil data dari link produk (kita & kompetitor) ---------- */
-NL.riset = { teks: '', teksK: '', grup: '', status: '', pratinjau: [] };
+NL.riset = { teks: '', teksK: '', grup: '', status: '', pratinjau: [], tokoK: '', toko: '', pilih: null, detail: false };
 const nlNamaPendek = (t) => String(t || 'Produk').replace(/[\[\(].*?[\]\)]/g, '').split(/\s+/).filter(Boolean).slice(0, 4).join(' ').slice(0, 30) || 'Produk';
 function nlKitaMap(rows) {
   const m = new Map();
@@ -491,18 +491,47 @@ function nlRisetPanel(wrap, j, s, rows) {
     }
     nlGambarEditor(wrap, j, s, rows);
   };
+  // link toko: baca daftar produk yang tampil di halaman toko, lalu pilih mana yang dipakai
+  function nlTokoInput(sec, kita) {
+    const row = node('div', 'nl-toko');
+    row.appendChild(node('span', '', 'Link toko:'));
+    const inp = node('input'); inp.placeholder = kita ? 'https://shopee.co.id/nama_toko_kita' : 'https://shopee.co.id/nama_toko_kompetitor';
+    inp.value = NL.riset[kita ? 'tokoK' : 'toko']; inp.setAttribute('aria-label', kita ? 'Link toko kita' : 'Link toko kompetitor');
+    inp.oninput = () => (NL.riset[kita ? 'tokoK' : 'toko'] = inp.value);
+    const b = node('button', 'primary sm nl-toko-go', 'Lihat produk toko'); b.type = 'button';
+    b.onclick = async () => {
+      const u = inp.value.trim();
+      if (!/^https?:\/\//i.test(u)) { st.textContent = 'Tempel link toko yang diawali https://'; return; }
+      if (!window.api?.risetToko) { st.textContent = 'Fitur ini butuh Olelaa Akun versi terbaru.'; return; }
+      tombol.forEach((x) => (x.disabled = true));
+      st.textContent = 'Membaca daftar produk toko... (jendela "Riset kompetitor" akan terbuka dan menggulir sendiri)';
+      const r = await window.api.risetToko(u);
+      if (!r.ok) { NL.riset.status = r.pesan; nlGambarEditor(wrap, j, s, rows); return; }
+      const items = r.data.items.sort((a, b) => (b.terjual || 0) - (a.terjual || 0)).map((x, i) => ({ ...x, pilih: kita ? i < 5 : false, grup: kita ? '' : nlCocokGrup(x.nama, kitaMap) }));
+      if (!kita) items.forEach((x, i) => (x.pilih = !!x.grup && items.filter((y, k) => k < i && y.grup === x.grup).length < 3));
+      NL.riset.pilih = { kita, toko: r.data.toko, platform: r.data.platform, items, cari: '' };
+      NL.riset.status = `${items.length} produk terbaca dari toko ${r.data.toko || ''}. Centang yang mau dipakai.`;
+      nlGambarEditor(wrap, j, s, rows);
+    };
+    row.append(inp, b);
+    sec.appendChild(row);
+  }
   // 1. produk kita
   const k1 = node('div', 'nl-riset-k');
-  k1.appendChild(node('b', '', '1. Produk kita: tempel link produk kita (satu per baris)'));
+  k1.appendChild(node('b', '', '1. Produk kita'));
+  nlTokoInput(k1, true);
+  k1.appendChild(node('small', 'hint', 'atau tempel link produk satu per satu (satu link per baris):'));
   const taK = node('textarea'); taK.rows = 2; taK.placeholder = 'https://shopee.co.id/... (produk Olelaa)'; taK.value = NL.riset.teksK;
   taK.setAttribute('aria-label', 'Link produk kita'); taK.oninput = () => (NL.riset.teksK = taK.value);
-  const goK = node('button', 'primary sm', 'Ambil data produk kita'); goK.type = 'button';
+  const goK = node('button', 'ghost sm', 'Ambil data produk kita'); goK.type = 'button';
   goK.onclick = () => jalan(taK.value.split(/\s+/), { kita: true });
   k1.append(taK, goK);
   if (kitaMap.size) k1.appendChild(node('small', 'hint', 'Produk kita: ' + [...kitaMap.keys()].join(' · ')));
   // 2. kompetitor
   const k2 = node('div', 'nl-riset-k');
-  k2.appendChild(node('b', '', '2. Kompetitor: tempel link produk kompetitor yang setara'));
+  k2.appendChild(node('b', '', '2. Kompetitor'));
+  nlTokoInput(k2, false);
+  k2.appendChild(node('small', 'hint', 'atau tempel link produk kompetitor satu per satu:'));
   const pil = node('label', 'inline');
   pil.append('Bandingkan dengan ');
   const sel = node('select'); sel.appendChild(new Option(kitaMap.size ? '— pilih produk kita —' : '— isi produk kita dulu —', ''));
@@ -512,10 +541,11 @@ function nlRisetPanel(wrap, j, s, rows) {
   pil.appendChild(sel);
   const ta = node('textarea'); ta.rows = 2; ta.placeholder = 'https://shopee.co.id/...\nhttps://shop.tiktok.com/...'; ta.value = NL.riset.teks;
   ta.setAttribute('aria-label', 'Link produk kompetitor'); ta.oninput = () => (NL.riset.teks = ta.value);
-  const go = node('button', 'primary sm', 'Ambil data kompetitor'); go.type = 'button';
+  const go = node('button', 'ghost sm', 'Ambil data kompetitor'); go.type = 'button';
   go.onclick = () => jalan(ta.value.split(/\s+/), { kita: false, grup: sel.value });
   k2.append(pil, ta, go);
   box.append(k1, k2);
+  if (NL.riset.pilih) nlPilihToko(box, j, s, rows, wrap, kitaMap, jalan);
   const bar = node('div', 'nl-bar');
   const linkLama = rows.filter((r) => /^https?:\/\//.test(r.link || '')).map((r) => r.link);
   const ulang = node('button', 'ghost sm', `Perbarui semua dari link (${linkLama.length})`); ulang.type = 'button';
@@ -523,7 +553,7 @@ function nlRisetPanel(wrap, j, s, rows) {
   if (linkLama.length) bar.append(ulang);
   bar.append(st);
   box.appendChild(bar);
-  tombol = [goK, go, ulang];
+  tombol = [goK, go, ulang, ...box.querySelectorAll('.nl-toko-go')];
   if (NL.riset.pratinjau.length) {
     const pv = node('div', 'nl-pv');
     NL.riset.pratinjau.forEach((d) => {
@@ -542,7 +572,72 @@ function nlRisetPanel(wrap, j, s, rows) {
   }
   wrap.appendChild(box);
 }
-function nlRisetIsi(j, rows, d, opt = {}) {
+// tebak pasangan produk kompetitor dengan produk kita dari kata yang sama (bata, wallfoam, 3d, ...)
+const NL_UMUM = new Set(['wallpaper', 'dinding', 'sticker', 'stiker', 'murah', 'premium', 'motif', 'kamar', 'ruang', 'tamu', 'rumah', 'dekorasi', 'roll', 'meter', 'ukuran', 'untuk', 'dengan', 'bisa', 'cod', 'ready', 'stock', 'stok', 'grosir', 'termurah', 'terlaris', 'original', 'bagus', 'tebal', 'warna', 'model', 'baru', 'aesthetic', 'estetik', 'tidur', 'anak', 'promo']);
+const nlKata = (t) => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w.length >= 2 && !NL_UMUM.has(w) && !/^\d+$/.test(w)));
+function nlCocokGrup(nama, kitaMap) {
+  const a = nlKata(nama); let best = '', skor = 0;
+  kitaMap.forEach((r, g) => { const b = nlKata(g + ' ' + (r.produk || '')); let n = 0; a.forEach((w) => { if (b.has(w)) n++; }); if (n > skor) { skor = n; best = g; } });
+  return skor >= 1 ? best : '';
+}
+function nlPilihToko(box, j, s, rows, wrap, kitaMap, jalan) {
+  const P = NL.riset.pilih;
+  const pan = node('div', 'nl-pilih');
+  const head = node('div', 'nl-bar');
+  head.appendChild(node('b', '', `${P.kita ? 'Produk toko kita' : 'Produk toko kompetitor'}: ${P.toko || '(nama toko belum terbaca)'} · ${P.platform}`));
+  const cari = node('input'); cari.placeholder = 'Cari produk...'; cari.value = P.cari; cari.setAttribute('aria-label', 'Cari produk');
+  cari.oninput = () => { P.cari = cari.value; gambar(); };
+  const tutup = node('button', 'ghost sm', 'Tutup'); tutup.type = 'button'; tutup.onclick = () => { NL.riset.pilih = null; nlGambarEditor(wrap, j, s, rows); };
+  head.append(cari, tutup);
+  pan.appendChild(head);
+  if (!P.kita && !kitaMap.size) pan.appendChild(node('p', 'hint', 'Belum ada produk kita. Isi dulu produk kita (bagian 1) supaya kompetitor bisa dipasangkan.'));
+  const list = node('div', 'nl-pilih-list');
+  pan.appendChild(list);
+  const kaki = node('div', 'nl-bar');
+  const det = node('label', 'check'); const cb = node('input'); cb.type = 'checkbox'; cb.checked = NL.riset.detail; cb.onchange = () => (NL.riset.detail = cb.checked);
+  det.append(cb, ' Baca detail tiap produk (promo, bintang, ulasan, video; lebih lama)');
+  const tambah = node('button', 'primary sm'); tambah.type = 'button';
+  const hitung = () => { const n = P.items.filter((x) => x.pilih).length; tambah.textContent = `Tambahkan ${n} produk`; tambah.disabled = !n; };
+  tambah.onclick = async () => {
+    const dipilih = P.items.filter((x) => x.pilih);
+    NL.riset.pilih = null;
+    if (NL.riset.detail) {
+      // buka satu per satu (jeda di dalam jalan), pasangan tetap sesuai pilihan
+      for (const x of dipilih) await jalan([x.url], { kita: P.kita, grup: x.grup });
+      return;
+    }
+    dipilih.forEach((x) => nlRisetIsi(j, rows, { judul: x.nama, harga: x.harga, terjual: x.terjual, rating: x.rating, promo: x.promo, url: x.url, toko: P.toko, platform: P.platform }, { kita: P.kita, grup: x.grup }, true));
+    NL.riset.status = `${dipilih.length} produk ditambahkan dari toko ${P.toko || ''}.`;
+    nlGambarEditor(wrap, j, s, rows);
+  };
+  kaki.append(det, tambah);
+  pan.appendChild(kaki);
+  function gambar() {
+    list.innerHTML = '';
+    const q = P.cari.toLowerCase();
+    P.items.filter((x) => !q || x.nama.toLowerCase().includes(q)).forEach((x) => {
+      const r = node('label', 'nl-pilih-r');
+      const c = node('input'); c.type = 'checkbox'; c.checked = x.pilih; c.onchange = () => { x.pilih = c.checked; hitung(); };
+      const tx = node('span');
+      tx.appendChild(node('b', '', x.nama));
+      tx.appendChild(node('small', '', [nlFmt(x.harga, 'rp'), x.terjual ? x.terjual.toLocaleString('id-ID') + ' terjual' : '', x.rating ? '★ ' + x.rating : '', ...(x.promo || [])].filter(Boolean).join(' · ')));
+      r.append(c, tx);
+      if (!P.kita) {
+        const g = node('select'); g.setAttribute('aria-label', 'Bandingkan dengan');
+        g.appendChild(new Option('— bandingkan dengan —', ''));
+        kitaMap.forEach((v, k) => g.appendChild(new Option(k, k)));
+        g.value = x.grup || ''; g.onchange = () => { x.grup = g.value; if (g.value && !x.pilih) { x.pilih = c.checked = true; hitung(); } };
+        r.appendChild(g);
+      }
+      list.appendChild(r);
+    });
+    hitung();
+  }
+  gambar();
+  box.appendChild(pan);
+}
+
+function nlRisetIsi(j, rows, d, opt = {}, tanpaPratinjau) {
   const dasar = (u) => String(u || '').split('?')[0].replace(/\/$/, '').toLowerCase();
   let r = rows.find((x) => x.link && dasar(x.link) === dasar(d.url));
   if (!r) { r = rows.find((x) => !nlIsi(j, x) && !x.akun && !x.link && !x.kita); if (!r) { r = {}; rows.push(r); } }
@@ -555,12 +650,13 @@ function nlRisetIsi(j, rows, d, opt = {}) {
     terjual: d.terjual != null ? d.terjual : r.terjual,
     rating: d.rating != null ? d.rating : r.rating,
     ulasan: d.ulasan != null ? d.ulasan : r.ulasan,
-    vid: d.video,
+    vid: d.video != null ? d.video : r.vid,
     promo: d.promo?.length ? d.promo.join(' · ').slice(0, 200) : r.promo,
     link: d.url
   });
   if (r.kita) r.grup = r.grup || nlNamaPendek(d.judul);
   else if (opt.grup) r.grup = opt.grup;
+  if (tanpaPratinjau) return;
   NL.riset.pratinjau = [{ ...d, _kita: !!r.kita }, ...NL.riset.pratinjau.filter((x) => dasar(x.url) !== dasar(d.url))].slice(0, 8);
 }
 
@@ -844,6 +940,7 @@ function nlBanding(box, j, baris) {
       const tr = node('tr', b.kita ? 'nl-kita' : '');
       const tdT = node('td'); if (b.kita) tdT.appendChild(node('span', 'nl-badge', 'Kita')); tdT.append(' ' + String(b.akun).replace(/^Kita · /, ''));
       if (/^https?:\/\//i.test(b.raw?.link || '')) { const a = node('a', 'nl-buka', 'buka'); a.href = b.raw.link; a.target = '_blank'; a.rel = 'noopener'; tdT.append(' '); tdT.appendChild(a); }
+      if (b.raw?.produk) { tdT.appendChild(node('br')); tdT.appendChild(node('small', 'nl-produk', b.raw.produk)); }
       tr.appendChild(tdT);
       tr.appendChild(node('td', '', b.platform));
       tr.appendChild(node('td', 'num' + (b.harga && b.harga === minH && semua.length > 1 ? ' nl-best' : ''), nlFmt(b.harga, 'rp')));

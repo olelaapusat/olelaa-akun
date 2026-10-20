@@ -357,6 +357,13 @@ ipcMain.handle('riset:ambil', async (e, url) => {
   catch { return { ok: false, pesan: 'Halaman tidak bisa dibaca. Coba lagi.' }; }
   finally { risetJalan = false; }
 });
+ipcMain.handle('riset:toko', async (e, url) => {
+  if (risetJalan) return { ok: false, pesan: 'Masih membaca link sebelumnya.' };
+  risetJalan = true;
+  try { return await riset.ambilToko(String(url || '').trim(), jagaSesi); }
+  catch { return { ok: false, pesan: 'Halaman toko tidak bisa dibaca. Coba lagi.' }; }
+  finally { risetJalan = false; }
+});
 ipcMain.handle('perf:get', () => readJSON('performa.json', {}));
 ipcMain.handle('perf:save', (e, data) => { writeJSON('performa.json', data); return true; });
 ipcMain.handle('perf:pickFile', async () => {

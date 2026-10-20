@@ -64,10 +64,40 @@ const BACA = `(() => {
     promo, video: !!document.querySelector('video'), jumlahGambar: Array.isArray(ld?.image) ? ld.image.length : null, box, butuhMasuk, url: location.href };
 })()`;
 
+// halaman toko: kumpulkan kartu produk yang tampil (nama, harga, terjual, link)
+const BACA_TOKO = `(() => {
+  const angka = (t) => {
+    if (t == null) return null;
+    let s = String(t).toLowerCase().replace(/\\s/g, '');
+    const m = /([\\d.,]+)(rb|k|jt|m)?/.exec(s); if (!m) return null;
+    let n = m[1], kali = m[2] === 'rb' || m[2] === 'k' ? 1e3 : m[2] === 'jt' || m[2] === 'm' ? 1e6 : 1;
+    if (kali > 1) n = n.replace(',', '.'); else if (/^\\d{1,3}([.,]\\d{3})+$/.test(n)) n = n.replace(/[.,]/g, ''); else n = n.replace(',', '.');
+    const v = parseFloat(n) * kali; return isFinite(v) ? Math.round(v * 100) / 100 : null;
+  };
+  const isProduk = (h) => /-i\\.\\d+\\.\\d+|\\/product\\/\\d+\\/\\d+|\\/view\\/product\\/|\\/pdp\\/|\\/produk\\//.test(h) || /tokopedia\\.com\\/[^\\/]+\\/[^\\/?#]+$/.test(h);
+  const seen = new Map();
+  document.querySelectorAll('a[href]').forEach((a) => {
+    const href = a.href.split('?')[0].split('#')[0];
+    if (!isProduk(href) || seen.has(href)) return;
+    const t = (a.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean);
+    if (!t.length) return;
+    const nama = t.filter((x) => x.length > 6 && !/^rp|terjual|sold|^\\d|%|ongkir|cod\\b|★|diskon|voucher|^ad$|^iklan$|star\\+/i.test(x)).sort((p, q) => q.length - p.length)[0] || '';
+    const txt = t.join(' ');
+    const mh = /Rp\\s?([\\d.]+)/.exec(txt);
+    const mt = /([\\d.,]+\\s?(?:rb|RB|k|K|jt)?)\\+?\\s*(?:terjual|Terjual|sold)/.exec(txt);
+    const mr = /(?:^|\\s|★)([1-5][.,]\\d)(?=\\s|$)/.exec(txt.replace(/Rp\\s?[\\d.]+/g, ''));
+    seen.set(href, { nama: nama.slice(0, 120), harga: mh ? angka(mh[1]) : null, terjual: mt ? angka(mt[1]) : null, rating: mr ? angka(mr[1]) : null, url: href,
+      promo: t.filter((x) => x.length <= 40 && /(diskon|cashback|gratis ongkir|voucher|\\d+% ?off|^-\\d+%)/i.test(x)).slice(0, 3) });
+  });
+  const judul = (document.querySelector('meta[property="og:title"]')?.content || document.querySelector('h1')?.innerText || document.title || '');
+  const toko = judul.split(/[|\\-–]/)[0].replace(/^(toko online|toko)\\s+/i, '').replace(/\\s*(official shop|official store)$/i, '').trim().slice(0, 40);
+  const teks = (document.body?.innerText || '').slice(0, 3000);
+  return { toko, items: [...seen.values()].filter((x) => x.nama && x.harga), butuhMasuk: /(log ?in|masuk|daftar|verifikasi|captcha|geser)/i.test(teks), url: location.href };
+})()`;
+
 const tunggu = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function ambil(url, jagaSesi) {
-  if (!hostBoleh(url)) return { ok: false, pesan: 'Link harus dari Shopee, TikTok Shop, atau Tokopedia.' };
+async function buka(url, jagaSesi) {
   if (!win || win.isDestroyed()) {
     const ses = session.fromPartition('persist:riset');
     if (jagaSesi) jagaSesi(ses);
@@ -76,11 +106,16 @@ async function ambil(url, jagaSesi) {
     win.webContents.on('will-navigate', (e, u) => { if (!/^https?:/i.test(u)) e.preventDefault(); });
     win.on('page-title-updated', (e, t) => { e.preventDefault(); win.setTitle('Riset kompetitor · ' + t); });
   }
-  const wc = win.webContents;
-  const sekarang = wc.getURL();
+  const sekarang = win.webContents.getURL();
   if (sekarang !== url && !sekarang.startsWith(url.split('?')[0])) {
     try { await win.loadURL(url); } catch { /* halaman SPA kadang membatalkan muatan awal */ }
   }
+}
+
+async function ambil(url, jagaSesi) {
+  if (!hostBoleh(url)) return { ok: false, pesan: 'Link harus dari Shopee, TikTok Shop, atau Tokopedia.' };
+  await buka(url, jagaSesi);
+  const wc = win.webContents;
   win.showInactive();
   let d = null;
   for (let i = 0; i < 8; i++) {
@@ -109,4 +144,31 @@ async function ambil(url, jagaSesi) {
   return { ok: true, data: { ...d, gambar, platform, url: (d.url || url).split('?')[0].slice(0, 300) } };
 }
 
-module.exports = { ambil };
+async function ambilToko(url, jagaSesi) {
+  if (!hostBoleh(url)) return { ok: false, pesan: 'Link harus dari Shopee, TikTok Shop, atau Tokopedia.' };
+  await buka(url, jagaSesi);
+  const wc = win.webContents;
+  win.showInactive();
+  const semua = new Map(); let d = null;
+  await tunggu(3000);
+  for (let i = 0; i < 7 && semua.size < 80; i++) {
+    if (win.isDestroyed()) return { ok: false, pesan: 'Jendela riset ditutup.' };
+    try { d = await wc.executeJavaScript(BACA_TOKO, true); } catch { d = null; }
+    (d?.items || []).forEach((x) => { if (!semua.has(x.url)) semua.set(x.url, x); });
+    if (i >= 1 && !semua.size && i >= 3) break;
+    // gulir pelan supaya produk berikutnya dimuat (seperti orang menggulir)
+    try { await wc.executeJavaScript('window.scrollBy(0, Math.round(innerHeight * 1.6)); true'); } catch {}
+    await tunggu(1600);
+  }
+  if (!semua.size) {
+    win.show(); win.focus();
+    return { ok: false, pesan: d?.butuhMasuk
+      ? 'Marketplace minta login atau verifikasi. Selesaikan di jendela "Riset kompetitor", lalu klik Lihat produk toko lagi.'
+      : 'Daftar produk belum terbaca. Pastikan halaman toko sudah tampil (bagian Semua Produk) di jendela "Riset kompetitor", lalu coba lagi.' };
+  }
+  const host = new URL(d?.url || url).hostname;
+  const platform = /shopee|shp\.ee/.test(host) ? 'Shopee' : /tokopedia/.test(host) ? 'Tokopedia' : 'TikTok Shop';
+  return { ok: true, data: { toko: d?.toko || '', platform, items: [...semua.values()].slice(0, 80) } };
+}
+
+module.exports = { ambil, ambilToko };

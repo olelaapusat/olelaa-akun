@@ -1148,10 +1148,23 @@ small.nl-b { color: var(--ok); } small.nl-k { color: var(--err); }
 .nl-pv-c small { font-size: 12px; color: var(--muted); }
 .nl-riset .nl-bar > .primary { margin-left: 0; }
 .nl-riset-k { display: grid; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
-.nl-riset-k > .primary { justify-self: start; }
+.nl-riset-k > .primary, .nl-riset-k > .ghost { justify-self: start; }
 .nl-riset-k select { max-width: 18em; }
 tr.nl-kita td, .nl-pv-c.nl-kita { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .nl-badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--accent-btn); color: var(--on-accent); margin-right: 4px; }
 .nl-grup { width: 11em; }
 td.nl-best { color: var(--ok); font-weight: 700; }
 .nl-buka { font-size: 12px; }
+.nl-toko { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.nl-toko input { flex: 1; min-width: 14em; padding: 5px 8px; }
+.nl-toko .hint { margin: 0; }
+.nl-pilih { border: 1px solid var(--accent); border-radius: 10px; padding: 10px; display: grid; gap: 8px; background: var(--panel-2); }
+.nl-pilih .nl-bar { margin: 0; }
+.nl-pilih .nl-bar input { padding: 5px 8px; margin-left: auto; }
+.nl-pilih-list { max-height: 320px; overflow: auto; display: grid; gap: 4px; }
+.nl-pilih-r { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 8px; background: var(--panel); cursor: pointer; }
+.nl-pilih-r > span { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.nl-pilih-r b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nl-pilih-r small { font-size: 12px; color: var(--muted); }
+.nl-pilih-r select { max-width: 14em; }
+.nl-produk { color: var(--muted); font-size: 12px; display: inline-block; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
