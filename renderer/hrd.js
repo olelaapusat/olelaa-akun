@@ -28,7 +28,8 @@ const hrdStaff = () => [...Team.staff.values()].filter((s) => s.peran !== 'owner
 const LEMBUR_DEF = { mulai: '16:00', tarif: 10000 };
 let hrdLemburSet = { ...LEMBUR_DEF };
 const hrdRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
-const hrdLemburRp = (mnt) => Math.round(mnt * hrdLemburSet.tarif / 60);
+// uang lembur satu hari, dibulatkan ke Rp100 terdekat; total = jumlah uang per hari (supaya cocok dengan daftar)
+const hrdLemburRp = (mnt) => Math.round(mnt * hrdLemburSet.tarif / 60 / 100) * 100;
 const hrdFmtMnt = (m) => { const j = Math.floor(m / 60), r = m % 60; return j && r ? `${j} jam ${r} mnt` : j ? `${j} jam` : `${r} mnt`; };
 // menit lembur (menit penuh) dari scan pulang fingerprint
 function hrdLemburMnt(a) {
@@ -82,7 +83,7 @@ function hrdKinerja(d) {
     return {
       s, hadir: hadir.length, izin: mine.filter((a) => ['izin', 'sakit', 'cuti'].includes(a.status)).length,
       wajib: Math.max(0, kerja.size - absenIzin) + (hadir.some((a) => a.tanggal === today) ? 1 : 0), jam, rataJam: hadir.length ? jam / hadir.length : 0,
-      lembur, uangLembur: hrdLemburRp(lembur),
+      lembur, uangLembur: mine.reduce((n, a) => n + hrdLemburRp(hrdLemburMnt(a)), 0),
       aksi: akt.length, kirim, posting, jobTotal: jobs.length, jobTepat: tepat, jobTelat: jobs.length - tepat
     };
   });
@@ -268,14 +269,14 @@ function hrdLemburPaint(box, d, pass, perTeks) {
     t.tBodies[0].appendChild(tr);
   });
   const per = new Map();
-  rows.forEach((a) => per.set(a.staff_id, (per.get(a.staff_id) || 0) + hrdLemburMnt(a)));
-  [...per].forEach(([uid, j]) => {
+  rows.forEach((a) => { const p = per.get(a.staff_id) || [0, 0]; per.set(a.staff_id, [p[0] + hrdLemburMnt(a), p[1] + hrdLemburRp(hrdLemburMnt(a))]); });
+  [...per].forEach(([uid, [j, rp]]) => {
     const tr = el('tr', 'hrd-total');
     tr.appendChild(el('td', '', 'Total'));
     tr.appendChild(staffCell(uid));
     tr.appendChild(el('td', 'num', ''));
     tr.appendChild(el('td', 'num', hrdFmtMnt(j)));
-    tr.appendChild(el('td', 'num', hrdRp(hrdLemburRp(j))));
+    tr.appendChild(el('td', 'num', hrdRp(rp)));
     t.tBodies[0].appendChild(tr);
   });
   box.appendChild(hrdWrap(t));
