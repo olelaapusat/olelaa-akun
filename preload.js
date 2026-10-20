@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('api', {
   onChat: (fn) => ipcRenderer.on('acc-chat', (e, d) => fn(d)),
   chatLatar: (acc) => ipcRenderer.invoke('chat:latar', { id: acc.id }),
   fokus: () => ipcRenderer.send('app:fokus'),
+  kunci: (on) => ipcRenderer.send('app:kunci', !!on),
   setDokCfg: (d) => ipcRenderer.invoke('dok:cfg-set', d),
   onDokCfg: (fn) => ipcRenderer.on('dok-cfg', (e, d) => fn(d)),
   onDownload: (fn) => ipcRenderer.on('dl-done', (e, d) => fn(d)),

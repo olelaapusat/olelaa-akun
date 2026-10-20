@@ -308,6 +308,13 @@ function hjSop(box) {
   semua.onclick = () => hjBeriPeranSemua(semua);
   bar.appendChild(semua);
   box.appendChild(bar);
+  if (Team.isOwner && typeof pwSetKunci === 'function') {
+    const kl = node('label', 'check hj-kunci');
+    const kc = node('input'); kc.type = 'checkbox'; kc.checked = PW.kunciAktif !== false;
+    kl.append(kc, ' Kunci aplikasi staff kalau tugas harian, jobdesk, atau posting terlambat (tidak bisa klik apa-apa sampai dikerjakan)');
+    kc.onchange = async () => { kc.disabled = true; const e = await pwSetKunci(kc.checked); kc.disabled = false; if (e) { kc.checked = !kc.checked; hjToast(e); } };
+    box.appendChild(kl);
+  }
   const err = node('p', 'form-err'); err.id = 'hjErr'; err.hidden = true; err.setAttribute('role', 'alert'); box.appendChild(err);
 
   if (HJ.edit && !HJ.edit.id) box.appendChild(hjForm(HJ.edit));

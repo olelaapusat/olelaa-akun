@@ -597,6 +597,14 @@ ipcMain.handle('dok:open', async () => { try { return await openDokumen(); } cat
 
 // Notifikasi Windows perlu identitas aplikasi yang sama dengan pemasang
 if (process.platform === 'win32') app.setAppUserModelId('id.olelaa.akun');
+// Kunci tugas terlambat: jendela utama tetap di depan dan tidak bisa diperkecil sampai staff mengerjakan
+ipcMain.on('app:kunci', (e, on) => {
+  if (!dash || dash.isDestroyed()) return;
+  on = !!on;
+  dash.setAlwaysOnTop(on, 'floating');
+  dash.setMinimizable(!on);
+  if (on) { if (dash.isMinimized()) dash.restore(); dash.show(); dash.focus(); }
+});
 ipcMain.on('app:fokus', () => { if (dash && !dash.isDestroyed()) { if (dash.isMinimized()) dash.restore(); dash.show(); dash.focus(); } });
 app.whenReady().then(createDashboard);
 app.on('window-all-closed', () => app.quit());

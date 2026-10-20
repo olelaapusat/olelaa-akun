@@ -1168,3 +1168,14 @@ td.nl-best { color: var(--ok); font-weight: 700; }
 .nl-pilih-r small { font-size: 12px; color: var(--muted); }
 .nl-pilih-r select { max-width: 14em; }
 .nl-produk { color: var(--muted); font-size: 12px; display: inline-block; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* Kunci tugas terlambat */
+dialog.pw-kunci { border: 2px solid var(--err); max-width: 720px; }
+dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: blur(3px); }
+.pw-kunci-ikon { font-size: 34px; line-height: 1; }
+.pw-kunci h2 { margin: 6px 0 4px; color: var(--err); }
+.pw-kunci-a { display: flex; gap: 6px; flex-direction: column; align-items: stretch; }
+.pw-kendala { flex-basis: 100%; display: grid; gap: 6px; margin-top: 8px; }
+.pw-kendala textarea { width: 100%; font: inherit; font-size: 13px; padding: 6px 8px; }
+.pw-kendala .primary { justify-self: end; }
+.pw-kunci .pw-item { flex-wrap: wrap; }
+.hj-kunci { margin: 8px 0; font-size: 13px; }

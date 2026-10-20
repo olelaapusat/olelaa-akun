@@ -96,7 +96,7 @@ function pwKumpul() {
       else if (mnt >= 15 * 60) lvl = 'sekarang';
       items.push({ id: 'sop:' + s.id + ':' + today, lvl, jenis: 'Tugas harian', judul: s.judul,
         ket: s.jam ? `Jadwal jam ${s.jam}${lvl === 'telat' ? ', sudah lewat' : ''}. Centang setelah selesai.` : 'Centang setelah selesai.',
-        go: () => pwKerjakanSop(s) });
+        go: () => pwKerjakanSop(s), sop: s });
     });
   }
 
@@ -110,7 +110,7 @@ function pwKumpul() {
     else if (j.status === 'baru') { lvl = 'hariini'; ket = j.tenggat ? `Belum dimulai. Tenggat ${new Date(j.tenggat + 'T00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short' })}.` : 'Belum dimulai.'; }
     if (!lvl) return;
     if (bkTikTok(j.platform)) ket += ' Lampirkan screenshot setelah video tayang.';
-    items.push({ id: 'job:' + j.id + ':' + lvl, lvl, jenis: 'Jobdesk', judul: j.judul, ket: `${ket}${j.akun_nama ? ' Akun: ' + j.akun_nama + '.' : ''}`, go: () => pwBuka('konten', 'jobdesk') });
+    items.push({ id: 'job:' + j.id + ':' + lvl, lvl, jenis: 'Jobdesk', judul: j.judul, ket: `${ket}${j.akun_nama ? ' Akun: ' + j.akun_nama + '.' : ''}`, go: () => pwBuka('konten', 'jobdesk'), job: j });
   });
 
   // 3. Jadwal posting yang saya pegang
@@ -144,6 +144,7 @@ function pwPaint() {
     $('#warnDesc').textContent = mendesak.slice(0, 3).map((i) => `${i.jenis}: ${i.judul}`).join('  ·  ') + (mendesak.length > 3 ? `  ·  +${mendesak.length - 3} lagi` : '');
   }
   if ($('#dlgWarn').open) pwDaftar();
+  if (pwKunciCek()) return;
 
   // jendela daftar: sekali sehari saat ada pekerjaan, dan setiap ada yang baru terlambat
   const today = hjTgl(new Date());
@@ -191,6 +192,119 @@ function pwDaftar() {
     });
     box.appendChild(ul);
   });
+}
+
+/* ---------- Kunci aplikasi saat tugas terlambat ----------
+   Untuk staff (bukan Owner): kalau ada Tugas harian / Jobdesk / Posting yang TERLAMBAT, layar Olelaa Akun dikunci
+   (tidak bisa klik apa-apa, jendela tetap di depan). Pilihannya hanya:
+   - Kerjakan: kunci terbuka 15 menit untuk mengerjakan; kalau belum ditandai selesai, terkunci lagi.
+   - Ada kendala: tulis alasannya (tercatat untuk Owner), kunci untuk tugas itu ditunda 60 menit, sekali per tugas per hari.
+   Owner bisa mematikan kunci di Tugas harian > Atur SOP divisi. */
+const PW_FOKUS_MNT = 15, PW_TUNDA_MNT = 60;
+PW.kunciAktif = true; PW.kunciCekAt = 0; PW.terkunci = false;
+const pwLs = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
+async function pwMuatSetelanKunci() {
+  if (Date.now() - PW.kunciCekAt < 5 * 60e3) return;
+  PW.kunciCekAt = Date.now();
+  try { const { data } = await Team.from('oa_pengaturan').select('nilai').eq('kunci', 'kunci_tugas').maybeSingle(); PW.kunciAktif = data?.nilai !== '0'; } catch {}
+}
+function pwItemKunci() {
+  const now = Date.now();
+  return PW.items.filter((i) => i.lvl === 'telat' && ['Tugas harian', 'Jobdesk', 'Posting'].includes(i.jenis) && !(Number(pwLs('pw-tunda:' + i.id)) > now));
+}
+// true kalau layar sedang dikunci
+function pwKunciCek() {
+  pwMuatSetelanKunci();
+  const boleh = Team.connected && Team.profile && Team.profile.peran !== 'owner' && PW.kunciAktif;
+  const fokus = Number(pwLs('pw-fokus')) > Date.now();
+  const list = boleh && !fokus ? pwItemKunci() : [];
+  if (!list.length) { if (PW.terkunci) pwBukaKunci(); return false; }
+  pwKunci(list);
+  return true;
+}
+function pwBukaKunci() {
+  PW.terkunci = false; PW.kunciIds = '';
+  const d = document.getElementById('dlgKunci'); if (d?.open) d.close();
+  try { window.api.kunci(false); } catch {}
+}
+function pwKunci(list) {
+  let d = document.getElementById('dlgKunci');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'dlgKunci'; d.className = 'wide pw-kunci';
+    d.addEventListener('cancel', (e) => e.preventDefault());   // Esc tidak menutup
+    document.body.appendChild(d);
+  }
+  if (!PW.terkunci) {
+    document.querySelectorAll('dialog[open]').forEach((x) => { if (x !== d) x.close(); });
+    document.getElementById('pwPanel')?.remove();
+  }
+  PW.terkunci = true;
+  try { window.api.kunci(true); } catch {}
+  // jaga: jendela lain (mis. dari tombol pintas) tidak boleh muncul di atas layar kunci
+  if (!PW.jaga) PW.jaga = setInterval(() => {
+    const k = document.getElementById('dlgKunci');
+    if (!PW.terkunci) { clearInterval(PW.jaga); PW.jaga = null; return; }
+    document.querySelectorAll('dialog[open]').forEach((x) => { if (x !== k) x.close(); });
+    if (k && !k.open) k.showModal();
+  }, 800);
+  const ids = list.map((i) => i.id).join('|');
+  if (d.open && PW.kunciIds === ids) return;   // jangan hapus isian kendala yang sedang diketik
+  PW.kunciIds = ids;
+  d.innerHTML = '';
+  d.appendChild(node('div', 'pw-kunci-ikon', '🔒'));
+  d.appendChild(node('h2', '', `${Team.profile?.nama || 'Kamu'}, aplikasi dikunci`));
+  d.appendChild(node('p', 'team-sum', `Ada ${list.length} pekerjaan yang sudah lewat jamnya. Aplikasi baru bisa dipakai lagi setelah kamu mengerjakannya. Klik "Kerjakan" untuk membuka kunci ${PW_FOKUS_MNT} menit, lalu tandai selesai supaya tidak terkunci lagi.`));
+  const ul = node('ul', 'pw-ul');
+  const today = hjTgl(new Date());
+  list.forEach((i) => {
+    const li = node('li', 'pw-item telat');
+    const tx = node('div', 'pw-tx');
+    const t1 = node('div', 'pw-t1'); t1.appendChild(node('span', 'pw-jenis', i.jenis)); t1.appendChild(node('b', '', i.judul));
+    tx.appendChild(t1); tx.appendChild(node('small', '', i.ket));
+    li.appendChild(tx);
+    const aksi = node('div', 'pw-kunci-a');
+    const go = node('button', 'primary sm', 'Kerjakan'); go.type = 'button';
+    go.onclick = () => { pwLs('pw-fokus', String(Date.now() + PW_FOKUS_MNT * 60e3)); pwBukaKunci(); i.go(); };
+    aksi.appendChild(go);
+    const sudah = pwLs('pw-kendala:' + i.id + ':' + today);
+    if ((i.sop || i.job) && !sudah) {
+      const k = node('button', 'ghost sm', 'Ada kendala'); k.type = 'button';
+      k.onclick = () => {
+        if (li.querySelector('.pw-kendala')) return;
+        const f = node('div', 'pw-kendala');
+        const ta = node('textarea'); ta.rows = 2; ta.maxLength = 250; ta.placeholder = 'Tulis kendalanya, mis. barang belum datang, akun tidak bisa dibuka'; ta.setAttribute('aria-label', 'Kendala ' + i.judul);
+        const kirim = node('button', 'primary sm', `Kirim & tunda ${PW_TUNDA_MNT} menit`); kirim.type = 'button';
+        const er = node('small', 'form-err'); er.hidden = true;
+        kirim.onclick = async () => {
+          const t = ta.value.trim();
+          if (t.length < 10) { er.textContent = 'Tulis kendalanya minimal 10 huruf supaya Owner paham.'; er.hidden = false; return; }
+          kirim.disabled = true;
+          try {
+            if (i.sop) await hjCentang(i.sop, false, ('Kendala: ' + t).slice(0, 300), null);
+            else { const { error } = await Team.from('oa_jobdesk').update({ catatan: ('Kendala: ' + t).slice(0, 500) }).eq('id', i.job.id); if (error) throw error; }
+          } catch (e) { kirim.disabled = false; er.textContent = 'Gagal mengirim. Cek internet lalu coba lagi.'; er.hidden = false; return; }
+          pwLs('pw-kendala:' + i.id + ':' + today, '1');
+          pwLs('pw-tunda:' + i.id, String(Date.now() + PW_TUNDA_MNT * 60e3));
+          pwPaint();
+        };
+        f.append(ta, er, kirim);
+        li.appendChild(f); ta.focus();
+      };
+      aksi.appendChild(k);
+    }
+    li.appendChild(aksi);
+    ul.appendChild(li);
+  });
+  d.appendChild(ul);
+  d.appendChild(node('p', 'hint', `"Ada kendala" hanya bisa dipakai sekali per tugas per hari, dan alasannya terlihat oleh Owner. Kalau aplikasi ditutup, jam pulang kamu ikut tercatat di HRD.`));
+  if (!d.open) d.showModal();
+}
+
+// setelan Owner (di Atur SOP divisi)
+async function pwSetKunci(on) {
+  const { error } = await Team.from('oa_pengaturan').upsert({ kunci: 'kunci_tugas', nilai: on ? '1' : '0', updated_at: new Date().toISOString() });
+  if (!error) { PW.kunciAktif = on; PW.kunciCekAt = Date.now(); }
+  return error ? Team.friendly(error) : null;
 }
 
 $('#warnLihat').onclick = () => { pwDaftar(); $('#dlgWarn').showModal(); };
