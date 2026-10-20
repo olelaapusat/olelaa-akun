@@ -1,7 +1,7 @@
 {
   "name": "olelaa-akun",
   "productName": "Olelaa Akun",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "description": "Pengelola multi-akun marketplace & sosmed dengan sesi terpisah",
   "main": "main.js",
   "author": "PT Pusat Interior Indonesia",
@@ -20,6 +20,7 @@
     "productName": "Olelaa Akun",
     "files": [
       "main.js",
+      "riset.js",
       "preload.js",
       "akun-preload.js",
       "dokumen-preload.js",

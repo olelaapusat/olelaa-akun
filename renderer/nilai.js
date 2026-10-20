@@ -285,6 +285,7 @@ function nlGambarEditor(wrap, j, s, rows, info) {
   wrap.innerHTML = '';
   if (info) wrap.appendChild(node('p', 'nl-info', info));
   if (j.info) wrap.appendChild(node('p', 'hint', j.info));
+  if (j.pesaing) nlRisetPanel(wrap, j, s, rows);
   const t = node('table', 'tbl nl-tbl');
   const hr = node('tr');
   const kolomTampil = [...j.kolom.map((c) => ({ ...c, input: true })), ...j.hitung];
@@ -425,6 +426,83 @@ function nlGambarEditor(wrap, j, s, rows, info) {
   };
   bar.append(err, simpan);
   wrap.appendChild(bar);
+}
+
+/* ---------- ambil data dari link produk kompetitor ---------- */
+NL.riset = { teks: '', status: '', pratinjau: [] };
+function nlRisetPanel(wrap, j, s, rows) {
+  const box = node('div', 'nl-riset');
+  box.appendChild(node('b', '', 'Tempel link produk kompetitor (Shopee / TikTok Shop / Tokopedia), satu link per baris'));
+  const ta = node('textarea'); ta.rows = 2; ta.placeholder = 'https://shopee.co.id/...\nhttps://shop.tiktok.com/...'; ta.value = NL.riset.teks;
+  ta.setAttribute('aria-label', 'Link produk kompetitor');
+  ta.oninput = () => (NL.riset.teks = ta.value);
+  box.appendChild(ta);
+  const bar = node('div', 'nl-bar');
+  const go = node('button', 'primary sm', 'Ambil data dari link'); go.type = 'button';
+  const linkLama = rows.filter((r) => /^https?:\/\//.test(r.link || '')).map((r) => r.link);
+  const ulang = node('button', 'ghost sm', `Perbarui semua dari link (${linkLama.length})`); ulang.type = 'button';
+  const st = node('span', 'hint', NL.riset.status);
+  const jalan = async (links) => {
+    links = [...new Set(links.map((x) => x.trim()).filter((x) => /^https?:\/\//i.test(x)))].slice(0, 15);
+    if (!links.length) { NL.riset.status = 'Tempel minimal satu link yang diawali https://'; st.textContent = NL.riset.status; return; }
+    if (!window.api?.risetAmbil) { st.textContent = 'Fitur ini butuh Olelaa Akun versi terbaru.'; return; }
+    go.disabled = ulang.disabled = true;
+    const sisa = [...links];
+    for (let i = 0; i < links.length; i++) {
+      st.textContent = `Membaca ${i + 1} dari ${links.length}... (jendela "Riset kompetitor" akan terbuka)`;
+      const r = await window.api.risetAmbil(links[i]);
+      if (!r.ok) {
+        NL.riset.teks = sisa.join('\n');
+        NL.riset.status = r.pesan + (sisa.length > 1 ? ` Sisa ${sisa.length} link.` : '');
+        break;
+      }
+      sisa.shift();
+      nlRisetIsi(j, rows, r.data);
+      NL.riset.teks = sisa.join('\n');
+      NL.riset.status = `${i + 1} link terbaca.` + (sisa.length ? '' : ' Periksa angkanya, beri skor thumbnail & konten, lalu Simpan.');
+      if (i < links.length - 1) await new Promise((ok) => setTimeout(ok, 2500)); // jeda supaya tidak membebani marketplace
+    }
+    nlGambarEditor(wrap, j, s, rows);
+  };
+  go.onclick = () => jalan(ta.value.split(/\s+/));
+  ulang.onclick = () => jalan(linkLama);
+  bar.append(go);
+  if (linkLama.length) bar.append(ulang);
+  bar.append(st);
+  box.appendChild(bar);
+  if (NL.riset.pratinjau.length) {
+    const pv = node('div', 'nl-pv');
+    NL.riset.pratinjau.forEach((d) => {
+      const c = node('div', 'nl-pv-c');
+      if (d.gambar) { const im = node('img'); im.src = d.gambar; im.alt = 'Gambar utama ' + (d.judul || ''); c.appendChild(im); }
+      const tx = node('div');
+      tx.appendChild(node('b', '', d.judul || '(tanpa judul)'));
+      tx.appendChild(node('small', '', [d.platform, d.toko, d.harga ? nlFmt(d.harga, 'rp') + (d.hargaMax ? ' - ' + nlFmt(d.hargaMax, 'rp') : '') : '', d.terjual ? d.terjual.toLocaleString('id-ID') + ' terjual' : '', d.rating ? '★ ' + d.rating : '',
+        d.video ? 'ada video' : 'tanpa video'].filter(Boolean).join(' · ')));
+      if (d.promo?.length) tx.appendChild(node('small', '', 'Promo: ' + d.promo.join(' · ')));
+      c.appendChild(tx);
+      pv.appendChild(c);
+    });
+    box.appendChild(pv);
+    box.appendChild(node('p', 'hint', 'Gambar di atas hanya pratinjau untuk menilai thumbnail (tidak disimpan). Nama toko yang kosong diisi manual.'));
+  }
+  wrap.appendChild(box);
+}
+function nlRisetIsi(j, rows, d) {
+  const dasar = (u) => String(u || '').split('?')[0].replace(/\/$/, '').toLowerCase();
+  let r = rows.find((x) => x.link && dasar(x.link) === dasar(d.url));
+  if (!r) { r = rows.find((x) => !nlIsi(j, x) && !x.akun && !x.link); if (!r) { r = {}; rows.push(r); } }
+  Object.assign(r, {
+    platform: nlPlatPilihan(j).includes(d.platform) ? d.platform : (r.platform || d.platform),
+    akun: d.toko || r.akun || '',
+    produk: r.produk || (d.judul || '').slice(0, 80),
+    harga: d.harga != null ? d.harga : r.harga,
+    terjual: d.terjual != null ? d.terjual : r.terjual,
+    rating: d.rating != null ? d.rating : r.rating,
+    promo: d.promo?.length ? d.promo.join(' · ').slice(0, 200) : r.promo,
+    link: d.url
+  });
+  NL.riset.pratinjau = [d, ...NL.riset.pratinjau.filter((x) => dasar(x.url) !== dasar(d.url))].slice(0, 8);
 }
 
 function nlSel(td, j, c, v) {

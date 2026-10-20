@@ -38,5 +38,6 @@ contextBridge.exposeInMainWorld('api', {
   saveLayout: (l) => ipcRenderer.invoke('layout:save', l),
   pickBg: () => ipcRenderer.invoke('layout:pickBg'),
   onPulse: (fn) => ipcRenderer.on('acc-pulse', (e, d) => fn(d)),
-  onFocus: (fn) => ipcRenderer.on('acc-focus', (e, d) => fn(d))
+  onFocus: (fn) => ipcRenderer.on('acc-focus', (e, d) => fn(d)),
+  risetAmbil: (url) => ipcRenderer.invoke('riset:ambil', url)
 });

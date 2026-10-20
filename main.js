@@ -347,6 +347,16 @@ function readActivity(days = 120) {
 ipcMain.handle('activity:get', (e, days) => readActivity(days));
 
 /* ---------- Data performa hasil impor ---------- */
+// Riset kompetitor dari link produk (lihat riset.js)
+const riset = require('./riset');
+let risetJalan = false;
+ipcMain.handle('riset:ambil', async (e, url) => {
+  if (risetJalan) return { ok: false, pesan: 'Masih membaca link sebelumnya.' };
+  risetJalan = true;
+  try { return await riset.ambil(String(url || '').trim(), jagaSesi); }
+  catch { return { ok: false, pesan: 'Halaman tidak bisa dibaca. Coba lagi.' }; }
+  finally { risetJalan = false; }
+});
 ipcMain.handle('perf:get', () => readJSON('performa.json', {}));
 ipcMain.handle('perf:save', (e, data) => { writeJSON('performa.json', data); return true; });
 ipcMain.handle('perf:pickFile', async () => {
