@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 15: + ID mesin fingerprint per staff)
+-- Olelaa Akun: Mode Tim (versi 16: + jam scan fingerprint untuk hitung lembur)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -430,6 +430,9 @@ create table if not exists public.oa_absen (
   unique (staff_id, tanggal)
 );
 create index if not exists oa_absen_tgl on public.oa_absen (tanggal);
+-- versi 16: jam scan mesin fingerprint (dasar hitung lembur), terpisah dari jam aplikasi menyala
+alter table public.oa_absen add column if not exists fp_masuk  timestamptz;
+alter table public.oa_absen add column if not exists fp_pulang timestamptz;
 
 -- tanda hadir dari aplikasi (dipanggil berkala selama Olelaa Akun menyala)
 create or replace function public.oa_absen_hadir(tgl date) returns void
@@ -451,10 +454,10 @@ language plpgsql security definer set search_path = public as $$
 begin
   if not public.oa_is_manager() and coalesce(current_setting('oa.hadir', true), '') <> '1' then
     if tg_op = 'INSERT' then
-      new.masuk := null; new.pulang := null;
+      new.masuk := null; new.pulang := null; new.fp_masuk := null; new.fp_pulang := null;
       if new.status = 'hadir' then raise exception 'Kehadiran dicatat otomatis oleh aplikasi'; end if;
     else
-      new.masuk := old.masuk; new.pulang := old.pulang; new.staff_id := old.staff_id; new.tanggal := old.tanggal;
+      new.masuk := old.masuk; new.pulang := old.pulang; new.fp_masuk := old.fp_masuk; new.fp_pulang := old.fp_pulang; new.staff_id := old.staff_id; new.tanggal := old.tanggal;
     end if;
   end if;
   new.updated_at := now();

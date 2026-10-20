@@ -187,11 +187,12 @@ async function fpImpor(grup, map) {
     const cat = a?.catatan || '';
     rows.push({ staff_id: uid, tanggal: g.tgl, status: 'hadir', masuk: g.masuk.toISOString(),
       pulang: g.pulang ? g.pulang.toISOString() : (a?.pulang || null),
+      fp_masuk: g.masuk.toISOString(), fp_pulang: g.pulang ? g.pulang.toISOString() : (a?.fp_pulang || null),
       catatan: (/fingerprint/i.test(cat) ? cat : (cat ? cat + ' · ' : '') + 'fingerprint').slice(0, 300) });
   });
   for (let i = 0; i < rows.length; i += 500) {
     const { error } = await Team.from('oa_absen').upsert(rows.slice(i, i + 500), { onConflict: 'staff_id,tanggal' });
-    if (error) return { error: Team.friendly(error) };
+    if (error) return { error: /fp_(masuk|pulang)/.test(error.message || '') ? 'Kolom jam fingerprint belum ada. Jalankan ulang mode-tim.sql terbaru (versi 16) di Supabase.' : Team.friendly(error) };
   }
   return { n: rows.length, lewat };
 }

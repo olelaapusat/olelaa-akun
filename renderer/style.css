@@ -1091,3 +1091,6 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 .fp-dlg td.num, .fp-dlg th.num { text-align: right; }
 .fp-dlg .tbl-wrap { max-height: 50vh; overflow: auto; margin: 10px 0; }
 .fp-dlg .row { display: flex; gap: 8px; justify-content: flex-end; }
+.hrd-lb-head { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+.hrd-total td { font-weight: 600; background: color-mix(in srgb, currentColor 4%, transparent); }
+#dlgLembur label.inline { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
