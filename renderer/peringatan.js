@@ -17,6 +17,64 @@ function pwBuka(view, sub) {
   if (view === 'petajalan') { if (sub) PJ.tab = sub; pjLoad(true); }
 }
 
+/* "Kerjakan" pada tugas harian: langsung membuka tempat kerjanya (Gudang, Keuangan, HRD, Surat jalan, Peta Jalan, dll.)
+   dan menampilkan panel langkah di pojok kanan bawah, lengkap dengan tombol "Tandai selesai". */
+const PW_TUJUAN = [
+  [/kehadiran|izin|sakit|cuti|\bHRD\b/i, 'HRD', () => goKantor('hrd')],
+  [/tugas balas komentar|balas komentar/i, 'Tugas balas komentar', () => goKantor('tugas')],
+  [/dokumen penjualan|penawaran|invoice|surat jalan|piutang/i, 'Surat jalan & invoice', () => $('#btnDokumen').click()],
+  [/\bgudang\b|stok tipis|pesanan keluar|kode batch/i, 'Gudang', () => bukaWebTombol('gudang')],
+  [/keuangan|laporan harian|transaksi dari gudang|\bomzet\b|\bHPP\b/i, 'Keuangan', () => bukaWebTombol('keuangan')],
+  [/jadwal posting|posting slot|posting sesuai/i, 'Jadwal posting', () => pwBuka('konten', 'posting')],
+  [/jobdesk/i, 'Jobdesk', () => pwBuka('konten', 'jobdesk')],
+  [/\bsuplier\b|draf PO|\bPO\b/i, 'Peta Jalan > Suplier', () => pwBuka('petajalan', 'suplier')],
+  [/relasi|follow up/i, 'Peta Jalan > Relasi', () => pwBuka('petajalan', 'relasi')],
+  [/catatan mingguan/i, 'Peta Jalan > Catatan mingguan', () => pwBuka('petajalan', 'mingguan')],
+  [/rekap tim|rapat/i, 'Peta Jalan > Rekap tim', () => pwBuka('petajalan', 'tim')],
+  [/template balasan/i, 'Template balasan', () => $('#btnTemplate').click()],
+  [/broadcast|grup reseller|grup afiliasi/i, 'WhatsApp Web', () => { const a = accounts.find((x) => x.platform === 'whatsapp'); if (a) openAcc(a); goKantor('saya'); }],
+  [/chat|listing|pesanan|toko|iklan|komentar/i, 'Akun toko di Kantor', () => goKantor('saya')],
+  [/analitik|performa|angka konten/i, 'Analitik', () => { applyView('analitik'); try { localStorage.setItem('tampilan', 'analitik'); } catch {} }]
+];
+// judul yang tujuannya tidak bisa ditebak dari kata-katanya
+const PW_JUDUL = {
+  'Briefing Senin pagi (15 menit)': 'Peta Jalan > Rekap tim',
+  'Tangani retur, komplain & ulasan': 'Akun toko di Kantor',
+  'Ambil & periksa barang sesuai pesanan': 'Gudang', 'Packing pesanan': 'Gudang', 'Serahkan paket ke kurir': 'Gudang',
+  'Stock opname mingguan': 'Gudang', 'Rekap kas harian': 'Keuangan', 'Laporan harian ke Owner': 'Akun toko di Kantor',
+  'Catat pertanyaan yang sering muncul': 'Template balasan', 'Cek performa video kemarin': 'Analitik', 'Baca angka konten minggu ini': 'Analitik', 'Rekam video': 'Jobdesk'
+};
+function pwTujuanSop(s) {
+  const judul = s.judul || '', isi = judul + '\n' + (s.langkah || '');
+  if (PW_JUDUL[judul]) return PW_TUJUAN.find((t) => t[1] === PW_JUDUL[judul]);
+  return PW_TUJUAN.find(([re]) => re.test(judul)) || PW_TUJUAN.find(([re]) => re.test(isi)) || null;
+}
+function pwKerjakanSop(s) {
+  const t = pwTujuanSop(s);
+  try { if (t) t[2](); else pwBuka('harian'); } catch { pwBuka('harian'); }
+  let p = document.getElementById('pwPanel');
+  if (!p) { p = node('aside', 'pw-panel'); p.id = 'pwPanel'; p.setAttribute('aria-label', 'Langkah tugas'); document.body.appendChild(p); }
+  p.innerHTML = '';
+  const head = node('div', 'pw-panel-h');
+  head.appendChild(node('b', '', s.judul));
+  const x = node('button', 'ghost sm', 'Tutup'); x.type = 'button'; x.onclick = () => p.remove();
+  head.appendChild(x);
+  p.appendChild(head);
+  p.appendChild(node('small', '', (s.jam ? `Jadwal ${s.jam}` : 'Tugas hari ini') + (t ? ` · dibuka: ${t[1]}` : '')));
+  const ol = node('ol', 'pw-steps');
+  (s.langkah || '').split('\n').map((l) => l.trim()).filter(Boolean).forEach((l) => ol.appendChild(node('li', '', l)));
+  p.appendChild(ol);
+  const catat = node('input'); catat.placeholder = 'Catatan hasil (opsional)'; catat.maxLength = 300;
+  p.appendChild(catat);
+  const row = node('div', 'pw-panel-a');
+  const ok = node('button', 'primary sm', 'Tandai selesai'); ok.type = 'button';
+  ok.onclick = async () => { ok.disabled = true; await hjCentang(s, true, catat.value.trim() || null); p.remove(); pwPaint(); };
+  const lihat = node('button', 'ghost sm', 'Lihat semua tugas'); lihat.type = 'button'; lihat.onclick = () => { p.remove(); pwBuka('harian'); };
+  row.append(lihat, ok);
+  p.appendChild(row);
+  ok.focus();
+}
+
 function pwKumpul() {
   const items = [];
   if (!Team.connected || !Team.profile) return items;
@@ -32,7 +90,7 @@ function pwKumpul() {
       else if (mnt >= 15 * 60) lvl = 'sekarang';
       items.push({ id: 'sop:' + s.id + ':' + today, lvl, jenis: 'Tugas harian', judul: s.judul,
         ket: s.jam ? `Jadwal jam ${s.jam}${lvl === 'telat' ? ', sudah lewat' : ''}. Centang setelah selesai.` : 'Centang setelah selesai.',
-        go: () => pwBuka('harian') });
+        go: () => pwKerjakanSop(s) });
     });
   }
 

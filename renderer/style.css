@@ -1074,3 +1074,14 @@ body[data-view="petajalan"] .office-away, body[data-view="petajalan"] .duty, bod
 .o-char.typing .o-sprite { animation: oType 1.6s ease-in-out infinite; }
 @keyframes oType { 0%, 100% { transform: translateY(0); } 25% { transform: translate(-1px, .5%); } 50% { transform: translateY(0); } 75% { transform: translate(1px, .5%); } }
 @media (prefers-reduced-motion: reduce) { .o-char.typing .o-sprite, .o-scr.on { animation: none; } }
+
+/* panel langkah saat "Kerjakan" tugas harian */
+.pw-panel { position: fixed; right: 16px; bottom: 16px; z-index: 900; width: min(380px, calc(100vw - 32px)); max-height: 60vh; overflow: auto;
+  background: var(--panel, #1b1f27); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); display: flex; flex-direction: column; gap: 8px; }
+.pw-panel-h { display: flex; align-items: center; gap: 8px; }
+.pw-panel-h b { flex: 1; font-size: 14.5px; }
+.pw-panel small { color: var(--muted); font-size: 12.5px; }
+.pw-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; }
+.pw-panel input { width: 100%; }
+.pw-panel-a { display: flex; justify-content: flex-end; gap: 8px; }
