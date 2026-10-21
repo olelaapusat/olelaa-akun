@@ -23,7 +23,7 @@ function loadThree() {
 }
 
 function makeOffice3D(kind) {
-  const TEAM = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', lainnya: 'Lainnya' };
+  const TEAM = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', chatgpt: 'ChatGPT', lainnya: 'Lainnya' };
   const W = 5, D = 4.4, H = 3.7;              // ukuran satu ruangan
   const C = {
     floor: '#c99a6c', floor2: '#b88a5e', wall: '#f1e6d3', wallOff: '#7c7468', trim: '#41464f', desk: '#dcbd8e', leg: '#3d4149',

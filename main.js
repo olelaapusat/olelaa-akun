@@ -40,6 +40,10 @@ const PLATFORMS = {
     ['Akun Google', 'https://myaccount.google.com/'],
     ['Buat akun baru', 'https://accounts.google.com/signup']
   ] },
+  chatgpt: { name: 'ChatGPT', url: 'https://chatgpt.com/', shortcuts: [
+    ['Chat baru', 'https://chatgpt.com/'],
+    ['Masuk', 'https://chatgpt.com/auth/login']
+  ] },
   lainnya: { name: 'Lainnya', url: 'https://www.google.com/', shortcuts: [] }
 };
 

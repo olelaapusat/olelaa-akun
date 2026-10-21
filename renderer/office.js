@@ -22,7 +22,7 @@ function makeOffice() {
   const SPEED = 9;       // % per detik
   const TEAM = {
     tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram',
-    facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', lainnya: 'Lainnya'
+    facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', chatgpt: 'ChatGPT', lainnya: 'Lainnya'
   };
 
   // perabot: [sprite, x, y, tinggi % ruangan]
