@@ -202,12 +202,15 @@ function pwDaftar() {
    - Ada kendala: tulis alasannya (tercatat untuk Owner), kunci untuk tugas itu ditunda 60 menit, sekali per tugas per hari.
    Owner bisa mematikan kunci di Tugas harian > Atur SOP divisi. */
 const PW_FOKUS_MNT = 15, PW_TUNDA_MNT = 60;
-PW.kunciAktif = true; PW.kunciCekAt = 0; PW.terkunci = false;
+PW.kunciAktif = true; PW.kunciCekAt = 0; PW.terkunci = false; PW.pinjamBoleh = false;
+const PW_PINJAM_MNT = 30;
 const pwLs = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { return null; } };
 async function pwMuatSetelanKunci() {
   if (Date.now() - PW.kunciCekAt < 5 * 60e3) return;
   PW.kunciCekAt = Date.now();
-  try { const { data } = await Team.from('oa_pengaturan').select('nilai').eq('kunci', 'kunci_tugas').maybeSingle(); PW.kunciAktif = data?.nilai !== '0'; } catch {}
+  try { const { data } = await Team.from('oa_pengaturan').select('kunci,nilai').in('kunci', ['kunci_tugas', 'pj:' + Team.uid]);
+    const v = (k) => (data || []).find((x) => x.kunci === k)?.nilai;
+    PW.kunciAktif = v('kunci_tugas') !== '0'; PW.pinjamBoleh = v('pj:' + Team.uid) === '1'; } catch {}
 }
 function pwItemKunci() {
   const now = Date.now();
@@ -217,7 +220,9 @@ function pwItemKunci() {
 function pwKunciCek() {
   pwMuatSetelanKunci();
   const boleh = Team.connected && Team.profile && Team.profile.peran !== 'owner' && PW.kunciAktif;
-  const fokus = Number(pwLs('pw-fokus')) > Date.now();
+  const pinjam = pwPinjamAktif();
+  pwPinjamBar(pinjam);
+  const fokus = Number(pwLs('pw-fokus')) > Date.now() || !!pinjam;
   const list = boleh && !fokus ? pwItemKunci() : [];
   if (!list.length) { if (PW.terkunci) pwBukaKunci(); return false; }
   pwKunci(list);
@@ -297,9 +302,56 @@ function pwKunci(list) {
     ul.appendChild(li);
   });
   d.appendChild(ul);
+  if (PW.pinjamBoleh) d.appendChild(pwPinjamForm());
   d.appendChild(node('p', 'hint', `"Ada kendala" hanya bisa dipakai sekali per tugas per hari, dan alasannya terlihat oleh Owner. Kalau aplikasi ditutup, jam pulang kamu ikut tercatat di HRD.`));
   if (!d.open) d.showModal();
 }
+
+/* Laptop dipakai bersama (mis. laptop Arsyil juga dipakai Diyan untuk cetak resi).
+   Kalau Owner mengizinkan di detail staff, layar kunci punya "Pinjam laptop": nama peminjam wajib diisi,
+   kunci terbuka 30 menit, tugas pemilik laptop tetap tercatat terlambat, dan setiap pinjam tercatat di aktivitas Owner. */
+function pwPinjamAktif() {
+  try { const p = JSON.parse(pwLs('pw-pinjam') || 'null'); return p && p.sampai > Date.now() && p.uid === Team.uid ? p : null; } catch { return null; }
+}
+function pwPinjamForm() {
+  const box = node('div', 'pw-pinjam');
+  const b = node('button', 'ghost', 'Laptop ini dipakai orang lain (mis. cetak resi)'); b.type = 'button';
+  box.appendChild(b);
+  b.onclick = () => {
+    box.innerHTML = '';
+    box.appendChild(node('b', '', `Pinjam laptop ${Team.profile?.nama || ''} selama ${PW_PINJAM_MNT} menit`));
+    const nama = node('input'); nama.placeholder = 'Nama yang meminjam, mis. Diyan'; nama.maxLength = 30; nama.setAttribute('aria-label', 'Nama peminjam');
+    const perlu = node('select'); perlu.setAttribute('aria-label', 'Keperluan');
+    ['Cetak resi', 'Cek pesanan', 'Lainnya'].forEach((x) => perlu.appendChild(new Option(x, x)));
+    const er = node('small', 'form-err'); er.hidden = true;
+    const ok = node('button', 'primary sm', 'Mulai pinjam'); ok.type = 'button';
+    ok.onclick = async () => {
+      const n = nama.value.trim();
+      if (n.length < 2) { er.textContent = 'Isi nama yang meminjam.'; er.hidden = false; return; }
+      if (n.toLowerCase() === String(Team.profile?.nama || '').toLowerCase()) { er.textContent = 'Pinjam laptop hanya untuk orang lain. Tugasmu sendiri tetap harus dikerjakan.'; er.hidden = false; return; }
+      ok.disabled = true;
+      const p = { uid: Team.uid, nama: n, perlu: perlu.value, mulai: Date.now(), sampai: Date.now() + PW_PINJAM_MNT * 60e3 };
+      pwLs('pw-pinjam', JSON.stringify(p));
+      try { await Team.sendAction({ name: 'Laptop dipinjam', platform: 'lainnya' }, `Dipinjam ${n} (${p.perlu}) ${PW_PINJAM_MNT} menit`); } catch {}
+      pwPaint();
+    };
+    box.append(nama, perlu, ok, er);
+    nama.focus();
+  };
+  return box;
+}
+function pwPinjamBar(p) {
+  let bar = document.getElementById('pwPinjamBar');
+  if (!p) { bar?.remove(); return; }
+  if (!bar) { bar = node('div', 'pw-pinjam-bar'); bar.id = 'pwPinjamBar'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+  bar.innerHTML = '';
+  const sisa = Math.max(1, Math.ceil((p.sampai - Date.now()) / 60e3));
+  bar.appendChild(node('span', '', `Laptop ${Team.profile?.nama || ''} sedang dipinjam ${p.nama} (${p.perlu}) · sisa ${sisa} menit`));
+  const sel = node('button', 'ghost sm', 'Selesai pinjam'); sel.type = 'button';
+  sel.onclick = async () => { pwLs('pw-pinjam', ''); try { await Team.sendAction({ name: 'Laptop dipinjam', platform: 'lainnya' }, `Selesai dipinjam ${p.nama}`); } catch {} pwPaint(); };
+  bar.appendChild(sel);
+}
+setInterval(() => { const p = pwPinjamAktif(); if (p) pwPinjamBar(p); else if (document.getElementById('pwPinjamBar')) pwPaint(); }, 60000);
 
 // setelan Owner (di Atur SOP divisi)
 async function pwSetKunci(on) {

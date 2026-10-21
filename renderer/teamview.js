@@ -293,6 +293,8 @@ function paintStaff() {
   $('#stfFp').value = s.id_fingerprint || '';
   $('#stfAkses').checked = !!s.akses_dokumen;
   $('#stfGudRow').hidden = !canSet; $('#stfKeuRow').hidden = !canSet;
+  $('#stfPinjamRow').hidden = !canSet;
+  if (canSet) { $('#stfPinjam').checked = false; Team.from('oa_pengaturan').select('nilai').eq('kunci', 'pj:' + s.user_id).maybeSingle().then(({ data }) => { if (stfOpen === s.user_id) $('#stfPinjam').checked = data?.nilai === '1'; }); }
   $('#stfGudang').checked = s.akses_gudang !== false;
   $('#stfKeuangan').checked = !!s.akses_keuangan || /^keuangan$/i.test(s.divisi || '');
   $('#stfKeuangan').disabled = /^keuangan$/i.test(s.divisi || '');
@@ -371,6 +373,13 @@ $('#stfAkses').addEventListener('change', async (e) => {
   try { await Team.setAksesDokumen(s.user_id, e.target.checked); paintStaff(); }
   catch (err) { e.target.checked = !!s.akses_dokumen; stfErr(err.message); }
   finally { e.target.disabled = false; }
+});
+$('#stfPinjam').addEventListener('change', async (e) => {
+  const s = Team.staff.get(stfOpen); if (!s) return;
+  e.target.disabled = true;
+  const { error } = await Team.from('oa_pengaturan').upsert({ kunci: 'pj:' + s.user_id, nilai: e.target.checked ? '1' : '0', updated_at: new Date().toISOString() });
+  e.target.disabled = false;
+  if (error) { e.target.checked = !e.target.checked; stfErr(Team.friendly(error)); }
 });
 [['#stfGudang', 'akses_gudang'], ['#stfKeuangan', 'akses_keuangan']].forEach(([sel, kolom]) => $(sel).addEventListener('change', async (e) => {
   const s = Team.staff.get(stfOpen); if (!s) return;

@@ -1197,3 +1197,9 @@ dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: bl
 .pg-list li.ok .pg-ik { color: var(--ok); }
 .pg-list li.telat .pg-ik, .pg-list li.telat small { color: var(--err); }
 .hrd-merah { color: var(--err); font-weight: 600; }
+.pw-pinjam { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-strong); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pw-pinjam b { flex-basis: 100%; font-size: 13px; }
+.pw-pinjam input { flex: 1; min-width: 12em; padding: 6px 8px; }
+.pw-pinjam .form-err { flex-basis: 100%; }
+.pw-pinjam-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50; display: flex; gap: 12px; align-items: center; padding: 8px 10px 8px 16px; border-radius: 999px; background: var(--jeda); color: #1a1200; font-weight: 600; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.pw-pinjam-bar button { background: rgba(255,255,255,.85); }
