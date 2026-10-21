@@ -1,6 +1,33 @@
 // Berjalan di jendela tiap akun. Hanya melaporkan JENIS tombol yang diklik
 // (Suka, Komen, Kirim, dll.) ke dashboard. Isi chat/komen tidak dibaca.
-const { ipcRenderer } = require('electron');
+const { ipcRenderer, contextBridge, webFrame } = require('electron');
+
+// navigator.userAgentData: tampil sebagai Google Chrome (bukan "Chromium" saja), supaya situs seperti
+// WhatsApp Web tidak menyuruh "update Google Chrome". Dijalankan sebelum skrip halaman.
+const PATCH_UA = function () {
+  try {
+    const ua = navigator.userAgentData;
+    if (!ua || ua.brands.some((b) => b.brand === 'Google Chrome')) return;
+    const v = (ua.brands.find((b) => b.brand === 'Chromium') || {}).version || '152';
+    const brands = [{ brand: 'Google Chrome', version: v }, ...ua.brands];
+    const asli = ua.getHighEntropyValues.bind(ua);
+    const palsu = {
+      brands, mobile: ua.mobile, platform: ua.platform,
+      getHighEntropyValues: async (hints) => {
+        const r = await asli(hints);
+        r.brands = brands;
+        if (Array.isArray(r.fullVersionList)) { const cr = r.fullVersionList.find((b) => b.brand === 'Chromium'); if (cr) r.fullVersionList = [{ brand: 'Google Chrome', version: cr.version }, ...r.fullVersionList]; }
+        return r;
+      },
+      toJSON: () => ({ brands, mobile: ua.mobile, platform: ua.platform })
+    };
+    Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => palsu, configurable: true });
+  } catch (e) { /* biarkan apa adanya */ }
+};
+try {
+  if (contextBridge.executeInMainWorld) contextBridge.executeInMainWorld({ func: PATCH_UA });
+  else webFrame.executeJavaScript('(' + PATCH_UA.toString() + ')()');
+} catch (e) { /* abaikan */ }
 
 // [pola nama tombol, label aksi, pos robot]
 const RULES = [
