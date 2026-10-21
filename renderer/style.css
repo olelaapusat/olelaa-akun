@@ -1196,3 +1196,4 @@ dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: bl
 .pg-ik { width: 18px; text-align: center; font-weight: 700; color: var(--muted); }
 .pg-list li.ok .pg-ik { color: var(--ok); }
 .pg-list li.telat .pg-ik, .pg-list li.telat small { color: var(--err); }
+.hrd-merah { color: var(--err); font-weight: 600; }

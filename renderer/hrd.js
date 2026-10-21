@@ -23,21 +23,41 @@ const hrdDivOf = (s) => s?.divisi || 'Lainnya';
 // Owner tidak ikut dinilai; yang tampil di HRD hanya staff & Ketua
 const hrdStaff = () => [...Team.staff.values()].filter((s) => s.peran !== 'owner');
 
-// Lembur: dihitung dari scan PULANG di mesin fingerprint (bukan dari aplikasi menyala).
-// Default: lewat jam 16:00, Rp10.000 per jam, dihitung per menit (45 menit = Rp7.500). Owner bisa mengubah di "Atur lembur".
-const LEMBUR_DEF = { mulai: '16:00', tarif: 10000 };
+// Absen fingerprint (dari scan mesin, bukan dari aplikasi menyala). Owner bisa mengubah angka di "Atur lembur & telat".
+// - Telat: scan masuk lewat jam 08:10 = potongan Rp10.000 (sekali per hari).
+// - Wajib 8 jam kerja: jam pulang wajib = scan masuk + 8 jam (masuk 09:00 -> pulang 17:00). Pulang sebelum itu = kurang jam.
+// - Lembur: dihitung setelah jam pulang wajib, paling cepat jam 16:00. Rp10.000 per jam, dihitung per menit, dibulatkan ke Rp100.
+const LEMBUR_DEF = { mulai: '16:00', tarif: 10000, masuk: '08:10', potong: 10000, jamKerja: 8 };
 let hrdLemburSet = { ...LEMBUR_DEF };
 const hrdRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 // uang lembur satu hari, dibulatkan ke Rp100 terdekat; total = jumlah uang per hari (supaya cocok dengan daftar)
 const hrdLemburRp = (mnt) => Math.round(mnt * hrdLemburSet.tarif / 60 / 100) * 100;
 const hrdFmtMnt = (m) => { const j = Math.floor(m / 60), r = m % 60; return j && r ? `${j} jam ${r} mnt` : j ? `${j} jam` : `${r} mnt`; };
+const hrdJamPada = (tgl, hhmm) => { const [y, mo, d] = tgl.split('-').map(Number); const [h, m] = hhmm.split(':').map(Number); return new Date(y, mo - 1, d, h, m); };
+const hrdFp = (a) => a && a.status === 'hadir';
+// jam pulang wajib = scan masuk + jam kerja (kalau scan masuk ada), paling cepat jam mulai lembur
+function hrdPulangWajib(a) {
+  const normal = hrdJamPada(a.tanggal, hrdLemburSet.mulai);
+  if (!a.fp_masuk) return normal;
+  const wajib = new Date(new Date(a.fp_masuk).getTime() + hrdLemburSet.jamKerja * 3600e3);
+  return wajib > normal ? wajib : normal;
+}
 // menit lembur (menit penuh) dari scan pulang fingerprint
 function hrdLemburMnt(a) {
-  if (!a || a.status !== 'hadir' || !a.fp_pulang) return 0;
-  const [h, m] = hrdLemburSet.mulai.split(':').map(Number);
-  const [y, mo, d] = a.tanggal.split('-').map(Number);
-  const batas = new Date(y, mo - 1, d, h, m);
-  return Math.max(0, Math.floor((new Date(a.fp_pulang) - batas) / 60000));
+  if (!hrdFp(a) || !a.fp_pulang) return 0;
+  return Math.max(0, Math.floor((new Date(a.fp_pulang) - hrdPulangWajib(a)) / 60000));
+}
+// menit telat dari scan masuk (0 = tepat waktu)
+function hrdTelatMnt(a) {
+  if (!hrdFp(a) || !a.fp_masuk) return 0;
+  return Math.max(0, Math.floor((new Date(a.fp_masuk) - hrdJamPada(a.tanggal, hrdLemburSet.masuk)) / 60000));
+}
+const hrdPotong = (a) => (hrdTelatMnt(a) > 0 ? hrdLemburSet.potong : 0);
+// kurang jam: scan pulang sebelum masuk + jam kerja
+function hrdKurangMnt(a) {
+  if (!hrdFp(a) || !a.fp_masuk || !a.fp_pulang) return 0;
+  const wajib = new Date(new Date(a.fp_masuk).getTime() + hrdLemburSet.jamKerja * 3600e3);
+  return Math.max(0, Math.ceil((wajib - new Date(a.fp_pulang)) / 60000));
 }
 
 function hrdRange() {
@@ -57,7 +77,7 @@ async function hrdLoad() {
     Team.from('oa_chat_performa').select('*').gte('tanggal', hrdTgl(new Date(Date.now() - 40 * 86400e3))).limit(5000),
     Team.from('oa_pengaturan').select('*').eq('kunci', 'lembur').maybeSingle()
   ]);
-  try { const v = JSON.parse(lb?.data?.nilai || 'null'); if (v && /^\d{1,2}:\d{2}$/.test(v.mulai) && v.tarif >= 0) hrdLemburSet = { mulai: v.mulai, tarif: Number(v.tarif) }; } catch {}
+  try { const v = JSON.parse(lb?.data?.nilai || 'null'); if (v && /^\d{1,2}:\d{2}$/.test(v.mulai) && v.tarif >= 0) hrdLemburSet = { ...LEMBUR_DEF, ...v, tarif: Number(v.tarif), potong: Number(v.potong ?? LEMBUR_DEF.potong), jamKerja: Number(v.jamKerja ?? LEMBUR_DEF.jamKerja) }; } catch {}
   if (ab.error) throw new Error(/oa_absen|does not exist|schema cache/i.test(ab.error.message || '')
     ? 'Tabel absensi belum ada. Jalankan ulang mode-tim.sql terbaru di Supabase.' : Team.friendly(ab.error));
   return { range: r, absen: ab.data || [], akt: ak.data || [], job: jd.error ? [] : (jd.data || []), chat: cp.error ? [] : (cp.data || []), at: Date.now() };
@@ -84,6 +104,8 @@ function hrdKinerja(d) {
       s, hadir: hadir.length, izin: mine.filter((a) => ['izin', 'sakit', 'cuti'].includes(a.status)).length,
       wajib: Math.max(0, kerja.size - absenIzin) + (hadir.some((a) => a.tanggal === today) ? 1 : 0), jam, rataJam: hadir.length ? jam / hadir.length : 0,
       lembur, uangLembur: mine.reduce((n, a) => n + hrdLemburRp(hrdLemburMnt(a)), 0),
+      telat: mine.filter((a) => hrdTelatMnt(a) > 0).length, potongan: mine.reduce((n, a) => n + hrdPotong(a), 0),
+      kurang: mine.filter((a) => hrdKurangMnt(a) > 0).length,
       aksi: akt.length, kirim, posting, jobTotal: jobs.length, jobTepat: tepat, jobTelat: jobs.length - tepat
     };
   });
@@ -203,7 +225,7 @@ function hrdPaint() {
   const r = d.range;
   const perTeks = hrdPeriode === 'hari' ? 'hari ini' : hrdPeriode === 'bulan' ? 'bulan ini' : hrdPeriode + ' hari terakhir';
   box.appendChild(el('h3', 'sub', `Kinerja ${perTeks}`));
-  const t2 = table([['Staff'], ['Divisi'], ['Hadir', 'num'], ['Izin', 'num'], ['Rata jam', 'num'], ['Lembur', 'num'], ['Aksi', 'num'], ['Balasan terkirim', 'num'], ['Posting', 'num'], ['Jobdesk tepat / telat', 'num'], ['Chat toko', 'num'], ['Skor', 'num']]);
+  const t2 = table([['Staff'], ['Divisi'], ['Hadir', 'num'], ['Izin', 'num'], ['Rata jam', 'num'], ['Telat', 'num'], ['Lembur', 'num'], ['Aksi', 'num'], ['Balasan terkirim', 'num'], ['Posting', 'num'], ['Jobdesk tepat / telat', 'num'], ['Chat toko', 'num'], ['Skor', 'num']]);
   kin.filter((x) => pass(x.s)).sort((a, b) => (b.skor ?? -1) - (a.skor ?? -1)).forEach((x) => {
     const tr = el('tr');
     tr.appendChild(staffCell(x.s.user_id));
@@ -211,6 +233,8 @@ function hrdPaint() {
     tr.appendChild(el('td', 'num', x.wajib ? `${x.hadir}/${x.wajib}` : String(x.hadir)));
     tr.appendChild(el('td', 'num', String(x.izin)));
     tr.appendChild(el('td', 'num', hrdFmtJam(x.rataJam)));
+    const tdT = el('td', 'num' + (x.telat ? ' hrd-merah' : ''), x.telat ? `${x.telat}x · -${hrdRp(x.potongan)}` : '-'); if (x.kurang) tdT.title = `${x.kurang} hari pulang sebelum ${hrdLemburSet.jamKerja} jam`;
+    tr.appendChild(tdT);
     tr.appendChild(el('td', 'num', x.lembur ? `${hrdFmtMnt(x.lembur)} · ${hrdRp(x.uangLembur)}` : '-'));
     tr.appendChild(el('td', 'num', String(x.aksi)));
     tr.appendChild(el('td', 'num', String(x.kirim)));
@@ -250,33 +274,47 @@ function hrdPaint() {
 }
 
 function hrdLemburPaint(box, d, pass, perTeks) {
+  const L = hrdLemburSet;
   const head = el('div', 'hrd-lb-head');
-  head.appendChild(el('h3', 'sub', `Lembur ${perTeks}`));
-  if (Team.isOwner) { const b = el('button', 'ghost sm', 'Atur lembur'); b.onclick = hrdLemburAtur; head.appendChild(b); }
+  head.appendChild(el('h3', 'sub', `Telat, jam kerja & lembur ${perTeks}`));
+  if (Team.isOwner) { const b = el('button', 'ghost sm', 'Atur lembur & telat'); b.onclick = hrdLemburAtur; head.appendChild(b); }
   box.appendChild(head);
-  box.appendChild(el('p', 'hint', `Aturan: scan pulang di mesin fingerprint lewat jam ${hrdLemburSet.mulai}, ${hrdRp(hrdLemburSet.tarif)} per jam, dihitung per menit (contoh 1 jam 45 mnt = ${hrdRp(hrdLemburSet.tarif * 1.75)}). Data muncul setelah impor fingerprint.`));
-  const rows = d.absen.filter((a) => hrdLemburMnt(a) > 0 && pass(Team.staff.get(a.staff_id)) && Team.staff.get(a.staff_id)?.peran !== 'owner')
-    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-  if (!rows.length) { box.appendChild(el('p', 'team-sum', 'Belum ada lembur di periode ini.')); return; }
-  const t = table([['Tanggal'], ['Staff'], ['Scan pulang', 'num'], ['Lembur', 'num'], ['Uang', 'num']]);
+  box.appendChild(el('p', 'hint', `Aturan (dari scan fingerprint): masuk lewat jam ${L.masuk} = telat, dipotong ${hrdRp(L.potong)}. Wajib ${L.jamKerja} jam kerja: jam pulang = jam masuk + ${L.jamKerja} jam (masuk 09.00 pulang 17.00, tetap dipotong telat). Lembur dihitung setelah jam pulang wajib (paling cepat ${L.mulai}), ${hrdRp(L.tarif)} per jam, per menit, dibulatkan ke Rp100. Data muncul setelah impor fingerprint.`));
+  const rows = d.absen.filter((a) => (hrdLemburMnt(a) > 0 || hrdTelatMnt(a) > 0 || hrdKurangMnt(a) > 0) && pass(Team.staff.get(a.staff_id)) && Team.staff.get(a.staff_id)?.peran !== 'owner')
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || staffName(a.staff_id).localeCompare(staffName(b.staff_id)));
+  if (!rows.length) { box.appendChild(el('p', 'team-sum', 'Belum ada telat atau lembur di periode ini.')); return; }
+  const t = table([['Tanggal'], ['Staff'], ['Scan masuk', 'num'], ['Scan pulang', 'num'], ['Pulang wajib', 'num'], ['Telat', 'num'], ['Kurang jam', 'num'], ['Lembur', 'num'], ['Uang lembur', 'num'], ['Potongan', 'num']]);
+  const per = new Map();
   rows.forEach((a) => {
-    const tr = el('tr'), j = hrdLemburMnt(a);
+    const tr = el('tr'), j = hrdLemburMnt(a), tl = hrdTelatMnt(a), kr = hrdKurangMnt(a), pot = hrdPotong(a), rp = hrdLemburRp(j);
     tr.appendChild(el('td', '', new Date(a.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })));
     tr.appendChild(staffCell(a.staff_id));
+    tr.appendChild(el('td', 'num' + (tl ? ' hrd-merah' : ''), hrdJam(a.fp_masuk)));
     tr.appendChild(el('td', 'num', hrdJam(a.fp_pulang)));
-    tr.appendChild(el('td', 'num', hrdFmtMnt(j)));
-    tr.appendChild(el('td', 'num', hrdRp(hrdLemburRp(j))));
+    tr.appendChild(el('td', 'num', a.fp_masuk ? hrdJam(new Date(new Date(a.fp_masuk).getTime() + L.jamKerja * 3600e3).toISOString()) : '-'));
+    tr.appendChild(el('td', 'num' + (tl ? ' hrd-merah' : ''), tl ? hrdFmtMnt(tl) : '-'));
+    tr.appendChild(el('td', 'num' + (kr ? ' hrd-merah' : ''), kr ? hrdFmtMnt(kr) : '-'));
+    tr.appendChild(el('td', 'num', j ? hrdFmtMnt(j) : '-'));
+    tr.appendChild(el('td', 'num', j ? hrdRp(rp) : '-'));
+    tr.appendChild(el('td', 'num' + (pot ? ' hrd-merah' : ''), pot ? '-' + hrdRp(pot) : '-'));
     t.tBodies[0].appendChild(tr);
+    const p = per.get(a.staff_id) || { j: 0, rp: 0, tl: 0, pot: 0, kr: 0 };
+    p.j += j; p.rp += rp; p.tl += tl ? 1 : 0; p.pot += pot; p.kr += kr ? 1 : 0;
+    per.set(a.staff_id, p);
   });
-  const per = new Map();
-  rows.forEach((a) => { const p = per.get(a.staff_id) || [0, 0]; per.set(a.staff_id, [p[0] + hrdLemburMnt(a), p[1] + hrdLemburRp(hrdLemburMnt(a))]); });
-  [...per].forEach(([uid, [j, rp]]) => {
+  [...per].forEach(([uid, p]) => {
     const tr = el('tr', 'hrd-total');
     tr.appendChild(el('td', '', 'Total'));
     tr.appendChild(staffCell(uid));
     tr.appendChild(el('td', 'num', ''));
-    tr.appendChild(el('td', 'num', hrdFmtMnt(j)));
-    tr.appendChild(el('td', 'num', hrdRp(rp)));
+    tr.appendChild(el('td', 'num', ''));
+    const tdB = el('td', 'num', `Bersih ${p.rp - p.pot < 0 ? '-' : ''}${hrdRp(Math.abs(p.rp - p.pot))}`); tdB.title = 'Uang lembur dikurangi potongan telat';
+    tr.appendChild(tdB);
+    tr.appendChild(el('td', 'num', p.tl ? `${p.tl}x` : '-'));
+    tr.appendChild(el('td', 'num', p.kr ? `${p.kr}x` : '-'));
+    tr.appendChild(el('td', 'num', p.j ? hrdFmtMnt(p.j) : '-'));
+    tr.appendChild(el('td', 'num', hrdRp(p.rp)));
+    tr.appendChild(el('td', 'num', p.pot ? '-' + hrdRp(p.pot) : '-'));
     t.tBodies[0].appendChild(tr);
   });
   box.appendChild(hrdWrap(t));
@@ -285,20 +323,25 @@ function hrdLemburPaint(box, d, pass, perTeks) {
 function hrdLemburAtur() {
   let dlg = document.getElementById('dlgLembur');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgLembur'; dlg.className = 'fp-dlg'; document.body.appendChild(dlg); }
-  dlg.innerHTML = '<h2>Atur lembur</h2><p class="hint">Lembur dihitung dari scan pulang di mesin fingerprint. Dihitung per menit: uang per jam dibagi 60.</p>'
-    + '<label class="inline">Mulai dihitung setelah jam <input type="time" id="lbMulai"></label>'
-    + '<label class="inline">Uang per 1 jam (Rp) <input type="number" id="lbTarif" min="0" step="1000" style="width:9em"></label>'
+  const L = hrdLemburSet;
+  dlg.innerHTML = '<h2>Atur lembur & telat</h2><p class="hint">Semua dihitung dari scan mesin fingerprint.</p>'
+    + '<label class="inline">Telat kalau scan masuk lewat jam <input type="time" id="lbMasuk"></label>'
+    + '<label class="inline">Potongan telat per hari (Rp) <input type="number" id="lbPotong" min="0" step="1000" style="width:9em"></label>'
+    + '<label class="inline">Jam kerja wajib per hari <input type="number" id="lbJamKerja" min="1" max="16" step="0.5" style="width:6em"> jam</label>'
+    + '<label class="inline">Lembur paling cepat dihitung setelah jam <input type="time" id="lbMulai"></label>'
+    + '<label class="inline">Uang lembur per 1 jam (Rp) <input type="number" id="lbTarif" min="0" step="1000" style="width:9em"></label>'
     + '<p class="form-err" id="lbErr" hidden></p><div class="row"><button class="ghost" type="button" id="lbBatal">Batal</button><button class="primary" type="button" id="lbSimpan">Simpan</button></div>';
-  dlg.querySelector('#lbMulai').value = hrdLemburSet.mulai.padStart(5, '0');
-  dlg.querySelector('#lbTarif').value = hrdLemburSet.tarif;
-  dlg.querySelector('#lbBatal').onclick = () => dlg.close();
-  dlg.querySelector('#lbSimpan').onclick = async () => {
-    const mulai = dlg.querySelector('#lbMulai').value, tarif = Number(dlg.querySelector('#lbTarif').value);
-    const err = dlg.querySelector('#lbErr');
-    if (!/^\d{2}:\d{2}$/.test(mulai) || !(tarif >= 0) || tarif > 10000000) { err.textContent = 'Isi jam dan nominal dengan benar.'; err.hidden = false; return; }
-    const { error } = await Team.from('oa_pengaturan').upsert({ kunci: 'lembur', nilai: JSON.stringify({ mulai, tarif: Math.round(tarif) }), updated_at: new Date().toISOString() });
+  const q = (id) => dlg.querySelector('#' + id);
+  q('lbMasuk').value = L.masuk.padStart(5, '0'); q('lbPotong').value = L.potong; q('lbJamKerja').value = L.jamKerja;
+  q('lbMulai').value = L.mulai.padStart(5, '0'); q('lbTarif').value = L.tarif;
+  q('lbBatal').onclick = () => dlg.close();
+  q('lbSimpan').onclick = async () => {
+    const v = { mulai: q('lbMulai').value, tarif: Math.round(Number(q('lbTarif').value)), masuk: q('lbMasuk').value, potong: Math.round(Number(q('lbPotong').value)), jamKerja: Number(q('lbJamKerja').value) };
+    const err = q('lbErr');
+    if (![v.mulai, v.masuk].every((x) => /^\d{2}:\d{2}$/.test(x)) || !(v.tarif >= 0 && v.tarif <= 1e7) || !(v.potong >= 0 && v.potong <= 1e7) || !(v.jamKerja >= 1 && v.jamKerja <= 16)) { err.textContent = 'Isi jam dan nominal dengan benar.'; err.hidden = false; return; }
+    const { error } = await Team.from('oa_pengaturan').upsert({ kunci: 'lembur', nilai: JSON.stringify(v), updated_at: new Date().toISOString() });
     if (error) { err.textContent = Team.friendly(error); err.hidden = false; return; }
-    hrdLemburSet = { mulai, tarif: Math.round(tarif) };
+    hrdLemburSet = v;
     dlg.close(); hrdPaint();
   };
   dlg.showModal();
@@ -309,10 +352,10 @@ function hrdWrap(t) { const w = el('div', 'tbl-wrap'); w.appendChild(t); return 
 function hrdCSV() {
   if (!hrdData) return;
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Nama', 'Email', 'Divisi', 'Hadir', 'Hari kerja', 'Izin', 'Rata jam kerja', 'Lembur (menit)', 'Uang lembur', 'Aksi', 'Balasan terkirim', 'Posting', 'Jobdesk tepat', 'Jobdesk telat', 'Skor'];
+  const head = ['Nama', 'Email', 'Divisi', 'Hadir', 'Hari kerja', 'Izin', 'Rata jam kerja', 'Telat (kali)', 'Potongan telat', 'Pulang kurang jam (kali)', 'Lembur (menit)', 'Uang lembur', 'Lembur dikurangi potongan', 'Aksi', 'Balasan terkirim', 'Posting', 'Jobdesk tepat', 'Jobdesk telat', 'Skor'];
   const lines = [head.map(q).join(',')];
   hrdKinerja(hrdData).filter((x) => !hrdDiv || hrdDivOf(x.s) === hrdDiv).forEach((x) => lines.push([
-    x.s.nama, x.s.email, hrdDivOf(x.s), x.hadir, x.wajib, x.izin, x.rataJam.toFixed(2), x.lembur, x.uangLembur, x.aksi, x.kirim, x.posting, x.jobTepat, x.jobTelat, x.skor ?? ''
+    x.s.nama, x.s.email, hrdDivOf(x.s), x.hadir, x.wajib, x.izin, x.rataJam.toFixed(2), x.telat, x.potongan, x.kurang, x.lembur, x.uangLembur, x.uangLembur - x.potongan, x.aksi, x.kirim, x.posting, x.jobTepat, x.jobTelat, x.skor ?? ''
   ].map(q).join(',')));
   const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv' });
   const a = document.createElement('a');
