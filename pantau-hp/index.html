@@ -154,7 +154,7 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
   const Kantor = Office2D;
   const ONLINE_MS = 3 * 60 * 1000;
   const CFG_KEY = 'pantau-cfg';
-  const PLAT = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', chatgpt: 'ChatGPT', lainnya: 'Lainnya' };
+  const PLAT = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', gmail: 'Gmail', chatgpt: 'ChatGPT', flow: 'Google Flow', lainnya: 'Lainnya' };
   const LABEL = { aktif: 'Sedang kerja', jeda: 'Online, belum buka akun', error: 'Ada error', mati: 'Offline' };
   const AKUN_LABEL = { aktif: 'aktif', memuat: 'memuat', jeda: 'jeda', error: 'error', mati: 'tutup' };
   const DIV_COLORS = { HRD: '#8b5cf6', Admin: '#3b82f6', Gudang: '#d97706', Konten: '#e0457b', CS: '#10a37f', Keuangan: '#0ea5b7', Lainnya: '#8a92a3' };
@@ -399,7 +399,7 @@ h2 small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
       kantorKunci = kunci;
       const people = ss.map((s) => ({ id: s.user_id, name: s.nama, platform: s.divisi || 'Lainnya', karakter: s.karakter || null }));
       Kantor.mount($('#kantor'), people, {
-        colors: { ...DIV_COLORS, tiktok: '#25c2d6', tiktokshop: '#ff3b6b', shopee: '#ee4d2d', instagram: '#d6409f', facebook: '#3b82f6', whatsapp: '#25b85a', gmail: '#ea4335', chatgpt: '#10a37f', lainnya: '#8a92a3' },
+        colors: { ...DIV_COLORS, tiktok: '#25c2d6', tiktokshop: '#ff3b6b', shopee: '#ee4d2d', instagram: '#d6409f', facebook: '#3b82f6', whatsapp: '#25b85a', gmail: '#ea4335', chatgpt: '#10a37f', flow: '#4285f4', lainnya: '#8a92a3' },
         statusOf: statusStaff, all: people, onLayout: () => {}, spread: true,
         desk: (id) => [...status.values()].filter((r) => r.staff_id === id).sort((x, y) => String(x.platform).localeCompare(String(y.platform))),
         emptyHTML: '<p class="empty">Belum ada staff yang terhubung ke Mode tim.</p>',

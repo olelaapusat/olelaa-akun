@@ -1203,3 +1203,4 @@ dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: bl
 .pw-pinjam .form-err { flex-basis: 100%; }
 .pw-pinjam-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50; display: flex; gap: 12px; align-items: center; padding: 8px 10px 8px 16px; border-radius: 999px; background: var(--jeda); color: #1a1200; font-weight: 600; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .pw-pinjam-bar button { background: rgba(255,255,255,.85); }
+.prompt-ta { width: 100%; font: inherit; font-size: 13px; line-height: 1.5; padding: 10px; resize: vertical; }

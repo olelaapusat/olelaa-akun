@@ -1,6 +1,6 @@
 const COLORS = {
   tiktok: '#25c2d6', tiktokshop: '#ff3b6b', shopee: '#ee4d2d', instagram: '#d6409f',
-  facebook: '#3b82f6', whatsapp: '#25b85a', gmail: '#ea4335', chatgpt: '#10a37f', lainnya: '#8a92a3'
+  facebook: '#3b82f6', whatsapp: '#25b85a', gmail: '#ea4335', chatgpt: '#10a37f', flow: '#4285f4', lainnya: '#8a92a3'
 };
 const STATUS_LABEL = { mati: 'Mati', memuat: 'Memuat', aktif: 'Aktif', error: 'Error', jeda: 'Jeda' };
 const STATIONS = ['buka', 'komen', 'reaksi', 'ketik', 'kirim'];
@@ -175,6 +175,7 @@ function buildCard(a) {
   const menu = $('.more-menu', el);
   $('.act-more', el).onclick = (e) => { e.stopPropagation(); closeMenus(); menu.classList.add('on'); menu.querySelector('button').focus(); };
   const tm = $('.tpl-menu', el);
+  if (typeof PROMPT_BAWAAN !== 'undefined' && PROMPT_BAWAAN[a.platform]) $('.act-tpl', el).textContent = 'Prompt';
   $('.act-tpl', el).onclick = (e) => {
     e.stopPropagation(); closeMenus();
     paintTplMenu(tm, a);
@@ -579,6 +580,7 @@ function advance(cat) {
   try { localStorage.setItem('tpl-putar', JSON.stringify(r)); } catch {}
 }
 function paintTplMenu(tm, a) {
+  if (typeof PROMPT_BAWAAN !== 'undefined' && PROMPT_BAWAAN[a.platform]) return paintPromptMenu(tm, a);
   const cats = parseTpl(tplText());
   tm.innerHTML = '';
   if (!cats.length) { tm.innerHTML = '<span class="mt">Belum ada template. Isi lewat tombol "Template balasan" di atas.</span>'; return; }

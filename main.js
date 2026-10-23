@@ -44,6 +44,10 @@ const PLATFORMS = {
     ['Chat baru', 'https://chatgpt.com/'],
     ['Masuk', 'https://chatgpt.com/auth/login']
   ] },
+  flow: { name: 'Google Flow', url: 'https://labs.google/fx/tools/flow', shortcuts: [
+    ['Proyek Flow', 'https://labs.google/fx/tools/flow'],
+    ['Akun Google', 'https://myaccount.google.com/']
+  ] },
   lainnya: { name: 'Lainnya', url: 'https://www.google.com/', shortcuts: [] }
 };
 
@@ -295,8 +299,8 @@ async function typeTemplate(id, text) {
     `(() => { const a = document.activeElement; return !!a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /text|search/.test(a.type))); })()`
   ).catch(() => false);
   if (!editable) {
-    log(id, 'aktif', 'Klik dulu kolom komen/chat di jendela akun, lalu pilih template lagi');
-    send('acc-pulse', { id, label: 'Klik kolom komen dulu', kind: 'warn', st: 'ketik' });
+    log(id, 'aktif', 'Klik dulu kolom ketik (komen/chat/prompt) di jendela akun, lalu pilih lagi');
+    send('acc-pulse', { id, label: 'Klik kolom ketik dulu', kind: 'warn', st: 'ketik' });
     return false;
   }
   log(id, 'memuat', 'Mengetik balasan template…');
