@@ -25,6 +25,7 @@ const PATCH_UA = function () {
   } catch (e) { /* biarkan apa adanya */ }
 };
 try {
+  if (!/(^|\.)whatsapp\.com$/i.test(location.hostname)) throw 0;   // hanya WhatsApp Web
   if (contextBridge.executeInMainWorld) contextBridge.executeInMainWorld({ func: PATCH_UA });
   else webFrame.executeJavaScript('(' + PATCH_UA.toString() + ')()');
 } catch (e) { /* abaikan */ }

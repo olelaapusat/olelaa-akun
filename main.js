@@ -93,19 +93,19 @@ function cleanUA() {
 
 // Client hints (Sec-CH-UA) seperti Google Chrome asli. Tanpa ini sebagian situs (mis. WhatsApp Web)
 // melihat merek "Chromium" saja lalu menyuruh "update Google Chrome".
-const CH_V = String(process.versions.chrome || '').split('.')[0];
-const CH_UA = `"Google Chrome";v="${CH_V}", "Chromium";v="${CH_V}", "Not_A Brand";v="24"`;
 const chDijaga = new WeakSet();
 function jagaClientHints(ses) {
   if (chDijaga.has(ses)) return;
   chDijaga.add(ses);
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     const h = d.requestHeaders;
-    if (/^https:/i.test(d.url) && !Object.keys(h).some((k) => k.toLowerCase() === 'sec-ch-ua')) h['sec-ch-ua'] = CH_UA;
+    // tambahkan merek Google Chrome di depan daftar asli (urutannya sama dengan navigator.userAgentData di akun-preload.js)
     for (const k of Object.keys(h)) {
       const l = k.toLowerCase();
-      if (l === 'sec-ch-ua') h[k] = CH_UA;
-      else if (l === 'sec-ch-ua-full-version-list') h[k] = h[k].replace(/"Chromium";v="([^"]+)"/, '"Google Chrome";v="$1", "Chromium";v="$1"');
+      if ((l === 'sec-ch-ua' || l === 'sec-ch-ua-full-version-list') && !/Google Chrome/.test(h[k])) {
+        const m = /"Chromium";v="([^"]+)"/.exec(h[k]);
+        if (m) h[k] = `"Google Chrome";v="${m[1]}", ` + h[k];
+      }
     }
     cb({ requestHeaders: h });
   });
@@ -202,7 +202,8 @@ function openAccount(acc) {
   const ses = session.fromPartition(partition);
   ses.setUserAgent(cleanUA());
   jagaSesi(ses);
-  jagaClientHints(ses);
+  // hanya WhatsApp yang menolak merek "Chromium"; situs lain (TikTok Seller dll.) dibiarkan apa adanya
+  if (acc.platform === 'whatsapp') jagaClientHints(ses);
   sessions.set(ses.storagePath, acc.id);
   // WhatsApp Web: buang cache halaman lama sekali saja (halaman "update Chrome" bisa tersimpan di service worker).
   // Login WhatsApp tidak ikut terhapus.
