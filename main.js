@@ -115,6 +115,31 @@ function jagaClientHints(ses) {
   });
 }
 
+// Unduhan dari jendela akun (mis. resi / dokumen pengiriman PDF dari Shopee & TikTok Shop):
+// disimpan otomatis ke Downloads/Olelaa Resi/<nama akun>, lalu PDF langsung dibuka di aplikasi PDF bawaan Windows untuk dicetak.
+const unduhDijaga = new WeakSet();
+function jagaUnduhan(ses, acc) {
+  if (unduhDijaga.has(ses)) return;
+  unduhDijaga.add(ses);
+  ses.on('will-download', (e, item) => {
+    const aman = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'akun';
+    const dir = path.join(app.getPath('downloads'), 'Olelaa Resi', aman(acc.name));
+    fs.mkdirSync(dir, { recursive: true });
+    const name = aman(item.getFilename()) || 'dokumen.pdf';
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let file = path.join(dir, name);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(file);
+    log(acc.id, 'memuat', 'Mengunduh ' + path.basename(file));
+    item.once('done', (ev, state) => {
+      if (state !== 'completed') { log(acc.id, 'aktif', 'Unduhan gagal: ' + path.basename(file)); return; }
+      log(acc.id, 'aktif', 'Tersimpan di Downloads/Olelaa Resi: ' + path.basename(file));
+      if (/\.pdf$/i.test(file)) shell.openPath(file).catch(() => {});
+      else shell.showItemInFolder(file);
+    });
+  });
+}
+
 function send(channel, payload) {
   if (dash && !dash.isDestroyed()) dash.webContents.send(channel, payload);
 }
@@ -209,6 +234,7 @@ function openAccount(acc) {
   // hanya WhatsApp yang menolak merek "Chromium"; situs lain (TikTok Seller dll.) dibiarkan apa adanya
   if (acc.platform === 'whatsapp') jagaClientHints(ses);
   sessions.set(ses.storagePath, acc.id);
+  jagaUnduhan(ses, acc);
   // WhatsApp Web: buang cache halaman lama sekali saja (halaman "update Chrome" bisa tersimpan di service worker).
   // Login WhatsApp tidak ikut terhapus.
   if (acc.platform === 'whatsapp') {
@@ -217,7 +243,7 @@ function openAccount(acc) {
       ses.clearStorageData({ origin: 'https://web.whatsapp.com', storages: ['serviceworkers', 'cachestorage'] }).catch(() => {}).finally(() => { try { fs.writeFileSync(tanda, '1'); } catch {} });
     }
   }
-  const webPreferences = { partition, contextIsolation: true, sandbox: true, preload: path.join(__dirname, 'akun-preload.js') };
+  const webPreferences = { partition, contextIsolation: true, sandbox: true, plugins: true, preload: path.join(__dirname, 'akun-preload.js') };
 
   const win = new BrowserWindow({
     width: 1200, height: 800,
@@ -233,7 +259,7 @@ function openAccount(acc) {
   wc.setWindowOpenHandler(({ url }) => {
     if (!webBiasa(url)) return { action: 'deny' };   // tautan pembuka aplikasi (bytedance://, intent://, dll.)
     // Popup login (mis. Google/FB) tetap di sesi akun yang sama
-    return { action: 'allow', overrideBrowserWindowOptions: { webPreferences } };
+    return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences } };
   });
   wc.on('will-navigate', (e, url) => { if (!webBiasa(url)) e.preventDefault(); });
   wc.on('will-frame-navigate', (e) => { if (!webBiasa(e.url)) e.preventDefault(); });
