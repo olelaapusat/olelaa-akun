@@ -138,6 +138,10 @@ const nlKeyPlat = (nama) => Object.keys(NL_PNAMA).find((k) => NL_PNAMA[k] === na
 const nlPlatPilihan = (j) => [...j.akun.map(nlPlatNama), ...(j.ekstra || [])];
 const nlLabel = (r) => nlAkunOf(r) ? `${nlPlatOf(r)} · ${nlAkunOf(r)}` : nlPlatOf(r);
 
+// satu lembar per TUGAS: dua tugas sejenis di hari yang sama (mis. "Cek pesanan" pagi dan siang) punya isian sendiri-sendiri.
+// Kunci = jenis + ':' + 8 huruf id tugas; isian dari tab Tabel nilai (tanpa tugas) memakai jenis saja.
+const nlKunciLembar = (j, s) => (s && !s.pseudo ? j.id + ':' + String(s.id).slice(0, 8) : j.id);
+const nlBase = (k) => String(k || '').split(':')[0];
 const nlJenisOf = (judul) => NL_JENIS.find((j) => j.cocok.test(judul || ''));
 const nlJenisId = (id) => NL_JENIS.find((j) => j.id === id);
 
@@ -228,7 +232,7 @@ async function nlMuatBatas() {
   (data || []).forEach((p) => { try { NL.batas[p.kunci.slice(6)] = JSON.parse(p.nilai) || {}; } catch {} });
 }
 async function nlTerakhir(jenis) {
-  const { data } = await Team.from('oa_nilai').select('*').eq('jenis', jenis).eq('staff_id', Team.uid).lt('tanggal', hjTgl(new Date())).order('tanggal', { ascending: false }).limit(1);
+  const { data } = await Team.from('oa_nilai').select('*').like('jenis', nlBase(jenis) + '%').eq('staff_id', Team.uid).lt('tanggal', hjTgl(new Date())).order('tanggal', { ascending: false }).limit(1);
   const l = (data || [])[0];
   if (l) { const m = new Map(); (l.data?.rows || []).forEach((r) => m.set(nlKunci(r), { platform: nlPlatOf(r), akun: nlAkunOf(r) })); NL.pesaing = [...m.values()]; }
   return l;
@@ -256,7 +260,7 @@ function nlEditorUntuk(li, s, cek) {
   const gambar = (rows, info) => nlGambarEditor(wrap, j, s, rows, info);
   if (NL.draft.has(key)) { gambar(NL.draft.get(key)); return; }
   wrap.appendChild(node('p', 'team-sum', 'Memuat tabel...'));
-  nlLembar(j.id, tgl, Team.uid).then(async (ada) => {
+  nlLembar(nlKunciLembar(j, s), tgl, Team.uid).then(async (ada) => {
     let rows = ada?.data?.rows, info = '';
     if (!rows?.length) {
       const tebak = nlDariCatatan(j, cek?.catatan);
@@ -450,7 +454,7 @@ function nlGambarEditor(wrap, j, s, rows, info) {
       return o; });
     const tgl = hjTgl(new Date());
     if (JSON.stringify(bersih).length > 18000) { simpan.disabled = false; simpan.textContent = 'Simpan'; err.textContent = 'Isian terlalu panjang. Bagi jadi dua hari atau perpendek catatannya.'; err.hidden = false; return; }
-    const { error } = await Team.from('oa_nilai').upsert({ jenis: j.id, staff_id: Team.uid, tanggal: tgl, sop_id: s.pseudo ? null : s.id, data: { rows: bersih } }, { onConflict: 'jenis,staff_id,tanggal' });
+    const { error } = await Team.from('oa_nilai').upsert({ jenis: nlKunciLembar(j, s), staff_id: Team.uid, tanggal: tgl, sop_id: s.pseudo ? null : s.id, data: { rows: bersih } }, { onConflict: 'jenis,staff_id,tanggal' });
     simpan.disabled = false; simpan.textContent = s.pseudo ? 'Simpan' : 'Simpan & tandai selesai';
     if (error) { err.textContent = nlErr(error); err.hidden = false; return; }
     NL.draft.delete(s.id + '|' + tgl); NL.buka.delete(s.id); NL.data = null;
@@ -704,7 +708,7 @@ function nlTab(box) {
   const d = NL.data;
   // jenis yang relevan: yang punya data, atau cocok dengan tugas yang terlihat
   const sopJ = new Set(HJ.data.sop.filter((s) => s.aktif && (Team.isManager || (s.staff_id ? s.staff_id === Team.uid : s.divisi === hjDiv(Team.profile)))).map((s) => nlJenisOf(s.judul)?.id).filter(Boolean));
-  const ada = new Set(d.rows.map((x) => x.jenis));
+  const ada = new Set(d.rows.map((x) => nlBase(x.jenis)));
   const daftar = NL_JENIS.filter((j) => j.selalu || sopJ.has(j.id) || ada.has(j.id));
   if (!daftar.length) {
     box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada tugas yang dinilai dengan angka</b>Tugas seperti "Cek iklan dan ROAS", "Balas chat", "Packing pesanan", atau "Rekap kas harian" otomatis punya tombol "Isi tabel" di Tugas saya.';
@@ -715,7 +719,7 @@ function nlTab(box) {
 
   const chips = node('div', 'chips hj-divs');
   daftar.forEach((x) => {
-    const n = d.rows.filter((r) => r.jenis === x.id).length;
+    const n = d.rows.filter((r) => nlBase(r.jenis) === x.id).length;
     const b = node('button', x.id === NL.jenis ? 'on' : '', x.judul + (n ? ` · ${n}` : '')); b.type = 'button';
     b.onclick = () => { NL.jenis = x.id; NL.baris = ''; NL.plat = ''; NL.akun = ''; NL.sort = null; NL.lihat = ''; hjRender(); };
     chips.appendChild(b);
@@ -730,7 +734,7 @@ function nlTab(box) {
     seg.appendChild(b);
   });
   bar.appendChild(seg);
-  let lembar = d.rows.filter((r) => r.jenis === j.id);
+  let lembar = d.rows.filter((r) => nlBase(r.jenis) === j.id);
   if (Team.isManager) {
     const sel = node('select'); sel.setAttribute('aria-label', 'Staff');
     sel.appendChild(new Option('Semua orang', ''));
@@ -742,7 +746,8 @@ function nlTab(box) {
   // pecah lembar jadi baris tabel
   const cocokFilter = (x) => (!NL.plat || nlPlatOf(x) === NL.plat) && (!NL.akun || (x.kita ? 'Kita · ' : '') + nlAkunOf(x) === NL.akun) && (!NL.baris || x.label === NL.baris);
   let semuaBaris = [];
-  lembar.forEach((l) => (l.data?.rows || []).forEach((x) => semuaBaris.push({ tanggal: l.tanggal, staff_id: l.staff_id, raw: x, ...nlHitungBaris(j, x), label: x.label, platform: nlPlatOf(x), akun: (x.kita ? 'Kita · ' : '') + nlAkunOf(x), kita: !!x.kita, grup: x.grup || '' })));
+  const sesiOf = (l) => (String(l.jenis).includes(':') ? (HJ.data?.sop || []).find((x) => x.id === l.sop_id)?.judul || '' : '');
+  lembar.forEach((l) => (l.data?.rows || []).forEach((x) => semuaBaris.push({ tanggal: l.tanggal, staff_id: l.staff_id, raw: x, sesi: sesiOf(l), ...nlHitungBaris(j, x), label: x.label, platform: nlPlatOf(x), akun: (x.kita ? 'Kita · ' : '') + nlAkunOf(x), kita: !!x.kita, grup: x.grup || '' })));
   if (j.akun) {
     const sp = node('select'); sp.setAttribute('aria-label', 'Platform');
     sp.appendChild(new Option('Semua platform', ''));
@@ -778,7 +783,7 @@ function nlTab(box) {
   // ringkasan vs periode sebelumnya
   const raws = baris.filter((b) => !b.kita).map((b) => b.raw);
   const prevRaw = [];
-  d.prev.filter((l) => l.jenis === j.id && (!NL.staff || l.staff_id === NL.staff)).forEach((l) => (l.data?.rows || []).forEach((x) => { if (cocokFilter(x) && !x.kita) prevRaw.push(x); }));
+  d.prev.filter((l) => nlBase(l.jenis) === j.id && (!NL.staff || l.staff_id === NL.staff)).forEach((l) => (l.data?.rows || []).forEach((x) => { if (cocokFilter(x) && !x.kita) prevRaw.push(x); }));
   const kartu = node('div', 'nl-kartu');
   nlUkur(j).concat(j.pesaing ? [] : j.kolom.filter((c) => !c.nilai && c.t === 'rp').slice(0, 1)).forEach((c) => {
     const now = raws.length ? nlTotal(j, raws)[c.k] : null, lalu = prevRaw.length ? nlTotal(j, prevRaw)[c.k] : null;
@@ -826,6 +831,7 @@ function nlTab(box) {
   // tabel: bisa diurutkan dengan klik judul kolom
   const kolom = [];
   if (NL.lihat === 'hari') kolom.push({ k: 'tanggal', l: 'Tanggal' });
+  if (NL.lihat === 'hari' && new Set(baris.map((b) => b.sesi)).size > 1) kolom.push({ k: 'sesi', l: 'Tugas' });
   if (NL.lihat === 'hari' && Team.isManager && !NL.staff) kolom.push({ k: 'staff', l: 'Staff' });
   if (j.akun) { kolom.push({ k: 'platform', l: 'Platform' }); if (NL.lihat !== 'platform') kolom.push({ k: 'akun', l: 'Akun' }); }
   else if (j.baris !== null) kolom.push({ k: 'label', l: j.labelBaris });

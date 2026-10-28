@@ -72,7 +72,7 @@ function pgPanel(li, s) {
   } else if (nl?.length && typeof nlJenisId === 'function') {
     box.appendChild(node('h4', '', 'Tabel nilai hari ini'));
     const u2 = node('ul', 'pg-list');
-    nl.forEach((x) => { const j = nlJenisId(x.jenis); if (!j) return; const r = node('li', 'ok'); r.appendChild(node('span', 'pg-ik', '▦')); const t = node('div'); t.appendChild(node('b', '', j.judul)); t.appendChild(node('small', '', nlRingkas(j, x.data?.rows || []).replace(' · lihat Tabel nilai', ''))); r.appendChild(t); u2.appendChild(r); });
+    nl.forEach((x) => { const j = nlJenisId(nlBase(x.jenis)); if (!j) return; const r = node('li', 'ok'); r.appendChild(node('span', 'pg-ik', '▦')); const t = node('div'); t.appendChild(node('b', '', j.judul)); t.appendChild(node('small', '', nlRingkas(j, x.data?.rows || []).replace(' · lihat Tabel nilai', ''))); r.appendChild(t); u2.appendChild(r); });
     box.appendChild(u2);
   }
 
