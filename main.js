@@ -121,7 +121,12 @@ const unduhDijaga = new WeakSet();
 function jagaUnduhan(ses, acc) {
   if (unduhDijaga.has(ses)) return;
   unduhDijaga.add(ses);
-  ses.on('will-download', (e, item) => {
+  ses.on('will-download', (e, item, wcUnduh) => {
+    // jendela popup yang hanya dipakai untuk mengunduh (kosong) ditutup, seperti di Chrome
+    try {
+      const w = wcUnduh && BrowserWindow.fromWebContents(wcUnduh);
+      if (w && w !== wins.get(acc.id) && !/^https?:/i.test(wcUnduh.getURL())) setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 1500);
+    } catch {}
     const aman = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'akun';
     const dir = path.join(app.getPath('downloads'), 'Olelaa Resi', aman(acc.name));
     fs.mkdirSync(dir, { recursive: true });
