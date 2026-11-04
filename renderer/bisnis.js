@@ -1,6 +1,6 @@
 /* Panel "Kesehatan Bisnis" di Kantor (khusus Owner): menampilkan halaman ringkas dari aplikasi Keuangan
-   (/ringkas/kesehatan) di dalam dashboard. Login & datanya tetap milik aplikasi Keuangan; sesinya sama
-   dengan jendela tombol Keuangan, jadi cukup login sekali. */
+   (/ringkas/kesehatan) di dalam dashboard. Masuk otomatis dengan akun Mode tim (tiket sekali pakai)
+   kalau Mode tim sudah satu database dengan Keuangan. */
 const BISNIS_DEFAULT = 'https://olelaa-gudang.netlify.app';
 let bisnisBuka = (() => { try { return localStorage.getItem('bisnis-buka') === '1'; } catch { return false; } })();
 
@@ -18,7 +18,7 @@ async function isiBisnis(paksa) {
   const box = $('#bisnisIsi');
   let wv = box.querySelector('webview');
   if (wv && !paksa) return;
-  const url = await bisnisUrl();
+  const url = await masukOtomatis(await bisnisUrl());
   if (wv) { wv.loadURL(url); return; }
   wv = document.createElement('webview');
   wv.setAttribute('partition', 'persist:web-keuangan');
@@ -28,7 +28,7 @@ async function isiBisnis(paksa) {
     if (e.errorCode === -3) return; // dibatalkan (pindah halaman)
     $('#bisnisInfo').textContent = 'Halaman tidak bisa dibuka. Cek internet, lalu klik Muat ulang.';
   });
-  wv.addEventListener('did-finish-load', () => { $('#bisnisInfo').textContent = 'Dari aplikasi Keuangan. Login sekali pakai akun Owner Keuangan.'; });
+  wv.addEventListener('did-finish-load', () => { $('#bisnisInfo').textContent = 'Dari aplikasi Keuangan.'; });
   box.appendChild(wv);
 }
 

@@ -73,6 +73,7 @@ function paintTimDialog() {
     $('#timRole').textContent = ` · ${peranLabel()} · Divisi ${p.divisi || 'Lainnya'} · ${Team.email}`;
     hrdIzinReset();
     $('#timHpRow').hidden = !Team.isOwner;
+    $('#timPindahRow').hidden = !Team.isOwner;
     $('#timDesc').textContent = Team.isManager
       ? `Terhubung sebagai ${peranLabel()}. Buka tampilan "Tim" untuk melihat semua staff per lantai dan membagi tugas balas komentar.`
       : 'Terhubung. Status akun dan aksi di aplikasi ini (Suka, Komen, Kirim, dll.) otomatis tampil di kantor Owner. Isi chat dan komentar tidak pernah dikirim.';

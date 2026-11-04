@@ -534,6 +534,18 @@ const WEB = {
     hint: 'Tempel alamat web OlelaaGudang (yang biasa dibuka di browser). Setelah disimpan, tombol Gudang di komputer staff ikut memakai alamat ini.' }
 };
 const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+/* Gudang/Keuangan versi baru (satu database dengan Mode tim): buka lewat /masuk dengan tiket sekali pakai,
+   jadi tidak perlu login lagi dan selalu masuk sebagai orang yang sedang memakai Olelaa Akun.
+   Hanya untuk alamat aplikasi sendiri; alamat lain dibuka apa adanya. */
+const WEB_SSO = ['https://olelaa-gudang.netlify.app'];
+async function masukOtomatis(alamat) {
+  let u; try { u = new URL(alamat); } catch { return alamat; }
+  if (!WEB_SSO.includes(u.origin) || !Team.connected) return alamat;
+  const t = await Team.tiket();
+  if (!t) return alamat;
+  const ke = (u.pathname || '/') + u.search;
+  return `${u.origin}/masuk#t=${encodeURIComponent(t)}&ke=${encodeURIComponent(ke)}`;
+}
 let webJenis = 'keuangan';
 function keuDialog(jenis = 'keuangan') {
   webJenis = jenis; const c = WEB[jenis];
@@ -560,7 +572,7 @@ async function bukaWebTombol(jenis) {
   if (u) {
     // alamat lama yang baru tersimpan di komputer Owner ikut dibagikan ke tim
     if (Team.connected && Team.isOwner) { try { await Team.from('oa_pengaturan').upsert({ kunci: WEB[jenis].kunci, nilai: u, updated_at: new Date().toISOString() }); } catch {} }
-    return window.api.openWeb(jenis, u);
+    return window.api.openWeb(jenis, await masukOtomatis(u));
   }
   if (Team.isOwner || !Team.connected) return keuDialog(jenis);
   keuDialog(jenis);
@@ -585,7 +597,7 @@ $('#formKeu').onsubmit = async (e) => {
     try { await Team.from('oa_pengaturan').upsert({ kunci: c.kunci, nilai: u, updated_at: new Date().toISOString() }); } catch {}
   }
   $('#dlgKeu').close();
-  window.api.openWeb(webJenis, u);
+  window.api.openWeb(webJenis, await masukOtomatis(u));
 };
 $('#btnTutupSemua').onclick = () => accounts.forEach((a) => window.api.close(a.id));
 

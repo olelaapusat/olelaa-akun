@@ -88,6 +88,16 @@ const Team = (() => {
     if (profile) start();
   }
 
+  // Tiket sekali pakai dari fungsi server "tiket-masuk" (database Gudang/Keuangan) supaya aplikasi
+  // Gudang/Keuangan langsung masuk sebagai orang yang sama. null = belum dipasang / database lain.
+  async function tiket() {
+    if (!sb || !profile) return null;
+    try {
+      const { data, error } = await sb.functions.invoke('tiket-masuk', { body: {} });
+      return !error && typeof data?.t === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(data.t) ? data.t : null;
+    } catch { return null; }
+  }
+
   async function register({ nama, tim }) {
     const row = { user_id: user.id, email: user.email, nama: nama.trim(), tim };
     const { data, error } = await sb.from('oa_staff').insert(row).select().single();
@@ -377,7 +387,7 @@ const Team = (() => {
   const accountsOf = (uid) => [...statuses.values()].filter((r) => r.staff_id === uid);
 
   return {
-    init, login, register, logout, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
+    init, login, register, logout, tiket, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
     addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, setAksesWeb, setIdFingerprint, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },

@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 18: + daftar akun ikut orangnya di laptop mana pun)
+-- Olelaa Akun: Mode Tim (versi 19: + bisa satu database dengan Gudang & Keuangan)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -951,6 +951,185 @@ begin
     end if;
   end loop;
 end $$;
+
+-- =====================================================================
+-- v19. SATU DATABASE DENGAN GUDANG & KEUANGAN
+-- Bagian ini hanya aktif kalau file ini dijalankan di database Gudang/Keuangan
+-- (ada tabel user_roles & user_modules). Di database Mode Tim lama tidak melakukan apa-apa.
+--  - Owner Keuangan otomatis Owner Mode Tim.
+--  - Tombol/akses Gudang & Keuangan satu sumber: user_modules. Staf baru TIDAK punya akses
+--    Gudang/Keuangan sampai Owner menyalakannya (di Olelaa Akun atau di menu Pengguna Gudang).
+--  - Alat salin data dari database Mode Tim lama (khusus Owner).
+-- =====================================================================
+do $v19$
+begin
+  if to_regclass('public.user_roles') is null or to_regclass('public.user_modules') is null then
+    return;
+  end if;
+
+  execute $f$
+    create or replace function public.oa_is_owner() returns boolean
+    language sql stable security definer set search_path = public as $q$
+      select exists (select 1 from public.oa_staff where user_id = auth.uid() and peran = 'owner')
+          or public.is_owner(auth.uid());
+    $q$;
+    create or replace function public.oa_is_manager() returns boolean
+    language sql stable security definer set search_path = public as $q$
+      select exists (select 1 from public.oa_staff where user_id = auth.uid() and peran in ('owner', 'ketua'))
+          or public.is_owner(auth.uid());
+    $q$;
+  $f$;
+
+  -- akses Gudang/Keuangan staf = isi user_modules (bukan lagi bawaan "boleh")
+  execute 'alter table public.oa_staff alter column akses_gudang set default false';
+  execute $f$
+    create or replace function public.oa_staff_modul() returns trigger
+    language plpgsql security definer set search_path = public as $q$
+    begin
+      if tg_op = 'INSERT' and not public.oa_is_owner() then
+        new.akses_gudang := exists (select 1 from public.user_modules where user_id = new.user_id and module = 'gudang');
+        new.akses_keuangan := exists (select 1 from public.user_modules where user_id = new.user_id and module = 'keuangan');
+      end if;
+      return new;
+    end $q$;
+    create or replace function public.oa_staff_ke_modul() returns trigger
+    language plpgsql security definer set search_path = public as $q$
+    declare m text; boleh boolean;
+    begin
+      foreach m in array array['gudang', 'keuangan'] loop
+        boleh := case m when 'gudang' then new.akses_gudang else new.akses_keuangan end;
+        if boleh then
+          insert into public.user_modules (user_id, module) values (new.user_id, m) on conflict do nothing;
+        else
+          delete from public.user_modules where user_id = new.user_id and module = m;
+        end if;
+      end loop;
+      return null;
+    end $q$;
+    create or replace function public.oa_modul_ke_staff() returns trigger
+    language plpgsql security definer set search_path = public as $q$
+    declare r record;
+    begin
+      r := coalesce(new, old);
+      if r.module not in ('gudang', 'keuangan') then return null; end if;
+      update public.oa_staff s
+         set akses_gudang = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'gudang'),
+             akses_keuangan = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'keuangan')
+       where s.user_id = r.user_id;
+      return null;
+    end $q$;
+  $f$;
+  execute 'drop trigger if exists oa_staff_modul on public.oa_staff';
+  execute 'create trigger oa_staff_modul before insert on public.oa_staff for each row execute function public.oa_staff_modul()';
+  execute 'drop trigger if exists oa_staff_ke_modul on public.oa_staff';
+  execute $f$create trigger oa_staff_ke_modul after update of akses_gudang, akses_keuangan on public.oa_staff for each row
+    when (old.akses_gudang is distinct from new.akses_gudang or old.akses_keuangan is distinct from new.akses_keuangan)
+    execute function public.oa_staff_ke_modul()$f$;
+  execute 'drop trigger if exists oa_modul_ke_staff on public.user_modules';
+  execute 'create trigger oa_modul_ke_staff after insert or delete or update on public.user_modules for each row execute function public.oa_modul_ke_staff()';
+  -- samakan yang sudah ada (user_modules yang menang)
+  execute $f$update public.oa_staff s
+     set akses_gudang = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'gudang'),
+         akses_keuangan = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'keuangan')
+   where s.peran <> 'owner'$f$;
+
+  -- ---------- Alat salin data dari database Mode Tim lama (khusus Owner) ----------
+  execute $f$
+    create table if not exists public._oa_peta (lama uuid primary key, baru uuid not null);
+    alter table public._oa_peta enable row level security;
+    revoke all on public._oa_peta from anon, authenticated;
+
+    create or replace function public._oa_tabel_salin() returns text[] language sql immutable as $q$
+      select array['oa_staff','oa_pengaturan','oa_template_bank','oa_konten_bank','oa_jobdesk_jenis','oa_jobdesk',
+                   'oa_naskah','oa_bahan','oa_absen','oa_sop','oa_sop_cek','oa_nilai','oa_target','oa_jadwal_posting',
+                   'oa_bukti','oa_chat_performa','oa_pj_tugas','oa_pj_relasi','oa_pj_mingguan','oa_pj_suplier',
+                   'oa_tugas','oa_akun','oa_aktivitas'];
+    $q$;
+
+    -- kolom berisi id orang (menunjuk oa_staff / auth.users) yang perlu diganti ke id baru
+    create or replace function public._oa_kolom_orang(_tabel text) returns text[]
+    language sql stable security definer set search_path = public as $q$
+      select coalesce(array_agg(a.attname::text order by a.attnum), '{}')
+        from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
+       where c.contype = 'f' and c.conrelid = ('public.' || quote_ident(_tabel))::regclass
+         and c.confrelid in ('public.oa_staff'::regclass, 'auth.users'::regclass);
+    $q$;
+
+    -- _staf: [{"lama": "<id lama>", "email": "..."}]. Mengembalikan email yang belum punya akun di database ini.
+    create or replace function public.oa_salin_mulai(_staf jsonb) returns jsonb
+    language plpgsql security definer set search_path = public, auth as $q$
+    declare t text; belum jsonb; kolom jsonb := '{}';
+    begin
+      if not public.is_owner(auth.uid()) then raise exception 'Hanya Owner'; end if;
+      delete from public._oa_peta where true;
+      insert into public._oa_peta (lama, baru)
+      select (s->>'lama')::uuid, u.id from jsonb_array_elements(_staf) s
+        join auth.users u on lower(u.email) = lower(trim(s->>'email'))
+      on conflict (lama) do update set baru = excluded.baru;
+      select coalesce(jsonb_agg(s->>'email'), '[]') into belum from jsonb_array_elements(_staf) s
+       where not exists (select 1 from public._oa_peta p where p.lama = (s->>'lama')::uuid);
+      foreach t in array public._oa_tabel_salin() loop
+        execute format('alter table public.%I disable trigger user', t);
+        kolom := kolom || jsonb_build_object(t, to_jsonb(public._oa_kolom_orang(t)));
+      end loop;
+      return jsonb_build_object('belum', belum, 'kolom', kolom);
+    end $q$;
+
+    create or replace function public.oa_salin_baris(_tabel text, _baris jsonb) returns integer
+    language plpgsql security definer set search_path = public as $q$
+    declare k text; kolom text; kunci text; ubah text; n integer; t regclass;
+    begin
+      if not public.is_owner(auth.uid()) then raise exception 'Hanya Owner'; end if;
+      if not (_tabel = any(public._oa_tabel_salin())) then raise exception 'Tabel tidak dikenal'; end if;
+      t := ('public.' || quote_ident(_tabel))::regclass;
+      -- ganti id orang lama -> baru; baris milik staf yang tidak ada di peta dibuang
+      foreach k in array public._oa_kolom_orang(_tabel) loop
+        select coalesce(jsonb_agg(case when e->>k is null then e
+                                      else e || jsonb_build_object(k, p.baru) end), '[]')
+          into _baris
+          from jsonb_array_elements(_baris) e
+          left join public._oa_peta p on p.lama::text = e->>k
+         where e->>k is null or p.baru is not null;
+      end loop;
+      select string_agg(quote_ident(attname), ',' order by attnum) into kolom
+        from pg_attribute where attrelid = t and attnum > 0 and not attisdropped and attgenerated = '';
+      select string_agg(quote_ident(a.attname), ',' order by a.attnum) into kunci
+        from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
+       where c.conrelid = t and c.contype = 'p';
+      select string_agg(format('%1$I = excluded.%1$I', a.attname), ',' order by a.attnum) into ubah
+        from pg_attribute a where a.attrelid = t and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
+         and not exists (select 1 from pg_constraint c where c.conrelid = t and c.contype = 'p' and a.attnum = any(c.conkey));
+      execute format('insert into public.%I (%s) select %s from jsonb_populate_recordset(null::public.%I, $1) on conflict (%s) do %s',
+                     _tabel, kolom, kolom, _tabel, kunci,
+                     case when ubah is null then 'nothing' else 'update set ' || ubah end) using _baris;
+      get diagnostics n = row_count;
+      return n;
+    end $q$;
+
+    create or replace function public.oa_salin_selesai() returns void
+    language plpgsql security definer set search_path = public as $q$
+    declare t text;
+    begin
+      if not public.is_owner(auth.uid()) then raise exception 'Hanya Owner'; end if;
+      foreach t in array public._oa_tabel_salin() loop
+        execute format('alter table public.%I enable trigger user', t);
+      end loop;
+      perform setval(pg_get_serial_sequence('public.oa_aktivitas', 'id'), greatest(1, (select coalesce(max(id), 0) from public.oa_aktivitas)));
+      -- akses Gudang/Keuangan ikut user_modules, bukan bawaan database lama
+      update public.oa_staff s
+         set akses_gudang = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'gudang'),
+             akses_keuangan = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'keuangan')
+       where not public.is_owner(s.user_id);
+      update public.oa_staff s set peran = 'owner' where public.is_owner(s.user_id);
+      delete from public._oa_peta where true;
+    end $q$;
+
+    revoke all on function public.oa_salin_mulai(jsonb), public.oa_salin_baris(text, jsonb), public.oa_salin_selesai(),
+      public._oa_kolom_orang(text), public.oa_staff_modul(), public.oa_staff_ke_modul(), public.oa_modul_ke_staff()
+      from public, anon;
+    grant execute on function public.oa_salin_mulai(jsonb), public.oa_salin_baris(text, jsonb), public.oa_salin_selesai() to authenticated;
+  $f$;
+end $v19$;
 
 -- =====================================================================
 -- 9. JADIKAN DIRI SENDIRI OWNER

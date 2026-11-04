@@ -362,6 +362,7 @@
     <div id="timInfo" hidden>
       <p class="tim-who"><b id="timNama"></b><span id="timRole"></span></p>
       <p class="hint" id="timDesc"></p>
+      <p class="hint" id="timPindahRow" hidden><button type="button" class="ghost sm" id="timPindah">Pindah ke database Gudang/Keuangan</button> Satu akun untuk Olelaa Akun, Gudang, dan Keuangan.</p>
       <p class="hint" id="timHpRow" hidden><button type="button" class="ghost sm" id="timKodeHp">Salin kode Pantau Tim (HP)</button> Tempel di halaman Pantau Tim di HP-mu. Jangan dibagikan ke orang lain.</p>
       <div class="izin" id="timIzin">
         <h3 class="sub">Ajukan izin / sakit / cuti</h3>
@@ -383,6 +384,44 @@
   </form>
 </dialog>
 
+
+<!-- Pindah Mode Tim ke database Gudang/Keuangan (Owner) -->
+<dialog id="dlgPindah">
+  <form id="formPindah" novalidate>
+    <h2>Pindah ke database Gudang/Keuangan</h2>
+    <p class="hint">Semua data tim (staf, absen, tugas, SOP, nilai, konten, daftar akun, file bahan) disalin ke database Gudang/Keuangan. Database lama tidak dihapus. Sebelum mulai:</p>
+    <ol class="hint pindah-langkah">
+      <li>Jalankan <b>mode-tim.sql versi 19</b> di SQL Editor database Gudang/Keuangan.</li>
+      <li>Buat akun untuk tiap staf di database itu (Authentication &gt; Add user) dengan <b>email yang sama</b>. Staf gudang yang sudah punya akun tidak perlu dibuat lagi.</li>
+    </ol>
+    <label>Project URL database Gudang/Keuangan<input name="url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+    <label>Publishable key<input name="key" autocomplete="off" spellcheck="false" placeholder="sb_publishable_..."></label>
+    <label>Email Owner di database itu<input name="email" type="email" autocomplete="username"></label>
+    <label>Kata sandi<input name="password" type="password" autocomplete="current-password"></label>
+    <ul class="pindah-log" id="pindahLog" aria-live="polite"></ul>
+    <p class="form-err" id="pindahErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="pindahBatal">Tutup</button>
+      <button class="primary" id="pindahOk">Pindah sekarang</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Staf: database tim sudah dipindah Owner -->
+<dialog id="dlgPindahStaf">
+  <form id="formPindahStaf" novalidate>
+    <h2>Database tim sudah pindah</h2>
+    <p class="hint">Owner memindahkan Mode tim ke database baru. Masuk sekali dengan email &amp; kata sandi untuk database baru (tanyakan ke Owner kalau belum tahu). Setelah itu Gudang &amp; Keuangan juga tidak perlu login lagi.</p>
+    <input type="hidden" name="url"><input type="hidden" name="key">
+    <label>Email<input name="email" type="email" autocomplete="username"></label>
+    <label>Kata sandi<input name="password" type="password" autocomplete="current-password"></label>
+    <p class="form-err" id="pindahStafErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" class="ghost" id="pindahStafNanti">Nanti</button>
+      <button class="primary" id="pindahStafOk">Masuk</button>
+    </div>
+  </form>
+</dialog>
 
 <!-- Impor data performa -->
 <dialog id="dlgImpor">
@@ -644,5 +683,6 @@
 <script src="analytics.js"></script>
 <script src="lihat-sandi.js"></script>
 <script src="bisnis.js"></script>
+<script src="pindah.js"></script>
 </body>
 </html>
