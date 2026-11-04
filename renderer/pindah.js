@@ -82,7 +82,7 @@ async function pindahSalin(f) {
     // 3. file bahan konten & bukti kerja
     const fileList = [];
     for (const t of ['oa_bahan', 'oa_bukti']) {
-      const rows = await coba3(async () => cekHasil(await lama.from(t).select('path,tipe').not('path', 'is', null)));
+      const rows = await coba3(async () => cekHasil(await lama.from(t).select(t === 'oa_bahan' ? 'path,tipe' : 'path').not('path', 'is', null)));
       rows.forEach((r) => { if (r.path && r.tipe !== 'drive') fileList.push(r.path); });
     }
     const liF = pindahLog(`File: 0 / ${fileList.length}`);
