@@ -399,6 +399,12 @@ $('#filters').addEventListener('click', (e) => { if (e.target.dataset.f && docum
 let lastKar = null;
 window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init({
   onChange: async () => {
+    // Ganti akun (logout / login orang lain di laptop yang sama): muat ulang tampilan supaya
+    // jobdesk, tabel nilai, tugas, progres, dan pengingat tidak membawa data akun sebelumnya.
+    const uidKini = Team.uid || '';
+    let uidLalu = null;
+    try { uidLalu = sessionStorage.getItem('oa-uid-tampil'); sessionStorage.setItem('oa-uid-tampil', uidKini); } catch {}
+    if (uidLalu && uidLalu !== uidKini) { location.reload(); return; }
     paintTimButton();
     const kar = Team.connected ? Team.profile?.karakter || null : null;
     if (kar !== lastKar) { lastKar = kar; if (typeof render === 'function') render(); }
