@@ -1092,7 +1092,7 @@ begin
 
     create or replace function public.oa_salin_baris(_tabel text, _baris jsonb) returns integer
     language plpgsql security definer set search_path = public as $q$
-    declare k text; kolom text; kunci text; ubah text; n integer; t regclass;
+    declare k text; kolom text; kunci text; ubah text; n integer; t regclass; u record; ux text; ub text;
     begin
       if not public.is_owner(auth.uid()) then raise exception 'Hanya Owner'; end if;
       if not (_tabel = any(public._oa_tabel_salin())) then raise exception 'Tabel tidak dikenal'; end if;
@@ -1111,6 +1111,15 @@ begin
       select string_agg(quote_ident(a.attname), ',' order by a.attnum) into kunci
         from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
        where c.conrelid = t and c.contype = 'p';
+      -- data lama menang: baris di database ini yang bentrok di kolom unik lain (mis. jenis jobdesk bawaan
+      -- dengan nama sama, absen hari ini yang sudah tercatat) diganti oleh baris dari database lama
+      for u in select c.oid from pg_constraint c where c.conrelid = t and c.contype = 'u' loop
+        select string_agg(format('x.%I', a.attname), ',' order by a.attnum), string_agg(format('b.%I', a.attname), ',' order by a.attnum)
+          into ux, ub
+          from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey) where c.oid = u.oid;
+        execute format('delete from public.%I x using jsonb_populate_recordset(null::public.%I, $1) b where (%s) = (%s) and (%s) is distinct from (%s)',
+                       _tabel, _tabel, ux, ub, 'x.' || kunci, 'b.' || kunci) using _baris;  -- semua tabel salin punya kunci 1 kolom
+      end loop;
       select string_agg(format('%1$I = excluded.%1$I', a.attname), ',' order by a.attnum) into ubah
         from pg_attribute a where a.attrelid = t and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
          and not exists (select 1 from pg_constraint c where c.conrelid = t and c.contype = 'p' and a.attnum = any(c.conkey));
