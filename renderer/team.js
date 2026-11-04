@@ -237,7 +237,7 @@ const Team = (() => {
       // staff: ikuti perubahan profil sendiri (misalnya diangkat jadi Ketua)
       chan = chan.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'oa_staff', filter: `user_id=eq.${user.id}` }, (p) => {
         if (p.new.peran !== profile.peran) { profile = p.new; start(); onChange(); }
-        else if (['akses_dokumen', 'akses_gudang', 'akses_keuangan', 'karakter', 'divisi'].some((k) => p.new[k] !== profile[k])) { profile = p.new; onChange(); }
+        else if (['akses_dokumen', 'akses_gudang', 'akses_keuangan', 'akses_absen', 'karakter', 'divisi'].some((k) => p.new[k] !== profile[k])) { profile = p.new; onChange(); }
       });
     }
     chan.subscribe((st) => { rtStatus = st; });
@@ -356,9 +356,9 @@ const Team = (() => {
   // akses tombol Gudang / Keuangan (versi 14)
   async function setAksesWeb(uid, kolom, boleh) {
     if (profile?.peran !== 'owner') throw new Error('Hanya Owner yang bisa mengatur akses.');
-    if (!['akses_gudang', 'akses_keuangan'].includes(kolom)) throw new Error('Akses tidak dikenal.');
+    if (!['akses_gudang', 'akses_keuangan', 'akses_absen'].includes(kolom)) throw new Error('Akses tidak dikenal.');
     const { data, error } = await sb.from('oa_staff').update({ [kolom]: !!boleh }).eq('user_id', uid).select().single();
-    if (error) throw new Error(/akses_(gudang|keuangan)/.test(error.message || '') ? 'Kolom akses belum ada. Jalankan ulang mode-tim.sql terbaru (versi 14) di Supabase.' : friendly(error));
+    if (error) throw new Error(/akses_(gudang|keuangan|absen)/.test(error.message || '') ? 'Kolom akses belum ada. Jalankan ulang mode-tim.sql terbaru (versi 19) di Supabase.' : friendly(error));
     staff.set(uid, data);
     if (uid === user?.id) profile = data;
     return data;
@@ -406,6 +406,8 @@ const Team = (() => {
     get isOwner() { return profile?.peran === 'owner'; },
     // Surat jalan & invoice: tanpa Mode tim boleh; di Mode tim hanya Owner dan staff yang diberi akses
     get canDokumen() { return !profile || profile.peran === 'owner' || !!profile.akses_dokumen; },
+    // impor absen fingerprint: Owner, Ketua, atau staf yang diberi izin
+    get canAbsen() { return isMgr() || !!profile?.akses_absen; },
     get canGudang() { return !!profile && (profile.peran === 'owner' || profile.akses_gudang !== false); },
     get canKeuangan() { return !!profile && (profile.peran === 'owner' || !!profile.akses_keuangan || /^keuangan$/i.test(profile.divisi || '')); },
     get profile() { return profile; },

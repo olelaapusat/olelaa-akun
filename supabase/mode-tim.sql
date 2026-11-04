@@ -368,6 +368,8 @@ alter table public.oa_staff add constraint oa_staff_karakter_cek check (karakter
 -- Gudang: awalnya boleh untuk semua. Keuangan: awalnya hanya divisi Keuangan (dan Owner).
 alter table public.oa_staff add column if not exists akses_gudang boolean not null default true;
 alter table public.oa_staff add column if not exists akses_keuangan boolean not null default false;
+-- Izin impor absen fingerprint (versi 19), diatur Owner. Untuk admin yang mengurus absen tanpa jadi Ketua.
+alter table public.oa_staff add column if not exists akses_absen boolean not null default false;
 -- Nomor ID staff di mesin absen fingerprint (versi 15), untuk impor log absen dari flashdisk. Diatur Owner.
 alter table public.oa_staff add column if not exists id_fingerprint text;
 alter table public.oa_staff drop constraint if exists oa_staff_idfp_cek;
@@ -376,8 +378,9 @@ create or replace function public.oa_staff_jaga() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
-    if not public.oa_is_owner() then new.akses_dokumen := false; new.divisi := 'Lainnya'; new.akses_gudang := true; new.akses_keuangan := false; new.id_fingerprint := null; end if;
+    if not public.oa_is_owner() then new.akses_dokumen := false; new.divisi := 'Lainnya'; new.akses_gudang := true; new.akses_keuangan := false; new.id_fingerprint := null; new.akses_absen := false; end if;
   elsif not public.oa_is_owner() and (new.akses_dokumen is distinct from old.akses_dokumen or new.divisi is distinct from old.divisi
+        or new.akses_absen is distinct from old.akses_absen
         or new.akses_gudang is distinct from old.akses_gudang or new.akses_keuangan is distinct from old.akses_keuangan
         or new.id_fingerprint is distinct from old.id_fingerprint) then
     raise exception 'Hanya Owner yang boleh mengatur akses surat jalan, gudang, keuangan, dan divisi';
@@ -449,10 +452,18 @@ end $$;
 grant execute on function public.oa_absen_hadir(date) to authenticated;
 
 -- staff hanya boleh mengubah status izin & catatan miliknya; jam dijaga server
+-- Owner, Ketua, atau staf yang diberi izin impor absen
+create or replace function public.oa_bisa_absen() returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.oa_is_manager() or exists (select 1 from public.oa_staff where user_id = auth.uid() and akses_absen);
+$$;
+drop policy if exists oa_staff_baca_absen on public.oa_staff;
+create policy oa_staff_baca_absen on public.oa_staff for select to authenticated using (public.oa_bisa_absen());
+
 create or replace function public.oa_absen_jaga() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not public.oa_is_manager() and coalesce(current_setting('oa.hadir', true), '') <> '1' then
+  if not public.oa_bisa_absen() and coalesce(current_setting('oa.hadir', true), '') <> '1' then
     if tg_op = 'INSERT' then
       new.masuk := null; new.pulang := null; new.fp_masuk := null; new.fp_pulang := null;
       if new.status = 'hadir' then raise exception 'Kehadiran dicatat otomatis oleh aplikasi'; end if;
@@ -472,12 +483,12 @@ drop policy if exists oa_ab_baca  on public.oa_absen;
 drop policy if exists oa_ab_tulis on public.oa_absen;
 drop policy if exists oa_ab_ubah  on public.oa_absen;
 create policy oa_ab_baca on public.oa_absen for select to authenticated
-  using (staff_id = auth.uid() or public.oa_is_manager());
+  using (staff_id = auth.uid() or public.oa_bisa_absen());
 create policy oa_ab_tulis on public.oa_absen for insert to authenticated
-  with check ((staff_id = auth.uid() and public.oa_is_member()) or public.oa_is_manager());
+  with check ((staff_id = auth.uid() and public.oa_is_member()) or public.oa_bisa_absen());
 create policy oa_ab_ubah on public.oa_absen for update to authenticated
-  using (staff_id = auth.uid() or public.oa_is_manager())
-  with check (staff_id = auth.uid() or public.oa_is_manager());
+  using (staff_id = auth.uid() or public.oa_bisa_absen())
+  with check (staff_id = auth.uid() or public.oa_bisa_absen());
 grant select, insert, update on public.oa_absen to authenticated;
 
 -- =====================================================================

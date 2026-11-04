@@ -74,6 +74,7 @@ function paintTimDialog() {
     hrdIzinReset();
     $('#timHpRow').hidden = !Team.isOwner;
     $('#timPindahRow').hidden = !Team.isOwner;
+    $('#timAbsenRow').hidden = !(Team.canAbsen && !Team.isManager);
     $('#timDesc').textContent = Team.isManager
       ? `Terhubung sebagai ${peranLabel()}. Buka tampilan "Tim" untuk melihat semua staff per lantai dan membagi tugas balas komentar.`
       : 'Terhubung. Status akun dan aksi di aplikasi ini (Suka, Komen, Kirim, dll.) otomatis tampil di kantor Owner. Isi chat dan komentar tidak pernah dikirim.';
@@ -82,6 +83,7 @@ function paintTimDialog() {
 
 $('#btnTim').onclick = () => { paintTimDialog(); dlgTim.showModal(); };
 $('#timTutup').onclick = () => dlgTim.close();
+$('#timAbsen').onclick = () => { dlgTim.close(); fpPilihFile(); };
 // kode koneksi untuk halaman Pantau Tim di HP (alamat Supabase + kunci anon publik; kata sandi tidak ikut)
 $('#timKodeHp').onclick = async () => {
   const c = Team.cfg; if (!c?.url || !c?.key) return timErr('Koneksi belum tersimpan.');
@@ -294,7 +296,8 @@ function paintStaff() {
   $('#stfFpRow').hidden = !Team.isOwner;
   $('#stfFp').value = s.id_fingerprint || '';
   $('#stfAkses').checked = !!s.akses_dokumen;
-  $('#stfGudRow').hidden = !canSet; $('#stfKeuRow').hidden = !canSet;
+  $('#stfGudRow').hidden = !canSet; $('#stfKeuRow').hidden = !canSet; $('#stfAbsenRow').hidden = !canSet;
+  $('#stfAbsen').checked = !!s.akses_absen;
   $('#stfPinjamRow').hidden = !canSet;
   if (canSet) { $('#stfPinjam').checked = false; Team.from('oa_pengaturan').select('nilai').eq('kunci', 'pj:' + s.user_id).maybeSingle().then(({ data }) => { if (stfOpen === s.user_id) $('#stfPinjam').checked = data?.nilai === '1'; }); }
   $('#stfGudang').checked = s.akses_gudang !== false;
@@ -383,12 +386,12 @@ $('#stfPinjam').addEventListener('change', async (e) => {
   e.target.disabled = false;
   if (error) { e.target.checked = !e.target.checked; stfErr(Team.friendly(error)); }
 });
-[['#stfGudang', 'akses_gudang'], ['#stfKeuangan', 'akses_keuangan']].forEach(([sel, kolom]) => $(sel).addEventListener('change', async (e) => {
+[['#stfGudang', 'akses_gudang'], ['#stfKeuangan', 'akses_keuangan'], ['#stfAbsen', 'akses_absen']].forEach(([sel, kolom]) => $(sel).addEventListener('change', async (e) => {
   const s = Team.staff.get(stfOpen); if (!s) return;
   e.target.disabled = true;
   try { await Team.setAksesWeb(s.user_id, kolom, e.target.checked); paintStaff(); }
   catch (err) { paintStaff(); stfErr(err.message); }
-  finally { if (kolom === 'akses_gudang') e.target.disabled = false; }
+  finally { if (kolom !== 'akses_keuangan') e.target.disabled = false; }
 }));
 $('#stfTutup').onclick = () => dlgStaff.close();
 dlgStaff.addEventListener('close', () => { if (!dlgStaff.open) stfOpen = null; });

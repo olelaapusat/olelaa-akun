@@ -83,8 +83,16 @@ function fpKelompok(rows) {
   return [...m.values()].map((g) => ({ ...g, pulang: g.pulang - g.masuk >= 60000 ? g.pulang : null }));
 }
 
+// daftar staf: Owner/Ketua sudah memuatnya; staf berizin impor absen membacanya sekali di sini
+let fpStaf = null;
+async function fpMuatStaf() {
+  if (Team.isManager && Team.staff.size) { fpStaf = [...Team.staff.values()]; return; }
+  const { data, error } = await Team.from('oa_staff').select('*');
+  if (error) throw new Error(Team.friendly(error));
+  fpStaf = data || [];
+}
 function fpCocok(id, nama) {
-  const staff = [...Team.staff.values()];
+  const staff = fpStaf || [...Team.staff.values()];
   const byId = staff.find((s) => String(s.id_fingerprint || '').trim() === id);
   if (byId) return byId.user_id;
   const n = String(nama || '').toLowerCase().trim();
@@ -101,6 +109,7 @@ async function fpPilihFile() {
     if (f.size > 20 * 1024 * 1024) { alert('File terlalu besar (lebih dari 20 MB).'); return; }
     try { FP.rows = await fpBacaFile(f); FP.file = f.name; }
     catch { alert('File tidak bisa dibaca. Pastikan ini file hasil download dari mesin fingerprint.'); return; }
+    try { await fpMuatStaf(); } catch (e) { alert('Daftar staf tidak bisa dimuat: ' + e.message); return; }
     fpDialog();
   };
   inp.click();
@@ -134,7 +143,7 @@ function fpDialog() {
     const td = document.createElement('td');
     const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Staff untuk ID ' + id);
     sel.appendChild(new Option('— lewati —', ''));
-    [...Team.staff.values()].sort((a, b) => a.nama.localeCompare(b.nama)).forEach((s) => sel.appendChild(new Option(s.nama, s.user_id)));
+    (fpStaf || [...Team.staff.values()]).sort((a, b) => a.nama.localeCompare(b.nama)).forEach((s) => sel.appendChild(new Option(s.nama, s.user_id)));
     sel.value = fpCocok(id, namaOf(id));
     pilihan.set(id, sel); td.appendChild(sel); tr.appendChild(td);
     const tdH = document.createElement('td'); tdH.className = 'num'; tdH.textContent = g.length; tr.appendChild(tdH);
@@ -166,7 +175,7 @@ async function fpImpor(grup, map) {
   // simpan pasangan ID mesin -> staff (hanya Owner) supaya impor berikutnya otomatis
   if (Team.isOwner) {
     for (const [id, uid] of map) {
-      const s = Team.staff.get(uid);
+      const s = (fpStaf || []).find((x) => x.user_id === uid) || Team.staff.get(uid);
       if (s && String(s.id_fingerprint || '') !== id) {
         try { await Team.setIdFingerprint(uid, id); }
         catch (e) { return { error: e.message }; }
