@@ -379,7 +379,8 @@ language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'INSERT' then
     if not public.oa_is_owner() then new.akses_dokumen := false; new.divisi := 'Lainnya'; new.akses_gudang := true; new.akses_keuangan := false; new.id_fingerprint := null; new.akses_absen := false; end if;
-  elsif not public.oa_is_owner() and (new.akses_dokumen is distinct from old.akses_dokumen or new.divisi is distinct from old.divisi
+  elsif not public.oa_is_owner() and coalesce(current_setting('oa.sinkron', true), '') <> '1'
+        and (new.akses_dokumen is distinct from old.akses_dokumen or new.divisi is distinct from old.divisi
         or new.akses_absen is distinct from old.akses_absen
         or new.akses_gudang is distinct from old.akses_gudang or new.akses_keuangan is distinct from old.akses_keuangan
         or new.id_fingerprint is distinct from old.id_fingerprint) then
@@ -1023,10 +1024,13 @@ begin
     begin
       r := coalesce(new, old);
       if r.module not in ('gudang', 'keuangan') then return null; end if;
+      -- perubahan dari menu Pengguna Gudang (Owner/Admin) boleh lewat penjaga akses oa_staff, hanya untuk baris ini
+      perform set_config('oa.sinkron', '1', true);
       update public.oa_staff s
          set akses_gudang = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'gudang'),
              akses_keuangan = exists (select 1 from public.user_modules u where u.user_id = s.user_id and u.module = 'keuangan')
        where s.user_id = r.user_id;
+      perform set_config('oa.sinkron', '', true);
       return null;
     end $q$;
   $f$;
