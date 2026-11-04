@@ -404,6 +404,7 @@ function nlGambarEditor(wrap, j, s, rows, info) {
   gambarTotal();
   const w = node('div', 'tbl-wrap'); w.appendChild(t); wrap.appendChild(w);
   const bar = node('div', 'nl-bar');
+  const err = node('span', 'form-err'); err.hidden = true; err.setAttribute('role', 'alert');
   if (j.akun) {
     const tambah = node('button', 'ghost sm', '+ Baris'); tambah.type = 'button';
     tambah.onclick = () => { rows.push({ platform: nlPlatPilihan(j)[0], akun: '' }); nlGambarEditor(wrap, j, s, rows); };
@@ -415,6 +416,25 @@ function nlGambarEditor(wrap, j, s, rows, info) {
       semua.onclick = () => { kurang.forEach((a) => rows.push({ ...a })); nlGambarEditor(wrap, j, s, rows); };
       bar.appendChild(semua);
     }
+    if (j.id === 'iklan') {
+      const ambil = node('button', 'ghost sm', 'Ambil dari Biaya Iklan (Keuangan)'); ambil.type = 'button';
+      ambil.title = 'Isi otomatis dari file iklan yang sudah di-upload di Keuangan > Biaya Iklan';
+      ambil.onclick = async () => {
+        ambil.disabled = true; ambil.textContent = 'Mengambil...';
+        const r = await nlAmbilIklan();
+        ambil.disabled = false; ambil.textContent = 'Ambil dari Biaya Iklan (Keuangan)';
+        if (r.error) { err.textContent = r.error; err.hidden = false; return; }
+        r.rows.forEach((x) => {
+          const ada = rows.find((y) => nlKunci(y) === nlKunci(x));
+          if (ada) Object.assign(ada, { biaya: x.biaya, pesanan: x.pesanan, pendapatan: x.pendapatan });
+          else rows.push(x);
+        });
+        // baris kosong bawaan dibuang supaya tabel rapi
+        for (let i = rows.length - 1; i >= 0; i--) if (!nlIsi(j, rows[i]) && rows.length > 1) rows.splice(i, 1);
+        nlGambarEditor(wrap, j, s, rows, `Diisi dari Biaya Iklan tanggal ${r.tanggal}${r.kemarin ? ' (data hari ini belum di-upload, jadi pakai kemarin)' : ''}. Cek lagi sebelum simpan.`);
+      };
+      bar.appendChild(ambil);
+    }
     const kosong = rows.filter((r) => !nlIsi(j, r)).length;
     if (kosong && rows.length > 1) bar.appendChild(node('small', 'hint', `${kosong} baris kosong tidak ikut disimpan.`));
   } else if (j.baris !== null) {
@@ -422,7 +442,6 @@ function nlGambarEditor(wrap, j, s, rows, info) {
     tambah.onclick = () => { const pakai = new Set(rows.map((r) => r.label)); rows.push({ label: (j.baris || []).find((b) => !pakai.has(b)) || '' }); nlGambarEditor(wrap, j, s, rows); };
     bar.appendChild(tambah);
   }
-  const err = node('span', 'form-err'); err.hidden = true; err.setAttribute('role', 'alert');
   const simpan = node('button', 'primary sm', s.pseudo ? 'Simpan' : 'Simpan & tandai selesai'); simpan.type = 'button';
   simpan.onclick = async () => {
     const isi = rows.filter((r) => nlIsi(j, r));
@@ -462,6 +481,33 @@ function nlGambarEditor(wrap, j, s, rows, info) {
   };
   bar.append(err, simpan);
   wrap.appendChild(bar);
+}
+
+/* ---------- Iklan & ROAS: ambil dari Biaya Iklan di Keuangan (satu database) ---------- */
+const NL_PLAT_KEU = { tiktok: 'TikTok Shop', 'tiktok shop': 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', meta: 'Facebook', 'google ads': 'Google Ads', google: 'Google Ads' };
+async function nlAmbilIklan() {
+  const hari = (n) => hjTgl(new Date(Date.now() - n * 86400000));
+  const baca = async (tgl) => Team.from('fin_biaya_iklan').select('biaya,omzet_iklan,pesanan,akun:fin_accounts(name,platform)').eq('tanggal', tgl).limit(5000);
+  try {
+    let tanggal = hari(0), kemarin = false;
+    let { data, error } = await baca(tanggal);
+    if (error) throw error;
+    if (!data?.length) { tanggal = hari(1); kemarin = true; ({ data, error } = await baca(tanggal)); if (error) throw error; }
+    if (!data?.length) return { error: 'Belum ada data iklan hari ini atau kemarin. Upload dulu file iklannya di Keuangan > Biaya Iklan.' };
+    const m = new Map();
+    data.forEach((d) => {
+      const plat = NL_PLAT_KEU[String(d.akun?.platform || '').toLowerCase()] || d.akun?.platform || 'Lainnya';
+      const r = { platform: plat, akun: String(d.akun?.name || '').slice(0, 40) };
+      const x = m.get(nlKunci(r)) || { ...r, biaya: 0, pesanan: 0, pendapatan: 0 };
+      x.biaya += Number(d.biaya) || 0; x.pesanan += Number(d.pesanan) || 0; x.pendapatan += Number(d.omzet_iklan) || 0;
+      m.set(nlKunci(r), x);
+    });
+    return { rows: [...m.values()].map((x) => ({ ...x, biaya: Math.round(x.biaya), pendapatan: Math.round(x.pendapatan) })), tanggal, kemarin };
+  } catch (e) {
+    if (/fin_biaya_iklan|fin_accounts|does not exist|schema cache|relationship/i.test(e?.message || '')) return { error: 'Bisa dipakai setelah Mode tim pindah ke database Gudang/Keuangan.' };
+    if (/permission|row-level/i.test(e?.message || '')) return { error: 'Hanya Owner/Admin Keuangan yang bisa mengambil data Biaya Iklan.' };
+    return { error: Team.friendly(e) };
+  }
 }
 
 /* ---------- ambil data dari link produk (kita & kompetitor) ---------- */

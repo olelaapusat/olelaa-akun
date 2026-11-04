@@ -201,7 +201,8 @@ const SOP_PERAN = {
       'Setujui, ubah jumlah, atau negosiasi dulu dengan suplier.',
       'Balas "OK kirim" ke cici supaya PO dikirim hari ini.'] },
     { jam: '13.00', judul: 'Cek iklan dan ROAS', langkah: [
-      'Buka iklan di setiap toko.',
+      'Download laporan iklan tiap toko (Shopee: Iklan Saya > Export; TikTok: GMV Max > Export per hari), lalu upload di Keuangan > Biaya Iklan.',
+      'Di tugas ini klik "Isi tabel" > "Ambil dari Biaya Iklan (Keuangan)", cek angkanya, lalu Simpan.',
       'Matikan iklan yang ROAS-nya di bawah batas yang sudah ditetapkan.',
       'Pastikan biaya iklan harian tidak melewati batas.'] },
     { jam: '16.30', judul: 'Baca laporan sore dari cici', langkah: [
