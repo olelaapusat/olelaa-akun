@@ -1,5 +1,5 @@
 -- =====================================================================
--- Olelaa Akun: Mode Tim (versi 17: + tabel nilai untuk tugas harian berangka)
+-- Olelaa Akun: Mode Tim (versi 18: + daftar akun ikut orangnya di laptop mana pun)
 -- Jalankan di Supabase: Dashboard > SQL Editor > New query > tempel semua > Run.
 -- Aman dijalankan ulang, juga kalau versi 1 sudah pernah dijalankan.
 -- Hanya MENAMBAH/MEMPERBARUI tabel berawalan "oa_", tidak menyentuh tabel Gudang/Keuangan.
@@ -903,6 +903,42 @@ create policy oa_pjs_baca  on public.oa_pj_suplier for select to authenticated u
 create policy oa_pjs_tulis on public.oa_pj_suplier for insert to authenticated with check (public.oa_pj_bisa_suplier());
 create policy oa_pjs_ubah  on public.oa_pj_suplier for update to authenticated using (public.oa_pj_bisa_suplier()) with check (public.oa_pj_bisa_suplier());
 grant select, insert, update on public.oa_pj_suplier to authenticated;
+
+-- v18. Daftar akun marketplace milik tiap staff (ikut orangnya di laptop mana pun).
+-- HANYA nama, platform, link, shortcut, prompt. TIDAK ADA sandi, cookie, atau data login:
+-- login marketplace tetap dilakukan sendiri di tiap laptop. Catatan akun tidak dikirim.
+create table if not exists public.oa_akun (
+  id         text primary key check (length(id) between 4 and 40),
+  staff_id   uuid not null references public.oa_staff(user_id) on delete cascade,
+  data       jsonb not null default '{}'::jsonb check (pg_column_size(data) <= 30000),
+  rumah      text check (rumah is null or length(rumah) <= 64),   -- id laptop tempat akun dibuat
+  aktif      boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+create index if not exists oa_akun_staff on public.oa_akun (staff_id);
+
+create or replace function public.oa_akun_jaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then new.staff_id := old.staff_id; new.id := old.id; end if;
+  -- jaga-jaga: buang kolom yang bisa berisi sandi / data login
+  new.data := new.data - 'note' - 'catatan' - 'password' - 'sandi' - 'cookie' - 'cookies' - 'token' - 'session';
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists oa_akun_jaga on public.oa_akun;
+create trigger oa_akun_jaga before insert or update on public.oa_akun
+  for each row execute function public.oa_akun_jaga();
+
+alter table public.oa_akun enable row level security;
+drop policy if exists oa_akun_baca  on public.oa_akun;
+drop policy if exists oa_akun_tulis on public.oa_akun;
+drop policy if exists oa_akun_ubah  on public.oa_akun;
+create policy oa_akun_baca  on public.oa_akun for select to authenticated using (staff_id = auth.uid() or public.oa_is_owner());
+create policy oa_akun_tulis on public.oa_akun for insert to authenticated with check (staff_id = auth.uid() and public.oa_is_member());
+create policy oa_akun_ubah  on public.oa_akun for update to authenticated using (staff_id = auth.uid()) with check (staff_id = auth.uid());
+revoke delete on public.oa_akun from authenticated, anon;
+grant select, insert, update on public.oa_akun to authenticated;
 
 -- 8. Kirim perubahan secara langsung (realtime) ke aplikasi
 do $$

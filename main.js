@@ -86,6 +86,14 @@ function writeJSON(n, data) {
 }
 const loadAccounts = () => readJSON('akun.json', []);
 const saveAccounts = (list) => writeJSON('akun.json', list);
+// Id acak laptop ini (bukan data pribadi): menandai "laptop rumah" tiap akun supaya akun tamu bisa dibersihkan.
+function perangkatId() {
+  const f = readJSON('perangkat.json', null);
+  if (f && typeof f.id === 'string' && f.id.length >= 16) return f.id;
+  const id = require('crypto').randomUUID();
+  writeJSON('perangkat.json', { id });
+  return id;
+}
 
 // User agent Chrome biasa, tanpa jejak "Electron" supaya marketplace tidak menolak.
 function cleanUA() {
@@ -452,7 +460,7 @@ ipcMain.handle('perf:pickFile', async () => {
 ipcMain.handle('dl:show', (e, file) => { const dir = path.join(app.getPath('downloads'), 'Olelaa Bahan'); if (typeof file === 'string' && path.resolve(file).startsWith(dir)) shell.showItemInFolder(file); else shell.openPath(dir); return true; });
 ipcMain.handle('clip:write', (e, t) => { clipboard.writeText(String(t || '').slice(0, 50000)); return true; });
 
-ipcMain.handle('accounts:list', () => ({ accounts: loadAccounts(), platforms: PLATFORMS, open: [...wins.keys()] }));
+ipcMain.handle('accounts:list', () => ({ accounts: loadAccounts(), platforms: PLATFORMS, open: [...wins.keys()], perangkat: perangkatId() }));
 ipcMain.handle('accounts:goto', (e, acc, label, url) => { gotoAccount(acc, label, url); return true; });
 ipcMain.handle('accounts:type', (e, id, text) => typeTemplate(id, text));
 ipcMain.handle('team:get', () => readJSON('tim.json', null));

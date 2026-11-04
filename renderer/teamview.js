@@ -405,6 +405,7 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     let uidLalu = null;
     try { uidLalu = sessionStorage.getItem('oa-uid-tampil'); sessionStorage.setItem('oa-uid-tampil', uidKini); } catch {}
     if (uidLalu && uidLalu !== uidKini) { location.reload(); return; }
+    await akunUntukPengguna();
     paintTimButton();
     const kar = Team.connected ? Team.profile?.karakter || null : null;
     if (kar !== lastKar) { lastKar = kar; if (typeof render === 'function') render(); }

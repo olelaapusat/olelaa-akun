@@ -5,7 +5,10 @@ const COLORS = {
 const STATUS_LABEL = { mati: 'Mati', memuat: 'Memuat', aktif: 'Aktif', error: 'Error', jeda: 'Jeda' };
 const STATIONS = ['buka', 'komen', 'reaksi', 'ketik', 'kirim'];
 
-let accounts = [];
+let accounts = [];      // akun yang tampil untuk orang yang sedang login
+let semuaAkun = [];     // semua akun yang tersimpan di laptop ini (akun.json)
+let idTampil = new Set();
+let perangkat = '';     // id laptop ini
 let platforms = {};
 let filter = 'semua';
 let filterJenis = 'semua';
@@ -65,19 +68,104 @@ applyView((() => { try { return localStorage.getItem('tampilan') || 'kantor'; } 
 /* ---------- Data ---------- */
 async function init() {
   const res = await window.api.list();
-  accounts = res.accounts;
+  semuaAkun = res.accounts;
+  perangkat = res.perangkat || '';
   platforms = res.platforms;
+  // akun lama (sebelum fitur ini) = akun laptop ini
+  semuaAkun.forEach((a) => { a.rumah ||= perangkat; });
+  // Mode tim aktif: tunggu tahu siapa yang login dulu, jangan tampilkan akun orang lain sekejap pun
+  const timAda = !!(await window.api.getTeamCfg())?.url;
+  setTampil(timAda ? [] : semuaAkun.filter((a) => a.rumah === perangkat));
   tplLocal = toTplText(await window.api.getTemplates());
   Office.setLayout(await window.api.getLayout());
   paintOfficeBar();
-  accounts.forEach((a) => { a.jenis ||= 'brand'; if (!a.shortcuts) a.shortcuts = defShortcuts(a.platform); });
+  semuaAkun.forEach((a) => { a.jenis ||= 'brand'; if (!a.shortcuts) a.shortcuts = defShortcuts(a.platform); });
   $('#selPlatform').innerHTML = Object.entries(platforms)
     .map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');
   renderFilters();
   render();
 }
 
-function save() { window.api.save(accounts); }
+function setTampil(list) { accounts = list; idTampil = new Set(list.map((a) => a.id)); }
+function save() {
+  semuaAkun = semuaAkun.filter((a) => !idTampil.has(a.id)).concat(accounts);
+  idTampil = new Set(accounts.map((a) => a.id));
+  window.api.save(semuaAkun);
+  clearTimeout(save.t); save.t = setTimeout(() => dorongAkunKeServer(), 1500);
+}
+
+/* ---------- Daftar akun ikut orangnya (Mode tim) ----------
+   Yang tampil hanya akun milik orang yang login. Daftar akun (tanpa catatan, sandi, atau cookie)
+   disimpan di server supaya muncul di laptop mana pun; login marketplace tetap dilakukan per laptop.
+   Akun "tamu" (bukan dari laptop ini) dihapus beserta data loginnya begitu orangnya logout / berganti. */
+let akunSiapUntuk = null;
+const dataAkunServer = (a) => {
+  const { id, note, pemilik, rumah, ...isi } = a;   // catatan tidak pernah dikirim
+  return isi;
+};
+async function bersihkanTamu(uidKini) {
+  const tamu = semuaAkun.filter((a) => a.rumah !== perangkat && a.pemilik !== uidKini);
+  for (const a of tamu) { try { await window.api.clearSession(a.id); } catch {} delete state[a.id]; }
+  if (tamu.length) semuaAkun = semuaAkun.filter((a) => !tamu.includes(a));
+  return tamu.length;
+}
+async function dorongAkunKeServer() {
+  if (!Team.connected || !Team.uid) return;
+  const rows = accounts.filter((a) => a.pemilik === Team.uid)
+    .map((a) => ({ id: a.id, staff_id: Team.uid, data: dataAkunServer(a), rumah: a.rumah || perangkat, aktif: true }));
+  if (!rows.length) return;
+  try { const { error } = await Team.from('oa_akun').upsert(rows, { onConflict: 'id' }); if (error) console.warn('oa_akun', error.message); } catch {}
+}
+async function nonaktifkanAkunDiServer(id) {
+  if (!Team.connected) return;
+  try { await Team.from('oa_akun').update({ aktif: false }).eq('id', id); } catch {}
+}
+async function akunUntukPengguna() {
+  const u = Team.connected && Team.uid ? Team.uid : '';
+  if (akunSiapUntuk === u) return;
+  akunSiapUntuk = u;
+  if (!u) {
+    await bersihkanTamu(null);
+    setTampil(semuaAkun.filter((a) => a.rumah === perangkat));
+    semuaAkun.filter((a) => !idTampil.has(a.id)).forEach((a) => window.api.close(a.id));
+    window.api.save(semuaAkun); render();
+    return;
+  }
+  // pertama kali setelah update: akun laptop ini yang belum punya pemilik ditanyakan dulu pemiliknya
+  const tanpaPemilik = semuaAkun.filter((a) => !a.pemilik && a.rumah === perangkat);
+  let tolak = false;
+  try { tolak = localStorage.getItem('tolak-klaim:' + u) === '1'; } catch {}
+  if (tanpaPemilik.length && !tolak) {
+    const nama = Team.profile?.nama || 'akun ini';
+    const daftar = tanpaPemilik.slice(0, 12).map((a) => `• ${a.name}`).join('\n') + (tanpaPemilik.length > 12 ? `\n• dan ${tanpaPemilik.length - 12} lainnya` : '');
+    const milikSaya = confirm(`Akun di laptop ini:\n${daftar}\n\nApakah ini akun milik ${nama}?\n\nOK = ya, milik saya.\nBatal = milik orang lain (akan disembunyikan sampai pemiliknya login).`);
+    if (milikSaya) tanpaPemilik.forEach((a) => { a.pemilik = u; });
+    else { try { localStorage.setItem('tolak-klaim:' + u, '1'); } catch {} }
+  }
+  try {
+    const { data, error } = await Team.from('oa_akun').select('id,data,rumah,aktif').eq('staff_id', u);
+    if (!error) {
+      for (const r of data || []) {
+        const lok = semuaAkun.find((a) => a.id === r.id);
+        if (!r.aktif) {   // dihapus dari laptop lain
+          if (lok && lok.pemilik === u) { try { await window.api.clearSession(r.id); } catch {} semuaAkun = semuaAkun.filter((a) => a !== lok); }
+          continue;
+        }
+        const isi = { ...r.data, pemilik: u, rumah: r.rumah || lok?.rumah || perangkat };
+        if (lok) Object.assign(lok, isi);
+        else semuaAkun.push({ id: r.id, ...isi });
+      }
+    }
+  } catch { /* server tidak terjangkau: tetap pakai daftar di laptop */ }
+  await bersihkanTamu(u);
+  setTampil(semuaAkun.filter((a) => a.pemilik === u));
+  // jendela akun milik orang lain yang masih terbuka ditutup
+  semuaAkun.filter((a) => !idTampil.has(a.id)).forEach((a) => window.api.close(a.id));
+  accounts.forEach((a) => { a.jenis ||= 'brand'; if (!a.shortcuts) a.shortcuts = defShortcuts(a.platform); });
+  window.api.save(semuaAkun);
+  render();
+  dorongAkunKeServer();
+}
 const defShortcuts = (p) => (platforms[p]?.shortcuts || []).map(([label, url]) => ({ label, url }));
 const scToText = (list) => list.map((x) => `${x.label} | ${x.url}`).join('\n');
 const textToSc = (t) => t.split('\n').map((l) => l.split('|').map((x) => x.trim()))
@@ -193,6 +281,7 @@ function buildCard(a) {
     delete state[a.id];
     save(); render();
     Team.removeAccount(a);
+    nonaktifkanAkunDiServer(a.id);
   };
   return el;
 }
@@ -424,7 +513,7 @@ form.addEventListener('submit', (e) => {
   }
   let acc;
   if (editingId) { acc = accounts.find((a) => a.id === editingId); Object.assign(acc, data); }
-  else { acc = { id: uid(), ...data }; accounts.push(acc); }
+  else { acc = { id: uid(), ...data, rumah: perangkat, pemilik: Team.connected ? Team.uid : null }; accounts.push(acc); }
   save(); render();
   Team.sendStatus(acc, st(acc.id).status, true);
 });
