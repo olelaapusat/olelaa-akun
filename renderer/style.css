@@ -1204,3 +1204,11 @@ dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: bl
 .pw-pinjam-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 50; display: flex; gap: 12px; align-items: center; padding: 8px 10px 8px 16px; border-radius: 999px; background: var(--jeda); color: #1a1200; font-weight: 600; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
 .pw-pinjam-bar button { background: rgba(255,255,255,.85); }
 .prompt-ta { width: 100%; font: inherit; font-size: 13px; line-height: 1.5; padding: 10px; resize: vertical; }
+
+/* Lihat kata sandi */
+.sandi-bungkus { position: relative; display: block; }
+.sandi-bungkus input { width: 100%; padding-right: 38px; box-sizing: border-box; }
+.sandi-lihat { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 28px; border: 0; background: transparent; cursor: pointer; font-size: 15px; opacity: .55; border-radius: 6px; padding: 0; }
+.sandi-lihat:hover, .sandi-lihat.aktif { opacity: 1; background: rgba(127,127,127,.15); }
+.sandi-lihat:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
+.sandi-caps { color: #d97706; font-size: 12px; }
