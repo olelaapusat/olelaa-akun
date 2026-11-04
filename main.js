@@ -165,9 +165,28 @@ function createDashboard() {
     width: 1280, height: 820, minWidth: 900, minHeight: 600,
     title: 'Olelaa Akun', backgroundColor: '#0f1115', icon: APP_ICON,
     show: false,
-    webPreferences: { preload: path.join(__dirname, 'preload.js') }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), webviewTag: true }
   });
   dash.once('ready-to-show', () => dash.show());
+  // Panel Kesehatan Bisnis (webview): hanya https, sesi sama dengan jendela Keuangan, tanpa akses Node/preload.
+  dash.webContents.on('will-attach-webview', (e, prefs, params) => {
+    let ok = false;
+    try { ok = new URL(params.src).protocol === 'https:'; } catch {}
+    if (!ok) { e.preventDefault(); return; }
+    delete prefs.preload;
+    prefs.nodeIntegration = false; prefs.contextIsolation = true; prefs.sandbox = true;
+    prefs.partition = 'persist:web-keuangan';
+    params.partition = 'persist:web-keuangan';
+  });
+  dash.webContents.on('did-attach-webview', (e, wc) => {
+    const asal = (() => { try { return new URL(wc.getURL() || 'about:blank').origin; } catch { return ''; } })();
+    wc.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+    wc.on('will-navigate', (ev, tujuan) => {
+      let o = ''; try { o = new URL(tujuan).origin; } catch {}
+      const awal = asal || (() => { try { return new URL(wc.getURL()).origin; } catch { return ''; } })();
+      if (o !== awal) { ev.preventDefault(); if (/^https:/.test(tujuan)) shell.openExternal(tujuan); }
+    });
+  });
   // Unduhan dari aplikasi (bahan konten) langsung disimpan ke Downloads/Olelaa Bahan
   dash.webContents.session.on('will-download', (e, item) => {
     const dir = path.join(app.getPath('downloads'), 'Olelaa Bahan');

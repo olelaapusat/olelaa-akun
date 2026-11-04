@@ -59,7 +59,17 @@
         <button data-ks="tugas" aria-pressed="false">Tugas balas komentar</button>
         <button data-ks="hrd" aria-pressed="false">HRD</button>
       </div>
+      <button id="btnBisnis" class="bisnis-toggle" hidden aria-pressed="false">Kesehatan Bisnis</button>
     </div>
+    <section id="bisnisPanel" class="bisnis-panel" hidden aria-label="Kesehatan Bisnis">
+      <div class="bisnis-bar">
+        <b>Kesehatan Bisnis</b>
+        <span class="hint" id="bisnisInfo">Dari aplikasi Keuangan. Login sekali pakai akun Owner Keuangan.</span>
+        <button class="sm" id="bisnisMuat">Muat ulang</button>
+        <button class="sm" id="bisnisTutup">Tutup</button>
+      </div>
+      <div id="bisnisIsi"></div>
+    </section>
     <div class="duty" id="duty" hidden role="status">
       <div class="duty-text"><b id="dutyTitle"></b><span id="dutyDesc"></span></div>
       <div class="duty-acts" id="dutyActs"></div>
@@ -633,5 +643,6 @@
 <script src="peringatan.js"></script>
 <script src="analytics.js"></script>
 <script src="lihat-sandi.js"></script>
+<script src="bisnis.js"></script>
 </body>
 </html>

@@ -1,0 +1,53 @@
+/* Panel "Kesehatan Bisnis" di Kantor (khusus Owner): menampilkan halaman ringkas dari aplikasi Keuangan
+   (/ringkas/kesehatan) di dalam dashboard. Login & datanya tetap milik aplikasi Keuangan; sesinya sama
+   dengan jendela tombol Keuangan, jadi cukup login sekali. */
+const BISNIS_DEFAULT = 'https://olelaa-gudang.netlify.app';
+let bisnisBuka = (() => { try { return localStorage.getItem('bisnis-buka') === '1'; } catch { return false; } })();
+
+async function bisnisUrl() {
+  // ikuti alamat tombol Keuangan kalau sudah diarahkan ke aplikasi baru; selain itu pakai alamat bawaan
+  let asal = BISNIS_DEFAULT;
+  try {
+    const u = typeof webUrl === 'function' ? await webUrl('keuangan') : '';
+    if (u && !/lovable/i.test(u)) asal = new URL(u).origin;
+  } catch {}
+  return asal + '/ringkas/kesehatan';
+}
+
+async function isiBisnis(paksa) {
+  const box = $('#bisnisIsi');
+  let wv = box.querySelector('webview');
+  if (wv && !paksa) return;
+  const url = await bisnisUrl();
+  if (wv) { wv.loadURL(url); return; }
+  wv = document.createElement('webview');
+  wv.setAttribute('partition', 'persist:web-keuangan');
+  wv.setAttribute('src', url);
+  wv.className = 'bisnis-web';
+  wv.addEventListener('did-fail-load', (e) => {
+    if (e.errorCode === -3) return; // dibatalkan (pindah halaman)
+    $('#bisnisInfo').textContent = 'Halaman tidak bisa dibuka. Cek internet, lalu klik Muat ulang.';
+  });
+  wv.addEventListener('did-finish-load', () => { $('#bisnisInfo').textContent = 'Dari aplikasi Keuangan. Login sekali pakai akun Owner Keuangan.'; });
+  box.appendChild(wv);
+}
+
+function paintBisnis() {
+  const v = document.body.dataset.view;
+  const boleh = typeof Team === 'object' && Team.connected && Team.isOwner && (v === 'kantor' || v === 'tim');
+  $('#btnBisnis').hidden = !boleh;
+  $('#btnBisnis').classList.toggle('on', bisnisBuka);
+  $('#btnBisnis').setAttribute('aria-pressed', String(bisnisBuka));
+  $('#bisnisPanel').hidden = !(boleh && bisnisBuka);
+  if (boleh && bisnisBuka) isiBisnis(false);
+}
+
+function setBisnis(buka) {
+  bisnisBuka = buka;
+  try { localStorage.setItem('bisnis-buka', buka ? '1' : '0'); } catch {}
+  paintBisnis();
+}
+$('#btnBisnis').onclick = () => setBisnis(!bisnisBuka);
+$('#bisnisTutup').onclick = () => setBisnis(false);
+$('#bisnisMuat').onclick = () => isiBisnis(true);
+setInterval(paintBisnis, 3000); // ikut berganti saat login/logout atau pindah tampilan

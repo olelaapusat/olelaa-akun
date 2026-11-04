@@ -1212,3 +1212,13 @@ dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: bl
 .sandi-lihat:hover, .sandi-lihat.aktif { opacity: 1; background: rgba(127,127,127,.15); }
 .sandi-lihat:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: 1px; }
 .sandi-caps { color: #d97706; font-size: 12px; }
+
+/* Kesehatan Bisnis (Owner) */
+.kantor-switch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bisnis-toggle { border: 1px solid var(--border, rgba(127,127,127,.3)); background: transparent; border-radius: 8px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: inherit; }
+.bisnis-toggle.on { background: var(--accent-btn); color: var(--on-accent); border-color: transparent; }
+.bisnis-panel { margin: 12px 24px 0; border: 1px solid var(--border, rgba(127,127,127,.3)); border-radius: 12px; overflow: hidden; }
+.bisnis-panel[hidden] { display: none; }
+.bisnis-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--border, rgba(127,127,127,.3)); }
+.bisnis-bar .hint { font-size: 12px; opacity: .75; margin-right: auto; }
+.bisnis-web { display: flex; width: 100%; height: 470px; background: #fff; }

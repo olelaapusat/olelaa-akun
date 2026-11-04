@@ -34,6 +34,7 @@ function paintKantorSeg() {
   const cur = v === 'kantor' ? 'saya' : (t === 'tugas' || t === 'hrd' ? t : 'tim');
   document.querySelectorAll('#kantorSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.ks === cur); b.setAttribute('aria-pressed', b.dataset.ks === cur); });
   if (cur !== 'saya') $('#kantorSeg [data-ks="tim"]').classList.remove('news');
+  if (typeof paintBisnis === 'function') paintBisnis();
 }
 function goKantor(sub) {
   kantorSub = sub;
