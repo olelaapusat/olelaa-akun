@@ -22,11 +22,14 @@ function tulisInfo(wv) {
   $('#bisnisInfo').textContent = (alasan ? 'Belum bisa masuk otomatis: ' + alasan : 'Dari aplikasi Keuangan.') + (bisnisVersi ? ` (v${bisnisVersi})` : '');
 }
 
+let bisnisMemuat = false;
 async function isiBisnis(paksa) {
   const box = $('#bisnisIsi');
+  if (bisnisMemuat || (box.querySelector('webview') && !paksa)) return; // jangan minta tiket dua kali bersamaan
+  bisnisMemuat = true;
+  let url;
+  try { url = await masukOtomatis(await bisnisUrl()); } finally { bisnisMemuat = false; }
   let wv = box.querySelector('webview');
-  if (wv && !paksa) return;
-  const url = await masukOtomatis(await bisnisUrl());
   if (!bisnisVersi) { try { bisnisVersi = await window.api.versi(); } catch {} }
   tulisInfo(wv);
   if (wv) { wv.loadURL(url); return; }

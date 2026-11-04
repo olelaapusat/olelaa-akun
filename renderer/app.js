@@ -540,16 +540,19 @@ const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { ret
 const WEB_SSO = ['https://olelaa-gudang.netlify.app'];
 let webCatatSendiri = false;
 let ssoAlasan = '';
+let tiketAntre = Promise.resolve();
 async function masukOtomatis(alamat) {
   let u; try { u = new URL(alamat); } catch { return alamat; }
   ssoAlasan = '';
   if (!Team.connected) { ssoAlasan = 'Mode tim belum tersambung.'; return alamat; }
   if (!WEB_SSO.includes(u.origin)) { ssoAlasan = `alamat ${u.origin} bukan aplikasi baru (olelaa-gudang.netlify.app).`; return alamat; }
-  const t = await Team.tiket();
+  // satu permintaan pada satu waktu: tiket baru membatalkan tiket sebelumnya
+  const t = await (tiketAntre = tiketAntre.then(() => Team.tiket(), () => Team.tiket()));
   if (!t) { ssoAlasan = Team.tiketAlasan || 'tiket tidak didapat.'; return alamat; }
   webCatatSendiri = true; // aplikasi web satu database: halaman yang dibuka dicatat oleh web itu sendiri
-  const ke = (u.pathname || '/') + u.search;
-  return `${u.origin}/masuk#t=${encodeURIComponent(t)}&ke=${encodeURIComponent(ke)}`;
+  const ke = encodeURIComponent((u.pathname || '/') + u.search);
+  return t.a ? `${u.origin}/masuk#a=${encodeURIComponent(t.a)}&r=${encodeURIComponent(t.r)}&ke=${ke}`
+    : `${u.origin}/masuk#t=${encodeURIComponent(t.t)}&ke=${ke}`;
 }
 let webJenis = 'keuangan';
 function keuDialog(jenis = 'keuangan') {

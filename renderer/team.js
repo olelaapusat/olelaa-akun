@@ -104,13 +104,16 @@ const Team = (() => {
       const { data, error } = await sb.functions.invoke('tiket-masuk', { body: {} });
       if (error) {
         const st = error.context?.status;
+        let detail = ''; try { const b = await error.context?.json?.(); detail = b?.detail || b?.error || ''; } catch {}
         tiketAlasan = st === 404 ? 'Fungsi tiket-masuk belum dipasang di Supabase (Edge Functions).'
           : st === 401 ? 'Fungsi tiket-masuk menolak login ini (401). Keluar lalu masuk lagi di Mode tim.'
-          : `Fungsi tiket-masuk gagal${st ? ' (kode ' + st + ')' : ''}. ${/fetch|network/i.test(error.message || '') ? 'Cek internet atau pastikan fungsinya sudah di-deploy.' : ''}`;
+          : `Fungsi tiket-masuk gagal${st ? ' (kode ' + st + ')' : ''}${detail ? ': ' + String(detail).slice(0, 120) : ''}. ${/fetch|network/i.test(error.message || '') ? 'Cek internet atau pastikan fungsinya sudah di-deploy.' : ''}`;
         return null;
       }
-      if (typeof data?.t === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(data.t)) return data.t;
-      tiketAlasan = 'Jawaban fungsi tiket-masuk tidak dikenal. Pastikan kodenya sama dengan file tiket-masuk.ts.';
+      // versi baru: sesi siap pakai { a: akses, r: refresh }; versi lama: tiket { t }
+      if (typeof data?.a === 'string' && typeof data?.r === 'string' && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(data.a) && /^[\w-]{6,200}$/.test(data.r)) return { a: data.a, r: data.r };
+      if (typeof data?.t === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(data.t)) return { t: data.t };
+      tiketAlasan = data?.detail ? `Fungsi tiket-masuk: ${String(data.detail).slice(0, 120)}` : 'Jawaban fungsi tiket-masuk tidak dikenal. Pastikan kodenya sama dengan file tiket-masuk.ts.';
       return null;
     } catch (e) { tiketAlasan = 'Fungsi tiket-masuk tidak bisa dihubungi. Cek internet atau pastikan fungsinya sudah di-deploy.'; return null; }
   }
