@@ -1124,6 +1124,22 @@ begin
       delete from public._oa_peta where true;
     end $q$;
 
+    -- Halaman Gudang/Keuangan yang dibuka (dari Olelaa Akun, Chrome, atau HP) masuk ke Aktivitas kantor.
+    -- Hanya nama halaman. Hanya anggota tim yang punya akses Gudang/Keuangan.
+    create or replace function public.catat_halaman(_app text, _aksi text) returns void
+    language plpgsql security definer set search_path = public as $q$
+    declare a text := left(coalesce(_aksi, ''), 60);
+    begin
+      if auth.uid() is null or _app not in ('Gudang', 'Keuangan') or a = '' then return; end if;
+      if not exists (select 1 from public.oa_staff where user_id = auth.uid()) then return; end if;
+      if not (public.has_module(auth.uid(), 'gudang') or public.has_module(auth.uid(), 'keuangan')) then return; end if;
+      if exists (select 1 from public.oa_aktivitas where staff_id = auth.uid() and akun_nama = _app and aksi = a
+                 and created_at > now() - interval '8 seconds') then return; end if;
+      insert into public.oa_aktivitas (staff_id, akun_nama, platform, aksi, pos) values (auth.uid(), _app, 'lainnya', a, 'ketik');
+    end $q$;
+    revoke all on function public.catat_halaman(text, text) from public, anon;
+    grant execute on function public.catat_halaman(text, text) to authenticated;
+
     revoke all on function public.oa_salin_mulai(jsonb), public.oa_salin_baris(text, jsonb), public.oa_salin_selesai(),
       public._oa_kolom_orang(text), public.oa_staff_modul(), public.oa_staff_ke_modul(), public.oa_modul_ke_staff()
       from public, anon;

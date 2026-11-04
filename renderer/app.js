@@ -538,11 +538,13 @@ const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { ret
    jadi tidak perlu login lagi dan selalu masuk sebagai orang yang sedang memakai Olelaa Akun.
    Hanya untuk alamat aplikasi sendiri; alamat lain dibuka apa adanya. */
 const WEB_SSO = ['https://olelaa-gudang.netlify.app'];
+let webCatatSendiri = false;
 async function masukOtomatis(alamat) {
   let u; try { u = new URL(alamat); } catch { return alamat; }
   if (!WEB_SSO.includes(u.origin) || !Team.connected) return alamat;
   const t = await Team.tiket();
   if (!t) return alamat;
+  webCatatSendiri = true; // aplikasi web satu database: halaman yang dibuka dicatat oleh web itu sendiri
   const ke = (u.pathname || '/') + u.search;
   return `${u.origin}/masuk#t=${encodeURIComponent(t)}&ke=${encodeURIComponent(ke)}`;
 }
@@ -808,7 +810,7 @@ window.api.onWeb((ev) => {
   }
   const label = `Buka ${namaHalaman(ev.jalur)}`.slice(0, 60);
   feedWeb(acc.name, namaHalaman(ev.jalur), 'aktif');
-  Team.sendAction(acc, label, 'ketik');
+  if (!webCatatSendiri) Team.sendAction(acc, label, 'ketik');
 });
 
 /* ---------- Kantor 3D / 2D ---------- */
