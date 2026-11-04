@@ -90,12 +90,29 @@ const Team = (() => {
 
   // Tiket sekali pakai dari fungsi server "tiket-masuk" (database Gudang/Keuangan) supaya aplikasi
   // Gudang/Keuangan langsung masuk sebagai orang yang sama. null = belum dipasang / database lain.
+  let tiketAlasan = '';
   async function tiket() {
-    if (!sb || !profile) return null;
+    tiketAlasan = '';
+    if (!sb || !profile) { tiketAlasan = 'Mode tim belum tersambung.'; return null; }
+    // database lama (Mode tim saja) tidak punya tabel Keuangan
+    const cek = await sb.from('fin_accounts').select('id').limit(1);
+    if (cek.error && /fin_accounts|does not exist|schema cache/i.test(cek.error.message || '')) {
+      tiketAlasan = 'Olelaa Akun masih memakai database Mode tim lama. Selesaikan Mode tim > Pindah ke database Gudang/Keuangan.';
+      return null;
+    }
     try {
       const { data, error } = await sb.functions.invoke('tiket-masuk', { body: {} });
-      return !error && typeof data?.t === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(data.t) ? data.t : null;
-    } catch { return null; }
+      if (error) {
+        const st = error.context?.status;
+        tiketAlasan = st === 404 ? 'Fungsi tiket-masuk belum dipasang di Supabase (Edge Functions).'
+          : st === 401 ? 'Fungsi tiket-masuk menolak login ini (401). Keluar lalu masuk lagi di Mode tim.'
+          : `Fungsi tiket-masuk gagal${st ? ' (kode ' + st + ')' : ''}. ${/fetch|network/i.test(error.message || '') ? 'Cek internet atau pastikan fungsinya sudah di-deploy.' : ''}`;
+        return null;
+      }
+      if (typeof data?.t === 'string' && /^[A-Za-z0-9_-]{20,200}$/.test(data.t)) return data.t;
+      tiketAlasan = 'Jawaban fungsi tiket-masuk tidak dikenal. Pastikan kodenya sama dengan file tiket-masuk.ts.';
+      return null;
+    } catch (e) { tiketAlasan = 'Fungsi tiket-masuk tidak bisa dihubungi. Cek internet atau pastikan fungsinya sudah di-deploy.'; return null; }
   }
 
   async function register({ nama, tim }) {
@@ -387,7 +404,7 @@ const Team = (() => {
   const accountsOf = (uid) => [...statuses.values()].filter((r) => r.staff_id === uid);
 
   return {
-    init, login, register, logout, tiket, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
+    init, login, register, logout, tiket, get tiketAlasan() { return tiketAlasan; }, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
     addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, setAksesWeb, setIdFingerprint, saveBank, kirimOf, postOf,
     get isManager() { return isMgr(); },
     get isKetua() { return profile?.peran === 'ketua'; },

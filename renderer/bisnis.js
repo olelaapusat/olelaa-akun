@@ -28,7 +28,12 @@ async function isiBisnis(paksa) {
     if (e.errorCode === -3) return; // dibatalkan (pindah halaman)
     $('#bisnisInfo').textContent = 'Halaman tidak bisa dibuka. Cek internet, lalu klik Muat ulang.';
   });
-  wv.addEventListener('did-finish-load', () => { $('#bisnisInfo').textContent = 'Dari aplikasi Keuangan.'; });
+  wv.addEventListener('did-finish-load', () => {
+    let alasan = Team.tiketAlasan;
+    let jalur = ''; try { jalur = new URL(wv.getURL()).pathname; } catch {}
+    if (!alasan && jalur === '/auth') alasan = 'tiket ditolak oleh aplikasi web. Pastikan fungsi tiket-masuk sama persis dengan file tiket-masuk.ts, lalu klik Muat ulang.';
+    $('#bisnisInfo').textContent = alasan ? 'Belum bisa masuk otomatis: ' + alasan : 'Dari aplikasi Keuangan.';
+  });
   box.appendChild(wv);
 }
 
