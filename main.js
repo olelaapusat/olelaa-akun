@@ -658,6 +658,7 @@ function bukaWeb(jenis, url) {
   return true;
 }
 ipcMain.handle('keu:open', (e, url) => bukaWeb('keuangan', url));
+ipcMain.handle('app:versi', () => app.getVersion());
 ipcMain.handle('web:open', (e, jenis, url) => bukaWeb(jenis === 'gudang' ? 'gudang' : 'keuangan', url));
 // Cetak lewat aplikasi PDF Windows: PDF disimpan sementara lalu dibuka di aplikasi PDF bawaan (sama seperti unduh lalu cetak)
 ipcMain.handle('dok:buka-pdf', async (e, data, nama) => {

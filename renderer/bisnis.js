@@ -2,6 +2,7 @@
    (/ringkas/kesehatan) di dalam dashboard. Masuk otomatis dengan akun Mode tim (tiket sekali pakai)
    kalau Mode tim sudah satu database dengan Keuangan. */
 const BISNIS_DEFAULT = 'https://olelaa-gudang.netlify.app';
+let bisnisVersi = '';
 let bisnisBuka = (() => { try { return localStorage.getItem('bisnis-buka') === '1'; } catch { return false; } })();
 
 async function bisnisUrl() {
@@ -14,11 +15,20 @@ async function bisnisUrl() {
   return asal + '/ringkas/kesehatan';
 }
 
+function tulisInfo(wv) {
+  let alasan = ssoAlasan;
+  let jalur = ''; try { jalur = wv ? new URL(wv.getURL()).pathname : ''; } catch {}
+  if (!alasan && jalur === '/auth') alasan = 'tiket ditolak oleh aplikasi web. Pastikan fungsi tiket-masuk sama persis dengan file tiket-masuk.ts, lalu klik Muat ulang.';
+  $('#bisnisInfo').textContent = (alasan ? 'Belum bisa masuk otomatis: ' + alasan : 'Dari aplikasi Keuangan.') + (bisnisVersi ? ` (v${bisnisVersi})` : '');
+}
+
 async function isiBisnis(paksa) {
   const box = $('#bisnisIsi');
   let wv = box.querySelector('webview');
   if (wv && !paksa) return;
   const url = await masukOtomatis(await bisnisUrl());
+  if (!bisnisVersi) { try { bisnisVersi = await window.api.versi(); } catch {} }
+  tulisInfo(wv);
   if (wv) { wv.loadURL(url); return; }
   wv = document.createElement('webview');
   wv.setAttribute('partition', 'persist:web-keuangan');
@@ -28,12 +38,8 @@ async function isiBisnis(paksa) {
     if (e.errorCode === -3) return; // dibatalkan (pindah halaman)
     $('#bisnisInfo').textContent = 'Halaman tidak bisa dibuka. Cek internet, lalu klik Muat ulang.';
   });
-  wv.addEventListener('did-finish-load', () => {
-    let alasan = Team.tiketAlasan;
-    let jalur = ''; try { jalur = new URL(wv.getURL()).pathname; } catch {}
-    if (!alasan && jalur === '/auth') alasan = 'tiket ditolak oleh aplikasi web. Pastikan fungsi tiket-masuk sama persis dengan file tiket-masuk.ts, lalu klik Muat ulang.';
-    $('#bisnisInfo').textContent = alasan ? 'Belum bisa masuk otomatis: ' + alasan : 'Dari aplikasi Keuangan.';
-  });
+  wv.addEventListener('did-finish-load', () => tulisInfo(wv));
+  wv.addEventListener('did-navigate-in-page', () => tulisInfo(wv));
   box.appendChild(wv);
 }
 

@@ -539,11 +539,14 @@ const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { ret
    Hanya untuk alamat aplikasi sendiri; alamat lain dibuka apa adanya. */
 const WEB_SSO = ['https://olelaa-gudang.netlify.app'];
 let webCatatSendiri = false;
+let ssoAlasan = '';
 async function masukOtomatis(alamat) {
   let u; try { u = new URL(alamat); } catch { return alamat; }
-  if (!WEB_SSO.includes(u.origin) || !Team.connected) return alamat;
+  ssoAlasan = '';
+  if (!Team.connected) { ssoAlasan = 'Mode tim belum tersambung.'; return alamat; }
+  if (!WEB_SSO.includes(u.origin)) { ssoAlasan = `alamat ${u.origin} bukan aplikasi baru (olelaa-gudang.netlify.app).`; return alamat; }
   const t = await Team.tiket();
-  if (!t) return alamat;
+  if (!t) { ssoAlasan = Team.tiketAlasan || 'tiket tidak didapat.'; return alamat; }
   webCatatSendiri = true; // aplikasi web satu database: halaman yang dibuka dicatat oleh web itu sendiri
   const ke = (u.pathname || '/') + u.search;
   return `${u.origin}/masuk#t=${encodeURIComponent(t)}&ke=${encodeURIComponent(ke)}`;
