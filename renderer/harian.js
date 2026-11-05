@@ -22,6 +22,7 @@ const HJ_WEB = [
   { cocok: /pengeluaran|kas harian/i, label: 'Catat biaya', app: 'keuangan', jalur: '/keuangan/biaya' },
   { cocok: /laporan harian keuangan|cocokkan laporan/i, label: 'Buka Laporan Harian', app: 'keuangan', jalur: '/keuangan/harian' },
   { cocok: /omzet & laba|keuangan mingguan/i, label: 'Buka Laporan Bulanan', app: 'keuangan', jalur: '/keuangan/bulanan' },
+  { cocok: /barang operasional/i, label: 'Buka Barang Operasional', app: 'gudang', jalur: '/operasional' },
   { cocok: /utang|piutang|cicilan/i, label: 'Buka Utang Piutang', app: 'keuangan', jalur: '/keuangan/utang-piutang' },
   { cocok: /\bhpp\b/i, label: 'Buka Produk & HPP', app: 'keuangan', jalur: '/keuangan/produk' },
   { cocok: /absen fingerprint|impor absen/i, label: 'Impor absen', lokal: 'absen' },
