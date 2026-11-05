@@ -19,6 +19,7 @@ const HJ_WEB = [
   { cocok: /iklan|roas/i, label: 'Upload file iklan', app: 'keuangan', jalur: '/keuangan/biaya-iklan' },
   { cocok: /penghasilan|income|dana masuk/i, label: 'Import penghasilan', app: 'keuangan', jalur: '/keuangan/penghasilan' },
   { cocok: /harga minimal|cek harga/i, label: 'Buka Harga minimal', app: 'keuangan', jalur: '/keuangan' },
+  { cocok: /yang minus|laba setelah iklan/i, label: 'Buka Laba setelah iklan', app: 'keuangan', jalur: '/keuangan' },
   { cocok: /pengeluaran|kas harian/i, label: 'Catat biaya', app: 'keuangan', jalur: '/keuangan/biaya' },
   { cocok: /laporan harian keuangan|cocokkan laporan/i, label: 'Buka Laporan Harian', app: 'keuangan', jalur: '/keuangan/harian' },
   { cocok: /omzet & laba|keuangan mingguan/i, label: 'Buka Laporan Bulanan', app: 'keuangan', jalur: '/keuangan/bulanan' },
