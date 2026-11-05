@@ -598,13 +598,13 @@ ipcMain.handle('link:open', (e, url) => {
 const webWins = new Map(), webSesi = new Set();
 const WEB_JUDUL = { keuangan: 'OlelaaKeuangan', gudang: 'OlelaaGudang', drive: 'Google Drive' };
 const googleHost = (h) => /(^|\.)(google\.com|googleusercontent\.com|gstatic\.com)$/.test(h);
-function bukaWeb(jenis, url) {
+function bukaWeb(jenis, url, pindah = false) {
   let u; try { u = new URL(url); } catch { return false; }
   if (u.protocol !== 'https:' || !WEB_JUDUL[jenis]) return false;
   const ada = webWins.get(jenis);
   if (ada && !ada.isDestroyed()) {
     let asal = ''; try { asal = new URL(ada.webContents.getURL()).origin; } catch {}
-    if (jenis === 'drive' ? ada.webContents.getURL() !== u.href : asal !== u.origin) ada.loadURL(u.href);
+    if (pindah || (jenis === 'drive' ? ada.webContents.getURL() !== u.href : asal !== u.origin)) ada.loadURL(u.href);
     if (ada.isMinimized()) ada.restore(); ada.focus(); return true;
   }
   const w = new BrowserWindow({
@@ -661,7 +661,7 @@ function bukaWeb(jenis, url) {
 }
 ipcMain.handle('keu:open', (e, url) => bukaWeb('keuangan', url));
 ipcMain.handle('app:versi', () => app.getVersion());
-ipcMain.handle('web:open', (e, jenis, url) => bukaWeb(jenis === 'gudang' ? 'gudang' : 'keuangan', url));
+ipcMain.handle('web:open', (e, jenis, url, pindah) => bukaWeb(jenis === 'gudang' ? 'gudang' : 'keuangan', url, pindah === true));
 // Cetak lewat aplikasi PDF Windows: PDF disimpan sementara lalu dibuka di aplikasi PDF bawaan (sama seperti unduh lalu cetak)
 ipcMain.handle('dok:buka-pdf', async (e, data, nama) => {
   if (!dokWin || e.sender !== dokWin.webContents) return 'ditolak';

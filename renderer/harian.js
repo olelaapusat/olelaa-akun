@@ -13,6 +13,28 @@ const hjDiv = (s) => s?.divisi || 'Lainnya';
 const hjHariTeks = (h) => { const a = [...h].sort((x, y) => x - y).join(); return a === '1,2,3,4,5,6' ? 'Senin - Sabtu' : a === '1,2,3,4,5,6,7' ? 'Setiap hari' : h.length === 1 ? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'][h[0] - 1] : [...h].sort((x, y) => x - y).map((x) => HJ_HARI[x - 1]).join(', '); };
 const hjBox = () => $('#harian');
 
+/* Tugas yang dikerjakan di aplikasi Keuangan dapat tombol langsung ke halamannya (masuk otomatis). */
+const HJ_WEB = [
+  { cocok: /iklan|roas/i, label: 'Upload file iklan', jalur: '/keuangan/biaya-iklan' },
+  { cocok: /penghasilan|income/i, label: 'Import penghasilan', jalur: '/keuangan/penghasilan' },
+  { cocok: /harga minimal|cek harga/i, label: 'Buka Harga minimal', jalur: '/keuangan' }
+];
+function hjTombolWeb(s) {
+  const w = HJ_WEB.find((x) => x.cocok.test(s.judul || ''));
+  if (!w || !Team.canKeuangan || typeof masukOtomatis !== 'function') return null;
+  const b = node('button', 'primary sm', w.label); b.type = 'button';
+  b.title = 'Buka halaman ini di aplikasi Keuangan';
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      let asal = 'https://olelaa-gudang.netlify.app';
+      try { const u = await webUrl('keuangan'); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
+      await window.api.openWeb('keuangan', await masukOtomatis(asal + w.jalur), true);
+    } finally { b.disabled = false; }
+  };
+  return b;
+}
+
 function hjSopFor(staff, hariKe, all = HJ.data.sop) {
   return all.filter((s) => s.aktif && (s.staff_id ? s.staff_id === staff.user_id : s.divisi === hjDiv(staff)) && (s.hari || []).includes(hariKe))
     .sort((a, b) => (a.jam || '99').localeCompare(b.jam || '99') || a.urutan - b.urutan || a.judul.localeCompare(b.judul));
@@ -181,6 +203,7 @@ function hjSaya(box) {
         bt.onclick = () => { HJ.openSteps.has(s.id) ? HJ.openSteps.delete(s.id) : HJ.openSteps.add(s.id); hjRender(); };
         row.appendChild(bt);
       }
+      const wb = hjTombolWeb(s); if (wb) row.appendChild(wb);
       const nb = nlTombol(s); if (nb) row.appendChild(nb);
       const pb = typeof pgTombol === 'function' ? pgTombol(s) : null; if (pb) row.appendChild(pb);
       li.appendChild(row);

@@ -14,7 +14,7 @@ contextBridge.exposeInMainWorld('api', {
   onDokumen: (fn) => { ipcRenderer.on('dok-status', (e, d) => fn({ type: 'status', ...d })); ipcRenderer.on('dok-aksi', (e, d) => fn({ type: 'aksi', ...d })); },
   openLink: (url) => ipcRenderer.invoke('link:open', url),
   openKeuangan: (url) => ipcRenderer.invoke('keu:open', url),
-  openWeb: (jenis, url) => ipcRenderer.invoke('web:open', jenis, url),
+  openWeb: (jenis, url, pindah) => ipcRenderer.invoke('web:open', jenis, url, !!pindah),
   versi: () => ipcRenderer.invoke('app:versi'),
   onWeb: (cb) => { ipcRenderer.on('web-status', (e, v) => cb({ type: 'status', ...v })); ipcRenderer.on('web-aksi', (e, v) => cb({ type: 'aksi', ...v })); },
   onChat: (fn) => ipcRenderer.on('acc-chat', (e, d) => fn(d)),
