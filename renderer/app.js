@@ -537,15 +537,19 @@ const lsGet = (k) => { try { return localStorage.getItem(k) || ''; } catch { ret
 /* Gudang/Keuangan versi baru (satu database dengan Mode tim): buka lewat /masuk dengan tiket sekali pakai,
    jadi tidak perlu login lagi dan selalu masuk sebagai orang yang sedang memakai Olelaa Akun.
    Hanya untuk alamat aplikasi sendiri; alamat lain dibuka apa adanya. */
-const WEB_SSO = ['https://olelaa-gudang.netlify.app'];
+const WEB_ASAL = 'https://olelaa-gudang.vercel.app'; // pindah dari Netlify ke Vercel (Nov 2026)
+const WEB_SSO = [WEB_ASAL, 'https://olelaa-gudang.netlify.app'];
+// alamat lama Netlify yang masih tersimpan diarahkan ke alamat baru
+const webBaru = (u) => String(u || '').replace(/^https:\/\/olelaa-gudang\.(netlify\.app|pages\.dev)/i, WEB_ASAL);
 let webCatatSendiri = false;
 let ssoAlasan = '';
 let tiketAntre = Promise.resolve();
 async function masukOtomatis(alamat) {
+  alamat = webBaru(alamat);
   let u; try { u = new URL(alamat); } catch { return alamat; }
   ssoAlasan = '';
   if (!Team.connected) { ssoAlasan = 'Mode tim belum tersambung.'; return alamat; }
-  if (!WEB_SSO.includes(u.origin)) { ssoAlasan = `alamat ${u.origin} bukan aplikasi baru (olelaa-gudang.netlify.app).`; return alamat; }
+  if (!WEB_SSO.includes(u.origin)) { ssoAlasan = `alamat ${u.origin} bukan aplikasi baru (olelaa-gudang.vercel.app).`; return alamat; }
   // satu permintaan pada satu waktu: tiket baru membatalkan tiket sebelumnya
   const t = await (tiketAntre = tiketAntre.then(() => Team.tiket(), () => Team.tiket()));
   if (!t) { ssoAlasan = Team.tiketAlasan || 'tiket tidak didapat.'; return alamat; }
@@ -570,10 +574,10 @@ async function webUrl(jenis) {
     try {
       const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', c.kunci).maybeSingle();
       const u = data && typeof data.nilai === 'string' ? data.nilai : '';
-      if (u) { try { localStorage.setItem(c.lsKey, u); } catch {} return u; }
+      if (u) { try { localStorage.setItem(c.lsKey, webBaru(u)); } catch {} return webBaru(u); }
     } catch {}
   }
-  return lsGet(c.lsKey);
+  return webBaru(lsGet(c.lsKey));
 }
 async function bukaWebTombol(jenis) {
   const u = await webUrl(jenis);

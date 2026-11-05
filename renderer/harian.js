@@ -50,7 +50,7 @@ function hjTombolWeb(s) {
     if (w.lokal === 'dokumen') return $('#btnDokumen').click();
     b.disabled = true;
     try {
-      let asal = 'https://olelaa-gudang.netlify.app';
+      let asal = WEB_ASAL;
       try { const u = await webUrl(w.app); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
       await window.api.openWeb(w.app, await masukOtomatis(asal + w.jalur), true);
     } finally { b.disabled = false; }

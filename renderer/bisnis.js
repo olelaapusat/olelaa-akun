@@ -1,7 +1,7 @@
 /* Panel "Kesehatan Bisnis" di Kantor (khusus Owner): menampilkan halaman ringkas dari aplikasi Keuangan
    (/ringkas/kesehatan) di dalam dashboard. Masuk otomatis dengan akun Mode tim (tiket sekali pakai)
    kalau Mode tim sudah satu database dengan Keuangan. */
-const BISNIS_DEFAULT = 'https://olelaa-gudang.netlify.app';
+const BISNIS_DEFAULT = WEB_ASAL;
 let bisnisVersi = '';
 let bisnisBuka = (() => { try { return localStorage.getItem('bisnis-buka') === '1'; } catch { return false; } })();
 
