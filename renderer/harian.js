@@ -13,23 +13,41 @@ const hjDiv = (s) => s?.divisi || 'Lainnya';
 const hjHariTeks = (h) => { const a = [...h].sort((x, y) => x - y).join(); return a === '1,2,3,4,5,6' ? 'Senin - Sabtu' : a === '1,2,3,4,5,6,7' ? 'Setiap hari' : h.length === 1 ? ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'][h[0] - 1] : [...h].sort((x, y) => x - y).map((x) => HJ_HARI[x - 1]).join(', '); };
 const hjBox = () => $('#harian');
 
-/* Tugas yang dikerjakan di aplikasi Keuangan dapat tombol langsung ke halamannya (masuk otomatis). */
+/* Tugas yang dikerjakan di aplikasi lain dapat tombol langsung ke halamannya (Gudang/Keuangan masuk otomatis).
+   Urutan penting: yang pertama cocok yang dipakai. */
 const HJ_WEB = [
-  { cocok: /iklan|roas/i, label: 'Upload file iklan', jalur: '/keuangan/biaya-iklan' },
-  { cocok: /penghasilan|income/i, label: 'Import penghasilan', jalur: '/keuangan/penghasilan' },
-  { cocok: /harga minimal|cek harga/i, label: 'Buka Harga minimal', jalur: '/keuangan' }
+  { cocok: /iklan|roas/i, label: 'Upload file iklan', app: 'keuangan', jalur: '/keuangan/biaya-iklan' },
+  { cocok: /penghasilan|income|dana masuk/i, label: 'Import penghasilan', app: 'keuangan', jalur: '/keuangan/penghasilan' },
+  { cocok: /harga minimal|cek harga/i, label: 'Buka Harga minimal', app: 'keuangan', jalur: '/keuangan' },
+  { cocok: /pengeluaran|kas harian/i, label: 'Catat biaya', app: 'keuangan', jalur: '/keuangan/biaya' },
+  { cocok: /laporan harian keuangan|cocokkan laporan/i, label: 'Buka Laporan Harian', app: 'keuangan', jalur: '/keuangan/harian' },
+  { cocok: /omzet & laba|keuangan mingguan/i, label: 'Buka Laporan Bulanan', app: 'keuangan', jalur: '/keuangan/bulanan' },
+  { cocok: /absen fingerprint|impor absen/i, label: 'Impor absen', lokal: 'absen' },
+  { cocok: /surat jalan|invoice/i, label: 'Buka Surat jalan', lokal: 'dokumen' },
+  { cocok: /kode batch/i, label: 'Isi kode batch', app: 'gudang', jalur: '/pesanan/batch' },
+  { cocok: /retur/i, label: 'Scan retur', app: 'gudang', jalur: '/pesanan/scan' },
+  { cocok: /packing|ambil & periksa|serahkan paket|kurir/i, label: 'Scan pesanan', app: 'gudang', jalur: '/pesanan/scan' },
+  { cocok: /proses pesanan|cek pesanan|pesanan baru/i, label: 'Import pesanan ke Gudang', app: 'gudang', jalur: '/pesanan/import' },
+  { cocok: /barang datang|stok masuk/i, label: 'Scan stok masuk', app: 'gudang', jalur: '/scan' },
+  { cocok: /stok tipis|barang keluar|stock opname|stok opname|cek stok/i, label: 'Lihat stok motif', app: 'gudang', jalur: '/motif' }
 ];
 function hjTombolWeb(s) {
   const w = HJ_WEB.find((x) => x.cocok.test(s.judul || ''));
-  if (!w || !Team.canKeuangan || typeof masukOtomatis !== 'function') return null;
+  if (!w || typeof masukOtomatis !== 'function') return null;
+  const boleh = w.lokal === 'absen' ? Team.canAbsen
+    : w.lokal === 'dokumen' ? Team.canDokumen
+    : w.app === 'gudang' ? Team.canGudang : Team.canKeuangan;
+  if (!boleh) return null;
   const b = node('button', 'primary sm', w.label); b.type = 'button';
-  b.title = 'Buka halaman ini di aplikasi Keuangan';
+  b.title = w.lokal ? 'Buka langsung dari sini' : `Buka halaman ini di aplikasi ${w.app === 'gudang' ? 'Gudang' : 'Keuangan'}`;
   b.onclick = async () => {
+    if (w.lokal === 'absen') return fpPilihFile();
+    if (w.lokal === 'dokumen') return $('#btnDokumen').click();
     b.disabled = true;
     try {
       let asal = 'https://olelaa-gudang.netlify.app';
-      try { const u = await webUrl('keuangan'); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
-      await window.api.openWeb('keuangan', await masukOtomatis(asal + w.jalur), true);
+      try { const u = await webUrl(w.app); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
+      await window.api.openWeb(w.app, await masukOtomatis(asal + w.jalur), true);
     } finally { b.disabled = false; }
   };
   return b;
@@ -174,6 +192,7 @@ function hjSaya(box) {
   prog.appendChild(hjBar(list.length ? done / list.length * 100 : 0, done === list.length && list.length ? 'full' : ''));
   head.appendChild(prog);
   box.appendChild(head);
+  hjTargetTim(box);
 
   if (!list.length) {
     const e = node('div', 'empty');
@@ -238,6 +257,43 @@ function hjToast(m) {
   const box = hjBox(); let t = box.querySelector('.hj-toast');
   if (!t) { t = node('p', 'form-err hj-toast'); t.setAttribute('role', 'alert'); box.prepend(t); }
   t.textContent = m;
+}
+
+/* Target laba tim bulan ini (dari Keuangan > Bonus Target) + nilai jobdesk & bonus diri sendiri.
+   Staf hanya melihat PERSEN target, bukan angka rupiah laba. */
+const HJ_TIM = { data: undefined, at: 0, muat: false };
+async function hjMuatTim() {
+  if (HJ_TIM.muat || Date.now() - HJ_TIM.at < 60000) return;
+  HJ_TIM.muat = true;
+  try {
+    const { data, error } = await Team.rpc('progres_saya');
+    HJ_TIM.data = error ? null : data;
+  } catch { HJ_TIM.data = null; }
+  HJ_TIM.at = Date.now(); HJ_TIM.muat = false;
+  if (document.body.dataset.view === 'harian') hjRender();
+}
+function hjTargetTim(box) {
+  hjMuatTim();
+  const d = HJ_TIM.data;
+  if (!d || (!d.target_ada && !d.wajib)) return;
+  const card = node('div', 'hj-tim');
+  const sisa = Math.max(0, (d.hari_bulan || 0) - (d.hari_ke || 0) + 1);
+  if (d.target_ada) {
+    const p = Number(d.persen_target) || 0;
+    const r1 = node('div', 'hj-tim-row');
+    r1.appendChild(node('b', '', p >= 100 ? '🎉 Target tim bulan ini TERCAPAI' : `🎯 Target tim bulan ini: ${p.toLocaleString('id-ID')}%`));
+    r1.appendChild(node('span', 'team-sum', p >= 100 ? 'Bonus dasar aman. Lebihnya jadi bonus tambahan.' : `${sisa} hari lagi`));
+    card.appendChild(r1);
+    card.appendChild(hjBar(p, p >= 100 ? 'full' : p >= 70 ? '' : p >= 40 ? 'mid' : 'low'));
+  }
+  const nilai = d.nilai_diatur != null ? Number(d.nilai_diatur) : d.wajib ? Math.round(d.selesai / d.wajib * 100) : null;
+  const r2 = node('div', 'hj-tim-row');
+  r2.appendChild(node('span', '', nilai == null ? 'Nilai jobdesk bulan ini: belum ada tugas' : `Nilai jobdesk kamu bulan ini: ${nilai}%` + (d.nilai_diatur == null ? ` (${d.selesai}/${d.wajib} tugas)` : ' (diatur Owner)')));
+  if (d.ikut_bonus && d.target_ada) {
+    r2.appendChild(node('span', 'team-sum', `Bonus kamu kalau tercapai: ${hjRp(d.bonus_dasar)}` + (Number(d.persen_kelebihan) > 0 ? ' + bagian bonus tambahan (makin tinggi nilai jobdesk, makin besar)' : '')));
+  }
+  card.appendChild(r2);
+  box.appendChild(card);
 }
 
 function hjTargetSaya(box, me) {

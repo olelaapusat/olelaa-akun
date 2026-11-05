@@ -416,22 +416,24 @@ function nlGambarEditor(wrap, j, s, rows, info) {
       semua.onclick = () => { kurang.forEach((a) => rows.push({ ...a })); nlGambarEditor(wrap, j, s, rows); };
       bar.appendChild(semua);
     }
-    if (j.id === 'iklan') {
-      const ambil = node('button', 'ghost sm', 'Ambil dari Biaya Iklan (Keuangan)'); ambil.type = 'button';
-      ambil.title = 'Isi otomatis dari file iklan yang sudah di-upload di Keuangan > Biaya Iklan';
+    const sumber = NL_OTOMATIS[j.id];
+    if (sumber) {
+      const ambil = node('button', 'ghost sm', sumber.label); ambil.type = 'button';
+      ambil.title = sumber.title;
       ambil.onclick = async () => {
         ambil.disabled = true; ambil.textContent = 'Mengambil...';
-        const r = await nlAmbilIklan();
-        ambil.disabled = false; ambil.textContent = 'Ambil dari Biaya Iklan (Keuangan)';
+        const r = await sumber.ambil();
+        ambil.disabled = false; ambil.textContent = sumber.label;
         if (r.error) { err.textContent = r.error; err.hidden = false; return; }
         r.rows.forEach((x) => {
           const ada = rows.find((y) => nlKunci(y) === nlKunci(x));
-          if (ada) Object.assign(ada, { biaya: x.biaya, pesanan: x.pesanan, pendapatan: x.pendapatan });
+          const angka = Object.fromEntries(sumber.kolom.map((k) => [k, x[k]]));
+          if (ada) Object.assign(ada, angka);
           else rows.push(x);
         });
         // baris kosong bawaan dibuang supaya tabel rapi
         for (let i = rows.length - 1; i >= 0; i--) if (!nlIsi(j, rows[i]) && rows.length > 1) rows.splice(i, 1);
-        nlGambarEditor(wrap, j, s, rows, `Diisi dari Biaya Iklan tanggal ${r.tanggal}${r.kemarin ? ' (data hari ini belum di-upload, jadi pakai kemarin)' : ''}. Cek lagi sebelum simpan.`);
+        nlGambarEditor(wrap, j, s, rows, r.info + ' Cek lagi sebelum simpan.');
       };
       bar.appendChild(ambil);
     }
@@ -502,13 +504,51 @@ async function nlAmbilIklan() {
       x.biaya += Number(d.biaya) || 0; x.pesanan += Number(d.pesanan) || 0; x.pendapatan += Number(d.omzet_iklan) || 0;
       m.set(nlKunci(r), x);
     });
-    return { rows: [...m.values()].map((x) => ({ ...x, biaya: Math.round(x.biaya), pendapatan: Math.round(x.pendapatan) })), tanggal, kemarin };
+    return { rows: [...m.values()].map((x) => ({ ...x, biaya: Math.round(x.biaya), pendapatan: Math.round(x.pendapatan) })),
+      info: `Diisi dari Biaya Iklan tanggal ${tanggal}${kemarin ? ' (data hari ini belum di-upload, jadi pakai kemarin)' : ''}.` };
   } catch (e) {
     if (/fin_biaya_iklan|fin_accounts|does not exist|schema cache|relationship/i.test(e?.message || '')) return { error: 'Bisa dipakai setelah Mode tim pindah ke database Gudang/Keuangan.' };
     if (/permission|row-level/i.test(e?.message || '')) return { error: 'Hanya Owner/Admin Keuangan yang bisa mengambil data Biaya Iklan.' };
     return { error: Team.friendly(e) };
   }
 }
+
+/* ---------- Packing & kirim: ambil dari Pesanan Keluar di Gudang ---------- */
+async function nlAmbilKirim() {
+  const hari = hjTgl(new Date());
+  const awal = new Date(hari + 'T00:00:00+07:00').toISOString(), akhir = new Date(Date.parse(awal) + 86400000).toISOString();
+  const kolom = 'platform,account_id,akun:fin_accounts(name,platform)';
+  try {
+    const [kirim, tunggu] = await Promise.all([
+      Team.from('out_orders').select(kolom).gte('shipped_at', awal).lt('shipped_at', akhir).limit(5000),
+      Team.from('out_orders').select(kolom).eq('status', 'telah_diproses').limit(5000)
+    ]);
+    if (kirim.error) throw kirim.error;
+    if (tunggu.error) throw tunggu.error;
+    if (!kirim.data.length && !tunggu.data.length) return { error: 'Belum ada pesanan di Gudang hari ini (belum diimport atau belum discan).' };
+    const m = new Map();
+    const tambah = (o, k) => {
+      const plat = NL_PLAT_KEU[String(o.akun?.platform || o.platform || '').toLowerCase()] || o.akun?.platform || o.platform || 'Lainnya';
+      const r = { platform: plat, akun: String(o.akun?.name || '').slice(0, 40) };
+      const x = m.get(nlKunci(r)) || { ...r, harus: 0, terkirim: 0 };
+      x.harus++; if (k) x.terkirim++;
+      m.set(nlKunci(r), x);
+    };
+    kirim.data.forEach((o) => tambah(o, true));
+    tunggu.data.forEach((o) => tambah(o, false));
+    return { rows: [...m.values()], info: `Diisi dari Pesanan Keluar Gudang: ${kirim.data.length} sudah discan kirim hari ini, ${tunggu.data.length} masih menunggu. "Salah kirim / rusak" isi sendiri.` };
+  } catch (e) {
+    if (/permission|row-level/i.test(e?.message || '')) return { error: 'Akun ini belum punya akses Gudang.' };
+    if (/out_orders|does not exist|schema cache|relationship/i.test(e?.message || '')) return { error: 'Bisa dipakai setelah Mode tim pindah ke database Gudang/Keuangan.' };
+    return { error: Team.friendly(e) };
+  }
+}
+
+// tabel nilai yang angkanya bisa diambil otomatis dari aplikasi lain
+const NL_OTOMATIS = {
+  iklan: { label: 'Ambil dari Biaya Iklan (Keuangan)', title: 'Isi otomatis dari file iklan yang sudah di-upload di Keuangan > Biaya Iklan', ambil: () => nlAmbilIklan(), kolom: ['biaya', 'pesanan', 'pendapatan'] },
+  kirim: { label: 'Ambil dari Gudang', title: 'Isi otomatis dari pesanan yang sudah discan kirim di Gudang hari ini', ambil: () => nlAmbilKirim(), kolom: ['harus', 'terkirim'] }
+};
 
 /* ---------- ambil data dari link produk (kita & kompetitor) ---------- */
 NL.riset = { teks: '', teksK: '', grup: '', status: '', pratinjau: [], tokoK: '', toko: '', pilih: null, detail: false };
