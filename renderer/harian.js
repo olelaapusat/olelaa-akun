@@ -16,6 +16,8 @@ const hjBox = () => $('#harian');
 /* Tugas yang dikerjakan di aplikasi lain dapat tombol langsung ke halamannya (Gudang/Keuangan masuk otomatis).
    Urutan penting: yang pertama cocok yang dipakai. */
 const HJ_WEB = [
+  { cocok: /ajukan belanja|usulan belanja/i, label: 'Buka Saran Belanja Stok', app: 'gudang', jalur: '/belanja' },
+  { cocok: /notifikasi harga/i, label: 'Buka notifikasi harga', app: 'keuangan', jalur: '/notifikasi' },
   { cocok: /iklan|roas/i, label: 'Upload file iklan', app: 'keuangan', jalur: '/keuangan/biaya-iklan' },
   { cocok: /penghasilan|income|dana masuk/i, label: 'Import penghasilan', app: 'keuangan', jalur: '/keuangan/penghasilan' },
   { cocok: /harga minimal|cek harga/i, label: 'Buka Harga minimal', app: 'keuangan', jalur: '/keuangan' },
