@@ -156,6 +156,9 @@ function cleanUA() {
     .replace(/\s?olelaa-akun\/[\d.]+/i, '')
     .replace(/\s?Olelaa Akun\/[\d.]+/i, '');
 }
+// Service worker & worker (dipakai WhatsApp Web) TIDAK ikut session.setUserAgent, tapi memakai
+// userAgentFallback. Tanpa ini WhatsApp melihat "Electron/.." di worker lalu menyuruh "update Chrome".
+app.userAgentFallback = cleanUA();
 
 // Client hints (Sec-CH-UA) seperti Google Chrome asli. Tanpa ini sebagian situs (mis. WhatsApp Web)
 // melihat merek "Chromium" saja lalu menyuruh "update Google Chrome".
@@ -333,7 +336,7 @@ function openAccount(acc) {
   // WhatsApp Web: buang cache halaman lama sekali saja (halaman "update Chrome" bisa tersimpan di service worker).
   // Login WhatsApp tidak ikut terhapus.
   if (acc.platform === 'whatsapp') {
-    const tanda = path.join(app.getPath('userData'), 'wa-cache-v2-' + String(acc.id).replace(/[^\w-]/g, ''));
+    const tanda = path.join(app.getPath('userData'), 'wa-cache-v3-' + String(acc.id).replace(/[^\w-]/g, ''));
     if (!fs.existsSync(tanda)) {
       ses.clearStorageData({ origin: 'https://web.whatsapp.com', storages: ['serviceworkers', 'cachestorage'] }).catch(() => {}).finally(() => { try { fs.writeFileSync(tanda, '1'); } catch {} });
     }
@@ -369,6 +372,23 @@ function openAccount(acc) {
   });
   wc.on('did-start-loading', () => { failed = false; log(acc.id, 'memuat', 'Memuat halaman…'); });
   wc.on('did-stop-loading', () => { if (!failed) log(acc.id, 'aktif', 'Halaman siap'); });
+  // WhatsApp kadang menyimpan halaman "update Google Chrome" di cache service worker-nya.
+  // Kalau halaman itu muncul: buang cache WhatsApp (login tidak hilang) lalu muat ulang, sekali per buka.
+  if (acc.platform === 'whatsapp') {
+    let sudahDiperbaiki = false;
+    wc.on('did-stop-loading', async () => {
+      if (sudahDiperbaiki) return;
+      try {
+        const kena = await wc.executeJavaScript(`/Google Chrome \\d+\\+|perbarui google chrome|update google chrome/i.test(document.body ? document.body.innerText : '')`);
+        if (!kena) return;
+        sudahDiperbaiki = true;
+        log(acc.id, 'memuat', 'WhatsApp minta update Chrome: membersihkan cache WhatsApp lalu muat ulang…');
+        await ses.clearStorageData({ origin: 'https://web.whatsapp.com', storages: ['serviceworkers', 'cachestorage'] }).catch(() => {});
+        await ses.clearCache().catch(() => {});
+        if (!wc.isDestroyed()) wc.reloadIgnoringCache();
+      } catch { /* halaman berganti, abaikan */ }
+    });
+  }
   wc.on('did-navigate', (e, url) => {
     const host = url.startsWith('http') ? new URL(url).hostname : '';
     if (host) log(acc.id, 'memuat', 'Buka ' + host);

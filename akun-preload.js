@@ -22,6 +22,11 @@ const PATCH_UA = function () {
       toJSON: () => ({ brands, mobile: ua.mobile, platform: ua.platform })
     };
     Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => palsu, configurable: true });
+    // window.chrome di Google Chrome asli punya app / csi / loadTimes; di Electron kosong
+    const c = window.chrome || (window.chrome = {});
+    if (!c.app) c.app = { isInstalled: false, InstallState: { DISABLED: 'disabled', INSTALLED: 'installed', NOT_INSTALLED: 'not_installed' }, RunningState: { CANNOT_RUN: 'cannot_run', READY_TO_RUN: 'ready_to_run', RUNNING: 'running' }, getDetails: () => null, getIsInstalled: () => false };
+    if (!c.csi) c.csi = () => ({ onloadT: Date.now(), pageT: performance.now(), startE: Date.now(), tran: 15 });
+    if (!c.loadTimes) c.loadTimes = () => ({ commitLoadTime: Date.now() / 1000, connectionInfo: 'h2', finishDocumentLoadTime: 0, finishLoadTime: 0, firstPaintAfterLoadTime: 0, firstPaintTime: 0, navigationType: 'Other', npnNegotiatedProtocol: 'h2', requestTime: Date.now() / 1000, startLoadTime: Date.now() / 1000, wasAlternateProtocolAvailable: false, wasFetchedViaSpdy: true, wasNpnNegotiated: true });
   } catch (e) { /* biarkan apa adanya */ }
 };
 try {
