@@ -31,6 +31,7 @@ const PATCH_UA = function () {
 };
 try {
   if (!/(^|\.)whatsapp\.com$/i.test(location.hostname)) throw 0;   // hanya WhatsApp Web
+  if (ipcRenderer.sendSync('wa:mode') !== 'chrome') throw 0;       // cara tampil "polos": tidak diubah
   if (contextBridge.executeInMainWorld) contextBridge.executeInMainWorld({ func: PATCH_UA });
   else webFrame.executeJavaScript('(' + PATCH_UA.toString() + ')()');
 } catch (e) { /* abaikan */ }

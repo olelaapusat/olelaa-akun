@@ -151,10 +151,11 @@ function perangkatId() {
 
 // User agent Chrome biasa, tanpa jejak "Electron" supaya marketplace tidak menolak.
 function cleanUA() {
+  // Electron menambah "Electron/44.x" dan nama aplikasi tanpa spasi ("OlelaaAkun/1.40.x"). Dua-duanya dibuang
+  // supaya persis seperti Google Chrome: "... (KHTML, like Gecko) Chrome/152... Safari/537.36".
   return app.userAgentFallback
     .replace(/\s?Electron\/[\d.]+/, '')
-    .replace(/\s?olelaa-akun\/[\d.]+/i, '')
-    .replace(/\s?Olelaa Akun\/[\d.]+/i, '');
+    .replace(/\(KHTML, like Gecko\)(?: [^\s/]+\/[\d.]+)*? Chrome\//, '(KHTML, like Gecko) Chrome/');
 }
 // Service worker & worker (dipakai WhatsApp Web) TIDAK ikut session.setUserAgent, tapi memakai
 // userAgentFallback. Tanpa ini WhatsApp melihat "Electron/.." di worker lalu menyuruh "update Chrome".
@@ -162,12 +163,21 @@ app.userAgentFallback = cleanUA();
 
 // Client hints (Sec-CH-UA) seperti Google Chrome asli. Tanpa ini sebagian situs (mis. WhatsApp Web)
 // melihat merek "Chromium" saja lalu menyuruh "update Google Chrome".
+// WhatsApp punya dua cara tampil: "polos" (merek Chromium apa adanya, seperti browser bawaan Claude yang
+// terbukti bisa membuka WhatsApp) dan "chrome" (ditambah merek Google Chrome). Yang dipakai per akun disimpan
+// di wa-mode.json; kalau WhatsApp menolak, aplikasi mencoba cara yang lain sendiri.
+const waModeSes = new WeakMap();   // session -> id akun
+const waMode = (accId) => (readJSON('wa-mode.json', {})[accId] === 'chrome' ? 'chrome' : 'polos');
+function setWaMode(accId, mode) { const m = readJSON('wa-mode.json', {}); m[accId] = mode; writeJSON('wa-mode.json', m); }
+ipcMain.on('wa:mode', (e) => { const id = waModeSes.get(e.sender.session); e.returnValue = id ? waMode(id) : 'polos'; });
 const chDijaga = new WeakSet();
 function jagaClientHints(ses) {
   if (chDijaga.has(ses)) return;
   chDijaga.add(ses);
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     const h = d.requestHeaders;
+    const id = waModeSes.get(ses);
+    if (id && waMode(id) !== 'chrome') return cb({ requestHeaders: h });
     // tambahkan merek Google Chrome di depan daftar asli (urutannya sama dengan navigator.userAgentData di akun-preload.js)
     for (const k of Object.keys(h)) {
       const l = k.toLowerCase();
@@ -330,7 +340,7 @@ function openAccount(acc) {
   ses.setUserAgent(cleanUA());
   jagaSesi(ses);
   // hanya WhatsApp yang menolak merek "Chromium"; situs lain (TikTok Seller dll.) dibiarkan apa adanya
-  if (acc.platform === 'whatsapp') jagaClientHints(ses);
+  if (acc.platform === 'whatsapp') { waModeSes.set(ses, acc.id); jagaClientHints(ses); }
   sessions.set(ses.storagePath, acc.id);
   jagaUnduhan(ses, acc);
   // WhatsApp Web: buang cache halaman lama sekali saja (halaman "update Chrome" bisa tersimpan di service worker).
@@ -372,20 +382,29 @@ function openAccount(acc) {
   });
   wc.on('did-start-loading', () => { failed = false; log(acc.id, 'memuat', 'Memuat halaman…'); });
   wc.on('did-stop-loading', () => { if (!failed) log(acc.id, 'aktif', 'Halaman siap'); });
-  // WhatsApp kadang menyimpan halaman "update Google Chrome" di cache service worker-nya.
-  // Kalau halaman itu muncul: buang cache WhatsApp (login tidak hilang) lalu muat ulang, sekali per buka.
+  // WhatsApp kadang menolak ("WhatsApp dapat digunakan di Google Chrome 100+") dan menyimpan halaman itu di cache.
+  // Langkah otomatis, sekali per buka: 1) buang cache WhatsApp + muat ulang, 2) ganti cara tampil (polos <-> chrome)
+  // + muat ulang, 3) catat data browser di aktivitas akun supaya bisa diperiksa. Login WhatsApp tidak hilang.
   if (acc.platform === 'whatsapp') {
-    let sudahDiperbaiki = false;
+    let langkah = 0;
     wc.on('did-stop-loading', async () => {
-      if (sudahDiperbaiki) return;
+      if (langkah >= 3) return;
       try {
         const kena = await wc.executeJavaScript(`/Google Chrome \\d+\\+|perbarui google chrome|update google chrome/i.test(document.body ? document.body.innerText : '')`);
-        if (!kena) return;
-        sudahDiperbaiki = true;
-        log(acc.id, 'memuat', 'WhatsApp minta update Chrome: membersihkan cache WhatsApp lalu muat ulang…');
+        if (!kena) { if (langkah > 0) log(acc.id, 'aktif', `WhatsApp terbuka normal (cara tampil: ${waMode(acc.id)})`); langkah = 3; return; }
+        langkah++;
+        if (langkah === 3) {
+          const info = await wc.executeJavaScript(`JSON.stringify({ua: navigator.userAgent, brands: navigator.userAgentData && navigator.userAgentData.brands})`).catch(() => '');
+          log(acc.id, 'error', `WhatsApp masih menolak. Kirim foto ini ke admin: ${info}`);
+          return;
+        }
+        if (langkah === 2) setWaMode(acc.id, waMode(acc.id) === 'chrome' ? 'polos' : 'chrome');
+        log(acc.id, 'memuat', langkah === 1 ? 'WhatsApp minta update Chrome: membersihkan cache WhatsApp lalu muat ulang…' : `Masih ditolak: mencoba cara tampil "${waMode(acc.id)}"…`);
         await ses.clearStorageData({ origin: 'https://web.whatsapp.com', storages: ['serviceworkers', 'cachestorage'] }).catch(() => {});
         await ses.clearCache().catch(() => {});
-        if (!wc.isDestroyed()) wc.reloadIgnoringCache();
+        if (wc.isDestroyed()) return;
+        // cara tampil "chrome" dipasang lewat preload: perlu muat ulang penuh
+        wc.reloadIgnoringCache();
       } catch { /* halaman berganti, abaikan */ }
     });
   }
