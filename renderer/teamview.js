@@ -412,6 +412,7 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     if (uidLalu && uidLalu !== uidKini) { location.reload(); return; }
     await akunUntukPengguna();
     paintTimButton();
+    if (typeof kpAkses === 'function') kpAkses();
     const kar = Team.connected ? Team.profile?.karakter || null : null;
     if (kar !== lastKar) { lastKar = kar; if (typeof render === 'function') render(); }
     paintDuty();

@@ -28,6 +28,7 @@ const HJ_WEB = [
   { cocok: /barang operasional|solasi|plastik packing/i, label: 'Buka Barang Operasional', app: 'gudang', jalur: '/operasional' },
   { cocok: /utang|piutang|cicilan/i, label: 'Buka Utang Piutang', app: 'keuangan', jalur: '/keuangan/utang-piutang' },
   { cocok: /\bhpp\b/i, label: 'Buka Produk & HPP', app: 'keuangan', jalur: '/keuangan/produk' },
+  { cocok: /data kompetitor/i, label: 'Buka Data Kompetitor', lokal: 'kompetitor' },
   { cocok: /absen fingerprint|impor absen/i, label: 'Impor absen', lokal: 'absen' },
   { cocok: /paket sudah keluar/i, label: 'Lihat Pesanan Keluar', app: 'gudang', jalur: '/pesanan' },
   { cocok: /surat jalan|invoice/i, label: 'Buka Surat jalan', lokal: 'dokumen' },
@@ -41,7 +42,7 @@ const HJ_WEB = [
 function hjTombolWeb(s) {
   const w = HJ_WEB.find((x) => x.cocok.test(s.judul || ''));
   if (!w || typeof masukOtomatis !== 'function') return null;
-  const boleh = w.lokal === 'absen' ? Team.canAbsen
+  const boleh = w.lokal === 'kompetitor' ? (typeof KP === 'object' && KP.boleh) : w.lokal === 'absen' ? Team.canAbsen
     : w.lokal === 'dokumen' ? Team.canDokumen
     : w.app === 'gudang' ? Team.canGudang : Team.canKeuangan;
   if (!boleh) return null;
@@ -49,6 +50,7 @@ function hjTombolWeb(s) {
   b.title = w.lokal ? 'Buka langsung dari sini' : `Buka halaman ini di aplikasi ${w.app === 'gudang' ? 'Gudang' : 'Keuangan'}`;
   b.onclick = async () => {
     if (w.lokal === 'absen') return fpPilihFile();
+    if (w.lokal === 'kompetitor') { KP.tab = /tiktok/i.test(s.judul) ? 'tiktok' : 'shopee'; applyView('kompetitor'); return kpLoad(true); }
     if (w.lokal === 'dokumen') return $('#btnDokumen').click();
     b.disabled = true;
     try {
