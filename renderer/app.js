@@ -120,6 +120,29 @@ async function nonaktifkanAkunDiServer(id) {
   if (!Team.connected) return;
   try { await Team.from('oa_akun').update({ aktif: false }).eq('id', id); } catch {}
 }
+/* Setelah pindah database, id staf berubah: akun di laptop ini yang masih tercatat atas id dari
+   database lama ditanyakan ke orang yang login ("ini milikmu?"), lalu ikut pindah ke id barunya. */
+async function klaimAkunDatabaseLama(u) {
+  const calon = semuaAkun.filter((a) => a.rumah === perangkat && a.pemilik && a.pemilik !== u);
+  const ids = [...new Set(calon.map((a) => a.pemilik))];
+  if (!ids.length) return;
+  let lama = [];
+  try {
+    const { data, error } = await Team.rpc('oa_id_tidak_dikenal', { _ids: ids });
+    if (error) return;   // fungsi belum dipasang di database: lewati
+    lama = data || [];
+  } catch { return; }
+  const nama = Team.profile?.nama || 'akun ini';
+  for (const idLama of lama) {
+    const kunci = `tolak-klaim-lama:${u}:${idLama}`;
+    try { if (localStorage.getItem(kunci) === '1') continue; } catch {}
+    const grup = calon.filter((a) => a.pemilik === idLama);
+    const daftar = grup.slice(0, 12).map((a) => `• ${a.name}`).join('\n') + (grup.length > 12 ? `\n• dan ${grup.length - 12} lainnya` : '');
+    const milikSaya = confirm(`Akun ini dari aplikasi sebelum pindah database:\n${daftar}\n\nApakah ini akun milik ${nama}?\n\nOK = ya, milik saya (akun muncul lagi, tidak perlu login ulang).\nBatal = milik orang lain di laptop ini.`);
+    if (milikSaya) grup.forEach((a) => { a.pemilik = u; });
+    else { try { localStorage.setItem(kunci, '1'); } catch {} }
+  }
+}
 async function akunUntukPengguna() {
   const u = Team.connected && Team.uid ? Team.uid : '';
   if (akunSiapUntuk === u) return;
@@ -142,6 +165,7 @@ async function akunUntukPengguna() {
     if (milikSaya) tanpaPemilik.forEach((a) => { a.pemilik = u; });
     else { try { localStorage.setItem('tolak-klaim:' + u, '1'); } catch {} }
   }
+  await klaimAkunDatabaseLama(u);
   try {
     const { data, error } = await Team.from('oa_akun').select('id,data,rumah,aktif').eq('staff_id', u);
     if (!error) {

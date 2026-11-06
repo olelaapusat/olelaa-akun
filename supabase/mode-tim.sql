@@ -1172,6 +1172,21 @@ begin
 end $v19$;
 
 -- =====================================================================
+-- v20. AKUN LAPTOP DARI DATABASE LAMA
+-- Setelah pindah database, id akun staf berubah. Akun marketplace yang tersimpan di laptop masih
+-- tercatat atas id lama, jadi tersembunyi. Fungsi ini memberi tahu id mana yang tidak ada di database
+-- ini (= id dari database lama), supaya aplikasi bisa menanyakan "ini akun milikmu?" lalu memindahkannya.
+-- Hanya mengembalikan id yang dikirim aplikasi; tidak membuka data siapa pun.
+-- =====================================================================
+create or replace function public.oa_id_tidak_dikenal(_ids uuid[]) returns uuid[]
+language sql stable security definer set search_path = public, auth as $$
+  select coalesce(array_agg(i), '{}') from unnest(_ids) i
+   where auth.uid() is not null and not exists (select 1 from auth.users u where u.id = i);
+$$;
+revoke all on function public.oa_id_tidak_dikenal(uuid[]) from public, anon;
+grant execute on function public.oa_id_tidak_dikenal(uuid[]) to authenticated;
+
+-- =====================================================================
 -- 9. JADIKAN DIRI SENDIRI OWNER
 -- Setelah Mas login sekali di Olelaa Akun (Mode tim), jalankan HANYA baris ini:
 --
