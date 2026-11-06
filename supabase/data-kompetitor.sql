@@ -3,6 +3,7 @@
 -- Admin mengisi produk Shopee & iklan TikTok kompetitor (data publik). Laporan mingguan dihitung di aplikasi.
 -- Boleh membuka: Owner/Ketua + staff yang diberi akses (tabel oa_kp_akses, diatur Owner di tab Akses).
 -- Staff boleh menambah & membetulkan data 7 hari terakhir. Menghapus data hanya Owner/Ketua.
+-- Penerima info terbaru (terima_info) dapat pemberitahuan di Olelaa Akun setiap ada data baru.
 -- Aman dijalankan berkali-kali.
 -- =====================================================================
 create table if not exists public.oa_kp_akses (
@@ -10,6 +11,8 @@ create table if not exists public.oa_kp_akses (
   ditambah_oleh uuid references public.oa_staff(user_id) on delete set null,
   created_at    timestamptz not null default now()
 );
+-- penerima "info kompetitor terbaru" (pemberitahuan di Olelaa Akun setiap ada data baru)
+alter table public.oa_kp_akses add column if not exists terima_info boolean not null default false;
 
 create or replace function public.oa_kp_boleh() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -71,9 +74,11 @@ alter table public.oa_kp_tiktok enable row level security;
 drop policy if exists oa_kpa_baca  on public.oa_kp_akses;
 drop policy if exists oa_kpa_tulis on public.oa_kp_akses;
 drop policy if exists oa_kpa_hapus on public.oa_kp_akses;
+drop policy if exists oa_kpa_ubah  on public.oa_kp_akses;
 create policy oa_kpa_baca  on public.oa_kp_akses for select to authenticated using (staff_id = auth.uid() or public.oa_is_manager());
 create policy oa_kpa_tulis on public.oa_kp_akses for insert to authenticated with check (public.oa_is_manager());
 create policy oa_kpa_hapus on public.oa_kp_akses for delete to authenticated using (public.oa_is_manager());
+create policy oa_kpa_ubah  on public.oa_kp_akses for update to authenticated using (public.oa_is_manager()) with check (public.oa_is_manager());
 
 do $$
 declare t text;
@@ -98,8 +103,10 @@ insert into public.oa_kp_akses (staff_id)
 select user_id from public.oa_staff
  where (nama ilike 'olela%' or nama ilike 'dilla%' or nama ilike 'cici%') and coalesce(peran, '') not in ('owner', 'ketua')
 on conflict (staff_id) do nothing;
+-- Dillah menerima info terbaru (pengisi: Olela)
+update public.oa_kp_akses a set terima_info = true from public.oa_staff o where o.user_id = a.staff_id and o.nama ilike 'dilla%';
 
--- tugas mingguan (Senin) di Tugas harian: tombol "Buka Data Kompetitor" langsung ke tab isian
+-- tugas mingguan (Senin) di Tugas harian: Shopee & TikTok dipegang Olela: tombol "Buka Data Kompetitor" langsung ke tab isian
 do $$
 declare
   own uuid; ola uuid; odiv text; dil uuid; ddiv text; cic uuid; cdiv text;
@@ -113,8 +120,8 @@ begin
   select user_id, divisi into dil, ddiv from public.oa_staff where nama ilike 'dilla%' order by created_at limit 1;
   select user_id, divisi into cic, cdiv from public.oa_staff where nama ilike 'cici%' order by created_at limit 1;
   if ola is null then raise notice 'Olela tidak ditemukan di Mode tim: tugas Shopee ke Cici (cadangan)'; ola := cic; odiv := cdiv; end if;
-  if dil is null then raise notice 'Dillah tidak ditemukan di Mode tim: tugas TikTok ke Cici (cadangan)'; dil := cic; ddiv := cdiv; end if;
-  if ola is null or dil is null then raise notice 'Olela/Dillah/Cici belum terdaftar di Mode tim: tugas dilewati'; return; end if;
+  dil := ola; ddiv := odiv;   -- dua tugas dipegang Olela; Dillah menerima info terbaru
+  if ola is null then raise notice 'Olela/Cici belum terdaftar di Mode tim: tugas dilewati'; return; end if;
 
   -- versi lama (isi CSV di laptop) dinonaktifkan, tidak dihapus
   update public.oa_sop set aktif = false, updated_at = now() where judul in ('Isi shopee_isi.csv mingguan', 'Isi tiktok_isi.csv mingguan');
@@ -138,9 +145,9 @@ Catat di sini: "Shopee [tanggal]: X produk, 0 baris salah".$t$ || aturan
    where judul = t_s and staff_id = ola;
 
   insert into public.oa_sop (divisi, staff_id, judul, jam, hari, langkah, urutan, dibuat_oleh)
-  select coalesce(ddiv, 'Konten'), dil, t_t, 'paling lambat 16.00', '{1}', '', 7, own
+  select coalesce(ddiv, 'Admin'), dil, t_t, 'paling lambat 16.00', '{1}', '', 7, own
   where not exists (select 1 from public.oa_sop where judul = t_t and staff_id = dil);
-  update public.oa_sop set aktif = true, jam = 'paling lambat 16.00', hari = '{1}', updated_at = now(), langkah = $t$Pelaksana: Dillah. Cadangan: Cici (kalau Dillah tidak masuk).
+  update public.oa_sop set aktif = true, jam = 'paling lambat 16.00', hari = '{1}', updated_at = now(), langkah = $t$Pelaksana: Olela. Cadangan: Cici (kalau Olela tidak masuk). Setelah disimpan, Dillah otomatis dapat pemberitahuan info terbaru untuk ide konten.
 1. Klik "Buka Data Kompetitor" (atau tab Kompetitor di atas), lalu Isi TikTok.
 2. Isi minimal 5-10 iklan/konten kompetitor yang relevan (wallpaper, wallfoam, wallpanel, list foam) dari FYP atau TikTok Creative Center minggu ini.
    - Link video: salin link videonya (harus link tiktok.com).
@@ -154,7 +161,7 @@ Catat di sini: "TikTok [tanggal]: X iklan, 0 baris salah".$t$ || aturan
 end $$;
 
 -- cek hasil
-select o.nama, 'akses Data Kompetitor' as apa from public.oa_kp_akses a join public.oa_staff o on o.user_id = a.staff_id
+select o.nama, 'akses Data Kompetitor' || case when a.terima_info then ' + terima info terbaru' else '' end as apa from public.oa_kp_akses a join public.oa_staff o on o.user_id = a.staff_id
 union all
 select o.nama, s.judul || ' (' || s.jam || ')' from public.oa_sop s join public.oa_staff o on o.user_id = s.staff_id
  where s.aktif and s.judul like 'Isi data kompetitor%';

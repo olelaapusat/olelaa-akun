@@ -6,7 +6,7 @@
   - Yang boleh membuka: Owner/Ketua + staff yang diberi akses Owner (tab Akses). Staff tidak bisa menghapus data.
   Data hanya dari tampilan publik Shopee/TikTok. Tidak ada data pembeli.
 */
-const KP = { boleh: false, cek: false, data: null, loading: false, at: 0, tab: 'laporan', minggu: null, edit: null, tempel: null };
+const KP = { boleh: false, terima: false, cek: false, data: null, loading: false, at: 0, tab: 'laporan', minggu: null, edit: null, tempel: null };
 const KP_KEYWORD = ['wallpaper dinding 10 meter', 'wallpaper sticker dinding motif kayu', 'wallfoam 3d', 'wallpanel pvc dinding', 'list foam dinding'];
 const KP_TIPE = { iklan: 'Iklan', flash_sale: 'Flash sale', organik: 'Organik' };
 const KP_TIPE_ALIAS = { iklan: 'iklan', ads: 'iklan', ad: 'iklan', sponsor: 'iklan', bersponsor: 'iklan', 'flash sale': 'flash_sale', flash_sale: 'flash_sale',
@@ -125,16 +125,17 @@ function kpBarisDariTeks(teks, kolom) {
 /* ---------- akses & muat data ---------- */
 async function kpAkses() {
   const btn = $('#viewKompetitor');
+  KP.terima = false;
   if (!Team.connected) { KP.boleh = false; KP.cek = false; KP.data = null; }
-  else if (Team.isManager) KP.boleh = true;
   else {
-    const { data, error } = await Team.from('oa_kp_akses').select('staff_id').eq('staff_id', Team.uid).maybeSingle();
-    KP.boleh = !error && !!data;
+    const { data, error } = await Team.from('oa_kp_akses').select('staff_id,terima_info').eq('staff_id', Team.uid).maybeSingle();
+    KP.boleh = Team.isManager || (!error && !!data);
+    KP.terima = !error && !!data?.terima_info;
   }
   KP.cek = true;
   if (btn) btn.hidden = !KP.boleh;
   if (!KP.boleh && document.body.dataset.view === 'kompetitor') applyView('harian');
-  if (document.body.dataset.view === 'kompetitor') kpLoad(true);
+  if (document.body.dataset.view === 'kompetitor' || KP.terima) kpLoad(true);
 }
 
 async function kpLoad(force) {
@@ -155,6 +156,47 @@ async function kpLoad(force) {
   } catch (e) { KP.data = { error: e.message }; }
   KP.loading = false; KP.at = Date.now();
   kpRender();
+  kpCekInfo();
+}
+
+/* ---------- info terbaru untuk penerima (mis. Dillah): muncul di bar pengingat + notifikasi Windows ---------- */
+const kpKunciLihat = () => 'kp-lihat-' + Team.uid;
+function kpInfoSaya() {
+  if (!KP.terima || !KP.data || KP.data.error) return [];
+  let lihat = ''; try { lihat = localStorage.getItem(kpKunciLihat()) || ''; } catch {}
+  const baru = (rows) => rows.filter((r) => r.dibuat_oleh !== Team.uid && String(r.created_at) > lihat);
+  const s = baru(KP.data.shopee), t = baru(KP.data.tiktok);
+  if (!s.length && !t.length) return [];
+  const daftar = kpDaftarMinggu(), ini = daftar[0], lalu = daftar[1];
+  const perub = ini && lalu ? kpPerubahan(ini, lalu) : [];
+  const iklan = ini ? kpIklanBaru(ini).length : 0;
+  const bagian = [];
+  const turun = perub.filter((x) => x.jenis === 'harga turun').length, pb = perub.filter((x) => x.jenis === 'produk baru').length;
+  if (turun) bagian.push(`${turun} harga turun`);
+  if (pb) bagian.push(`${pb} produk baru`);
+  if (iklan) bagian.push(`${iklan} iklan TikTok baru`);
+  const akhir = [...s, ...t].map((r) => String(r.created_at)).sort().pop();
+  return [{ id: 'kpinfo:' + akhir, lvl: 'sekarang', jenis: 'Info kompetitor', judul: 'Ada info kompetitor terbaru',
+    ket: `Masuk ${s.length ? s.length + ' produk Shopee' : ''}${s.length && t.length ? ' & ' : ''}${t.length ? t.length + ' iklan TikTok' : ''}.` +
+      `${bagian.length ? ' Minggu ini: ' + bagian.join(', ') + '.' : ''} Buka laporan & rekomendasi untuk ide konten.`, akhir }];
+}
+function kpTandaiDilihat() {
+  if (!KP.terima || !KP.data || KP.data.error) return;
+  const akhir = [...KP.data.shopee, ...KP.data.tiktok].map((r) => String(r.created_at)).sort().pop();
+  if (!akhir) return;
+  try { localStorage.setItem(kpKunciLihat(), akhir); } catch {}
+  if (typeof pwPaint === 'function') setTimeout(pwPaint, 0);
+}
+function kpCekInfo() {
+  if (typeof pwPaint === 'function') pwPaint();
+  const [i] = kpInfoSaya(); if (!i) return;
+  let sudah = ''; try { sudah = localStorage.getItem('kp-notif-' + Team.uid) || ''; } catch {}
+  if (sudah >= i.akhir || typeof Notification === 'undefined') return;
+  try { localStorage.setItem('kp-notif-' + Team.uid, i.akhir); } catch {}
+  try {
+    const n = new Notification('Olelaa Akun: info kompetitor terbaru', { body: i.ket });
+    n.onclick = () => { window.api?.fokus?.(); KP.tab = 'laporan'; applyView('kompetitor'); try { localStorage.setItem('tampilan', 'kompetitor'); } catch {} kpLoad(true); };
+  } catch {}
 }
 
 function kpToast(m, ok) {
@@ -309,6 +351,7 @@ function kpDaftar(box, judul, pasangan, fmt = (v) => v) {
 }
 
 function kpLaporan(box) {
+  kpTandaiDilihat();
   const daftar = kpDaftarMinggu();
   if (!daftar.length) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada data</b>Mulai dari tab Isi Shopee dan Isi TikTok. Laporan muncul otomatis.'; return; }
   if (!daftar.includes(KP.minggu)) KP.minggu = daftar[0];
@@ -522,8 +565,9 @@ async function kpHapus(jenis, r) {
 /* ---------- akses (Owner/Ketua) ---------- */
 function kpAksesTab(box) {
   box.appendChild(node('h2', 'kp-h', 'Siapa yang boleh mengisi & melihat Data Kompetitor'));
-  box.appendChild(node('p', 'team-sum', 'Yang diberi akses bisa mengisi data, mengubah isiannya sendiri selama 7 hari, dan melihat laporan & rekomendasi. Tidak bisa menghapus data. Owner & Ketua selalu punya akses.'));
+  box.appendChild(node('p', 'team-sum', 'Yang diberi akses bisa mengisi data, membetulkan data 7 hari terakhir, dan melihat laporan & rekomendasi. Tidak bisa menghapus data. Owner & Ketua selalu punya akses. "Kirim info terbaru": orang ini dapat pemberitahuan setiap ada data kompetitor baru.'));
   const punya = new Set((KP.data.akses || []).map((a) => a.staff_id));
+  const terima = new Set((KP.data.akses || []).filter((a) => a.terima_info).map((a) => a.staff_id));
   const ul = node('ul', 'hj-list');
   [...Team.staff.values()].filter((s) => s.peran !== 'owner' && s.peran !== 'ketua').sort((a, b) => String(a.nama).localeCompare(String(b.nama))).forEach((s) => {
     const li = node('li', 'hj-item'), row = node('div', 'hj-row');
@@ -537,11 +581,22 @@ function kpAksesTab(box) {
       if (error) { cb.checked = !cb.checked; return kpErr(error); }
       kpToast(cb.checked ? `${s.nama} sekarang punya akses.` : `Akses ${s.nama} dicabut (data isiannya tetap ada).`, true); kpLoad(true);
     };
-    row.append(cb, lb); li.appendChild(row); ul.appendChild(li);
+    const ti = node('label', 'label inline kp-terima'); const tc = node('input'); tc.type = 'checkbox'; tc.checked = terima.has(s.user_id); tc.disabled = !punya.has(s.user_id);
+    ti.append(tc, 'Kirim info terbaru');
+    tc.onchange = async () => {
+      tc.disabled = true;
+      const { error } = await Team.from('oa_kp_akses').update({ terima_info: tc.checked }).eq('staff_id', s.user_id);
+      tc.disabled = false;
+      if (error) { tc.checked = !tc.checked; return kpErr(error); }
+      kpToast(tc.checked ? `${s.nama} akan dapat pemberitahuan info kompetitor terbaru.` : `${s.nama} tidak lagi dapat pemberitahuan.`, true); kpLoad(true);
+    };
+    row.append(cb, lb, ti); li.appendChild(row); ul.appendChild(li);
   });
   box.appendChild(ul);
 }
 
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('[data-v="kompetitor"]')) kpLoad(true); });
 setInterval(() => { if (Team.connected && KP.boleh && document.body.dataset.view === 'kompetitor' && KP.tab === 'laporan' && !document.querySelector('#kompetitor :focus')) kpLoad(); }, 120000);
+// penerima info: cek data baru setiap 10 menit walaupun tab Kompetitor tidak dibuka
+setInterval(() => { if (Team.connected && KP.terima && !document.querySelector('#kompetitor :focus')) kpLoad(true); }, 600000);
 if (document.body.dataset.view === 'kompetitor') setTimeout(() => kpRender(), 1500);

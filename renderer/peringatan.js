@@ -15,11 +15,13 @@ function pwBuka(view, sub) {
   if (view === 'harian') hjLoad(true);
   if (view === 'konten' && sub) { const b = document.querySelector(`#kSeg [data-k="${sub}"]`); if (b) b.click(); kontenLoad(); }
   if (view === 'petajalan') { if (sub) PJ.tab = sub; pjLoad(true); }
+  if (view === 'kompetitor') { if (sub) KP.tab = sub; kpLoad(true); }
 }
 
 /* "Kerjakan" pada tugas harian: langsung membuka tempat kerjanya (Gudang, Keuangan, HRD, Surat jalan, Peta Jalan, dll.)
    dan menampilkan panel langkah di pojok kanan bawah, lengkap dengan tombol "Tandai selesai". */
 const PW_TUJUAN = [
+  [/data kompetitor/i, 'Data Kompetitor', (s) => pwBuka('kompetitor', /tiktok/i.test(s?.judul || '') ? 'tiktok' : 'shopee')],
   [/kehadiran|izin|sakit|cuti|\bHRD\b/i, 'HRD', () => goKantor('hrd')],
   [/tugas balas komentar|balas komentar/i, 'Tugas balas komentar', () => goKantor('tugas')],
   [/dokumen penjualan|penawaran|invoice|surat jalan|piutang/i, 'Surat jalan & invoice', () => $('#btnDokumen').click()],
@@ -52,7 +54,7 @@ function pwTujuanSop(s) {
 }
 function pwKerjakanSop(s) {
   const t = pwTujuanSop(s);
-  try { if (t) t[2](); else pwBuka('harian'); } catch { pwBuka('harian'); }
+  try { if (t) t[2](s); else pwBuka('harian'); } catch { pwBuka('harian'); }
   let p = document.getElementById('pwPanel');
   if (!p) { p = node('aside', 'pw-panel'); p.id = 'pwPanel'; p.setAttribute('aria-label', 'Langkah tugas'); document.body.appendChild(p); }
   p.innerHTML = '';
@@ -127,6 +129,8 @@ function pwKumpul() {
   }
   // 4. Peta Jalan: rencana lewat target, follow up relasi, catatan mingguan
   if (typeof pjMasalahSaya === 'function') pjMasalahSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('petajalan', i.tab) }));
+  // 5. Info kompetitor terbaru (untuk penerima yang dipilih Owner)
+  if (typeof kpInfoSaya === 'function') kpInfoSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('kompetitor', 'laporan') }));
   const urut = { telat: 0, sekarang: 1, hariini: 2 };
   return items.sort((a, b) => urut[a.lvl] - urut[b.lvl]);
 }
