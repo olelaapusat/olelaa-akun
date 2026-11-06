@@ -45,6 +45,23 @@ $('#btnTema').onclick = () => {
 };
 applyTheme(getTheme());
 
+/* ---------- Mode hemat (laptop RAM kecil) ---------- */
+const HEMAT_LABEL = { otomatis: 'Otomatis', nyala: 'Nyala', mati: 'Mati' };
+function paintHemat(c) {
+  const b = $('#btnHemat'); if (!b || !c) return;
+  b.textContent = `Hemat: ${HEMAT_LABEL[c.mode]}${c.mode === 'otomatis' ? (c.aktif ? ' (nyala)' : ' (mati)') : ''}`;
+  b.classList.toggle('on', c.aktif);
+  b.title = c.aktif
+    ? `Mode hemat nyala (RAM laptop ${c.ramGb} GB): maksimal ${c.maxBuka} akun terbuka, akun yang ${c.tidurMenit} menit tidak dipakai ditidurkan. Login tetap tersimpan. Klik untuk ganti.`
+    : `Mode hemat mati (RAM laptop ${c.ramGb} GB): semua akun boleh terbuka terus. Klik untuk ganti.`;
+}
+$('#btnHemat').onclick = async () => {
+  const c = await window.api.hematGet();
+  const urut = ['otomatis', 'nyala', 'mati'];
+  paintHemat(await window.api.hematSet(urut[(urut.indexOf(c.mode) + 1) % urut.length]));
+};
+window.api.hematGet().then(paintHemat).catch(() => {});
+
 /* ---------- Tampilan Kantor / Kartu ---------- */
 function applyView(v) {
   document.body.dataset.view = v;

@@ -1236,3 +1236,6 @@ dialog.pw-kunci::backdrop { background: rgba(10, 0, 0, .78); backdrop-filter: bl
 .hj-tim { display: grid; gap: 6px; margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 10px; background: color-mix(in srgb, var(--accent-btn) 7%, transparent); }
 .hj-tim-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; align-items: baseline; }
 .hj-tim-row .team-sum { margin: 0; }
+
+/* tombol Mode hemat: titik hijau saat nyala */
+#btnHemat.on::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-right: 6px; vertical-align: middle; }

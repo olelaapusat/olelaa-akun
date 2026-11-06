@@ -74,6 +74,60 @@ let dash = null;
 const wins = new Map();    // id -> BrowserWindow
 const timers = new Map();  // id -> interval live view
 
+/* ---------- Mode hemat (laptop RAM kecil) ----------
+   Tiap akun = satu jendela Chrome sendiri (±200–400 MB). Di laptop 4 GB itu cepat penuh, jadi:
+   - akun yang tidak disentuh beberapa menit "ditidurkan" (jendelanya ditutup, login tetap tersimpan,
+     dibuka lagi tepat di halaman terakhir)
+   - jumlah akun yang terbuka bersamaan dibatasi; kalau penuh, yang paling lama tidak dipakai ditidurkan
+   - gambar layar mini lebih jarang, pemeriksa ejaan dimatikan
+   Otomatis nyala kalau RAM laptop 8 GB atau kurang. Bisa dipaksa nyala/mati dari tombol di atas. */
+const RAM_GB = Math.round(require('os').totalmem() / 2 ** 30);
+const lastActive = new Map();   // id -> waktu terakhir dipakai
+const tidurUrl = new Map();     // id -> halaman terakhir sebelum ditidurkan
+const sedangDitidurkan = new Set();
+let hematMode = null;   // dibaca sekali dari hemat.json, lalu disimpan di memori
+function hematCfg() {
+  if (hematMode === null) { const m = readJSON('hemat.json', {}).mode; hematMode = ['otomatis', 'nyala', 'mati'].includes(m) ? m : 'otomatis'; }
+  const mode = hematMode;
+  const aktif = mode === 'nyala' || (mode === 'otomatis' && RAM_GB <= 8);
+  const kecil = RAM_GB <= 6;
+  return {
+    mode, aktif, ramGb: RAM_GB,
+    maxBuka: aktif ? (kecil ? 3 : 6) : 0,          // 0 = tanpa batas
+    tidurMenit: aktif ? (kecil ? 10 : 20) : 0,      // 0 = tidak pernah ditidurkan
+    thumbKartuDetik: aktif ? 12 : 4
+  };
+}
+const tandaiAktif = (id) => lastActive.set(id, Date.now());
+function tidurkan(id, alasan) {
+  const w = wins.get(id);
+  if (!w || w.isDestroyed()) return false;
+  try { const u = w.webContents.getURL(); if (/^https?:/i.test(u)) tidurUrl.set(id, u); } catch {}
+  sedangDitidurkan.add(id);
+  w.close();
+  log(id, 'mati', alasan);
+  return true;
+}
+// akun yang paling lama tidak dipakai (bukan yang sedang dilihat)
+function akunTerlamaDiam(kecuali) {
+  let pilih = null, t = Infinity;
+  for (const [id, w] of wins) {
+    if (id === kecuali || w.isDestroyed() || w.isFocused()) continue;
+    const la = lastActive.get(id) || 0;
+    if (la < t) { t = la; pilih = id; }
+  }
+  return pilih;
+}
+setInterval(() => {
+  const c = hematCfg();
+  if (!c.tidurMenit) return;
+  const batas = Date.now() - c.tidurMenit * 60000;
+  for (const [id, w] of [...wins]) {
+    if (w.isDestroyed() || w.isFocused()) continue;
+    if ((lastActive.get(id) || 0) < batas) tidurkan(id, `Ditidurkan (mode hemat, ${c.tidurMenit} menit tidak dipakai). Klik Buka untuk lanjut, login tetap tersimpan.`);
+  }
+}, 60000);
+
 const sessions = new Map(); // session -> account id (untuk melacak klik, termasuk popup)
 
 const fileOf = (n) => path.join(app.getPath('userData'), n);
@@ -227,7 +281,7 @@ function startLiveView(id, win) {
     if (busy || win.isDestroyed() || win.isMinimized()) return;
     if (!dash || dash.isDestroyed() || dash.isMinimized() || !dash.isVisible()) return;
     const live = thumbWant.liveId === id;
-    if (!live && !(thumbWant.view === 'kartu' && tick % 4 === 1)) return;
+    if (!live && !(thumbWant.view === 'kartu' && tick % hematCfg().thumbKartuDetik === 1)) return;
     busy = true;
     try {
       const img = await win.webContents.capturePage();
@@ -260,6 +314,13 @@ function openAccount(acc) {
     return;
   }
 
+  const hemat = hematCfg();
+  if (hemat.maxBuka && wins.size >= hemat.maxBuka) {
+    const korban = akunTerlamaDiam(acc.id);
+    if (korban) tidurkan(korban, `Ditidurkan supaya laptop tetap ringan (mode hemat: maksimal ${hemat.maxBuka} akun terbuka). Klik Buka untuk lanjut.`);
+  }
+  tandaiAktif(acc.id);
+
   // Tiap akun punya "kamar" sendiri: cookie, login, cache terpisah & tersimpan.
   const partition = 'persist:akun-' + acc.id;
   const ses = session.fromPartition(partition);
@@ -277,7 +338,7 @@ function openAccount(acc) {
       ses.clearStorageData({ origin: 'https://web.whatsapp.com', storages: ['serviceworkers', 'cachestorage'] }).catch(() => {}).finally(() => { try { fs.writeFileSync(tanda, '1'); } catch {} });
     }
   }
-  const webPreferences = { partition, contextIsolation: true, sandbox: true, plugins: true, preload: path.join(__dirname, 'akun-preload.js') };
+  const webPreferences = { partition, contextIsolation: true, sandbox: true, plugins: true, spellcheck: !hemat.aktif, preload: path.join(__dirname, 'akun-preload.js') };
 
   const win = new BrowserWindow({
     width: 1200, height: 800,
@@ -319,17 +380,22 @@ function openAccount(acc) {
     log(acc.id, 'error', 'Gagal memuat: ' + pesan);
   });
   wc.on('render-process-gone', () => log(acc.id, 'error', 'Tab crash, coba buka ulang'));
-  win.on('focus', () => send('acc-focus', { id: acc.id }));
+  win.on('focus', () => { tandaiAktif(acc.id); send('acc-focus', { id: acc.id }); });
+  wc.on('before-input-event', () => tandaiAktif(acc.id));
   win.on('minimize', () => log(acc.id, 'jeda', 'Diminimalkan (live view jeda)'));
   win.on('restore', () => log(acc.id, 'aktif', 'Dibuka kembali'));
   win.on('closed', () => {
     stopLiveView(acc.id);
     wins.delete(acc.id);
+    if (sedangDitidurkan.delete(acc.id)) return;   // pesan "ditidurkan" sudah dikirim
+    tidurUrl.delete(acc.id);
     log(acc.id, 'mati', 'Jendela ditutup');
   });
 
   log(acc.id, 'memuat', 'Menyiapkan sesi terpisah…');
-  win.loadURL(acc.url || PLATFORMS[acc.platform]?.url || 'https://www.google.com/');
+  const lanjut = tidurUrl.get(acc.id);
+  tidurUrl.delete(acc.id);
+  win.loadURL(acc.url || lanjut || PLATFORMS[acc.platform]?.url || 'https://www.google.com/');
   startLiveView(acc.id, win);
 }
 
@@ -339,6 +405,7 @@ function gotoAccount(acc, label, url) {
   if (!win || win.isDestroyed()) {
     openAccount({ ...acc, url });
   } else {
+    tandaiAktif(acc.id);
     if (win.isMinimized()) win.restore();
     win.focus();
     win.loadURL(url);
@@ -506,6 +573,11 @@ ipcMain.handle('templates:save', (e, teks) => {
   return true;
 });
 ipcMain.handle('accounts:save', (e, list) => { saveAccounts(list); return true; });
+ipcMain.handle('hemat:get', () => hematCfg());
+ipcMain.handle('hemat:set', (e, mode) => {
+  if (['otomatis', 'nyala', 'mati'].includes(mode)) { writeJSON('hemat.json', { mode }); hematMode = mode; }
+  return hematCfg();
+});
 ipcMain.handle('accounts:open', (e, acc) => { openAccount(acc); return true; });
 ipcMain.handle('accounts:close', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.close(); return true; });
 ipcMain.handle('accounts:reload', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.webContents.reload(); return true; });
