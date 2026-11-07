@@ -654,7 +654,8 @@ async function kpAutoJalan(sebab) {
         kpKuotaPakai(1);
         const r = await window.api.risetCari({ platform: 'shopee', keyword: kw, halaman: h });
         if (!r.ok) { kpLog(r.pesan, 'form-err'); if (r.blokir) berhenti = r.pesan; break; }
-        items.push(...r.items);
+        items.push(...r.items.filter((x) => !items.some((y) => y.url === x.url)));
+        if (r.diag && r.items.length < c.perKeyword) kpLog(`  terbaca ${r.items.length} produk (data ${r.diag.api}, kartu ${r.diag.kartu}). Jalur: ${(r.diag.jalur || []).join(', ') || '-'}`);
         await kpTidur(c.jeda + Math.random() * 4);
       }
       if (berhenti) break;
@@ -707,7 +708,7 @@ async function kpAutoJalan(sebab) {
         const { error } = await Team.from('oa_kp_tiktok').insert(rows);
         if (error) { kpLog('Gagal menyimpan TikTok: ' + Team.friendly(error), 'form-err'); break; }
         totalT += rows.length; kpLog(`TikTok "${kw}": ${rows.length} iklan tersimpan.`, 'ok');
-      } else kpLog(`TikTok "${kw}": ${r.nol || !r.items.length ? 'tidak ada iklan Top Ads untuk keyword ini.' : 'tidak ada iklan baru.'}`);
+      } else kpLog(`TikTok "${kw}": ${r.nol || !r.items.length ? 'tidak ada iklan Top Ads untuk keyword ini (normal untuk kategori wallpaper).' : 'tidak ada iklan baru.'}`, 'form-err');
       await kpTidur(c.jeda + Math.random() * 4);
     }
   } catch (e) { kpLog('Berhenti karena error: ' + (e?.message || e), 'form-err'); }

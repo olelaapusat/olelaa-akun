@@ -237,32 +237,73 @@ async function siapkanJendela(jagaSesi) {
   return win.webContents;
 }
 
-// satu halaman pencarian Shopee
+// kartu produk di halaman hasil pencarian Shopee (cadangan kalau data JSON tidak terbaca)
+const BACA_CARI = `(() => {
+  const angka = (t) => {
+    if (t == null) return null;
+    let s = String(t).toLowerCase().replace(/\\s/g, '');
+    const m = /([\\d.,]+)(rb|k|jt|m)?/.exec(s); if (!m) return null;
+    let n = m[1], kali = m[2] === 'rb' || m[2] === 'k' ? 1e3 : m[2] === 'jt' || m[2] === 'm' ? 1e6 : 1;
+    if (kali > 1) n = n.replace(',', '.'); else if (/^\\d{1,3}([.,]\\d{3})+$/.test(n)) n = n.replace(/[.,]/g, ''); else n = n.replace(',', '.');
+    const v = parseFloat(n) * kali; return isFinite(v) ? Math.round(v * 100) / 100 : null;
+  };
+  const out = new Map();
+  document.querySelectorAll('a[href]').forEach((a) => {
+    const m = /-i\\.(\\d+)\\.(\\d+)/.exec(a.href) || /\\/product\\/(\\d+)\\/(\\d+)/.exec(a.href);
+    if (!m) return;
+    const key = m[1] + '.' + m[2]; if (out.has(key)) return;
+    const t = (a.innerText || '').split('\\n').map((x) => x.trim()).filter(Boolean);
+    if (!t.length) return;
+    const nama = t.filter((x) => x.length > 6 && !/^rp|terjual|sold|^\\d|%|ongkir|cod\\b|★|diskon|voucher|^ad$|^iklan$|star\\+|^mall$|^ori$/i.test(x)).sort((p, q) => q.length - p.length)[0] || '';
+    const txt = t.join(' ');
+    const hs = [...txt.matchAll(/Rp\\s?([\\d.]+)/g)].map((x) => angka(x[1])).filter(Boolean);
+    const mt = /([\\d.,]+\\s?(?:rb|RB|k|K|jt)?)\\+?\\s*(?:terjual|Terjual|sold)/.exec(txt);
+    const mr = /(?:^|\\s|★)([1-5][.,]\\d)(?=\\s|$)/.exec(txt.replace(/Rp\\s?[\\d.]+/g, ''));
+    const md = /-\\s?(\\d{1,2})%/.exec(txt);
+    const iklan = t.some((x) => /^(ad|ads|iklan|bersponsor|sponsored)$/i.test(x)) || !!a.querySelector('[aria-label="Ad" i],[aria-label*="sponsor" i]');
+    const flash = /flash sale/i.test(txt);
+    const harga = hs.length ? Math.min(...hs) : null;
+    const diskon = md ? +md[1] : null;
+    const kota = t.length > 2 && /^(kota|kab\\.?|jakarta|surabaya|bandung|tangerang|bekasi|bogor|depok|semarang|medan|malang|sidoarjo|yogyakarta|bali|denpasar|makassar|jawa|banten|luar negeri)/i.test(t[t.length - 1]) ? t[t.length - 1] : null;
+    out.set(key, { shopid: m[1], itemid: m[2], nama: nama.slice(0, 200), harga, harga_normal: diskon && harga ? Math.round(harga / (1 - diskon / 100)) : (hs.length > 1 ? Math.max(...hs) : null),
+      terjual: mt ? angka(mt[1]) : null, rating: mr ? angka(mr[1]) : null, tipe: iklan ? 'iklan' : flash ? 'flash_sale' : 'organik', lokasi: kota,
+      url: 'https://shopee.co.id/product/' + m[1] + '/' + m[2] });
+  });
+  return [...out.values()].filter((x) => x.nama && x.harga);
+})()`;
+
+// satu halaman pencarian Shopee: baca data JSON yang dikirim ke halaman + kartu produk yang tampil (digulir pelan)
 async function cariShopee(keyword, halaman, jagaSesi) {
   const wc = await siapkanJendela(jagaSesi);
   win.showInactive();
-  tangkap.aktif = POLA.shopee; tangkap.hasil = [];
+  tangkap.aktif = /shopee\.co\.id\/api\/v[0-9]\//; tangkap.hasil = [];
   try { await win.loadURL(`https://shopee.co.id/search?keyword=${encodeURIComponent(keyword)}&page=${halaman}`); } catch {}
   let blokir = '';
-  for (let i = 0; i < 10; i++) {
-    await tunggu(1500);
+  await tunggu(3000);
+  const dom = new Map();
+  for (let i = 0; i < 9; i++) {
     if (win.isDestroyed()) return { ok: false, pesan: 'Jendela riset ditutup.' };
     try { blokir = await wc.executeJavaScript(CEK_BLOKIR, true); } catch {}
     if (blokir) break;
-    if (tangkap.hasil.some((h) => /search_items/.test(h.url))) break;
-    if (i === 3) { try { await wc.executeJavaScript('window.scrollBy(0, 900); true'); } catch {} }
+    try { (await wc.executeJavaScript(BACA_CARI, true) || []).forEach((x) => { if (!dom.has(x.url)) dom.set(x.url, x); }); } catch {}
+    // gulir pelan seperti orang membaca, supaya semua kartu dimuat
+    try { await wc.executeJavaScript('window.scrollBy(0, Math.round(innerHeight * 0.9)); true'); } catch {}
+    await tunggu(1300 + Math.random() * 700);
   }
   tangkap.aktif = null;
-  const items = new Map();
-  tangkap.hasil.forEach((h) => cariItem(h.data, (o) => (o.item_basic || o.itemid) && (o.item_basic?.name || o.name)).forEach((o) => { const x = itemShopee(o); if (x && x.url && !items.has(x.url)) items.set(x.url, x); }));
-  if (!items.size) {   // cadangan: baca kartu produk yang tampil di halaman
-    try {
-      const d = await wc.executeJavaScript(BACA_TOKO, true);
-      (d?.items || []).forEach((x) => items.set(x.url, { nama: x.nama, toko: null, harga: x.harga, harga_normal: null, rating: x.rating, ulasan: null, terjual: x.terjual, tipe: null, url: x.url }));
-    } catch {}
-  }
-  if (!items.size && blokir) { win.show(); win.focus(); return { ok: false, blokir: true, pesan: 'Shopee minta login atau verifikasi. Selesaikan sendiri di jendela "Riset kompetitor", lalu jalankan lagi.' }; }
-  return { ok: true, items: [...items.values()] };
+  const api = new Map();
+  tangkap.hasil.filter((h) => /\/search\/|recommend/.test(h.url)).forEach((h) => cariItem(h.data, (o) => (o.item_basic || o.itemid) && (o.item_basic?.name || o.name))
+    .forEach((o) => { const x = itemShopee(o); if (x && x.url && !api.has(x.url)) api.set(x.url, x); }));
+  // gabung: urutan & data dari JSON kalau ada, kartu halaman sebagai pelengkap
+  const items = new Map(api);
+  dom.forEach((x, u) => {
+    const a = items.get(u);
+    if (!a) items.set(u, { ...x, toko: null, ulasan: null });
+    else { if (!a.tipe || a.tipe === 'organik') a.tipe = x.tipe === 'organik' ? a.tipe : x.tipe; if (!a.terjual) a.terjual = x.terjual; }
+  });
+  const diag = { api: api.size, kartu: dom.size, jalur: [...new Set(tangkap.hasil.map((h) => { try { return new URL(h.url).pathname; } catch { return ''; } }))].slice(0, 12) };
+  if (!items.size && blokir) { win.show(); win.focus(); return { ok: false, blokir: true, pesan: 'Shopee minta login atau verifikasi. Selesaikan sendiri di jendela "Riset kompetitor", lalu jalankan lagi.', diag }; }
+  return { ok: true, items: [...items.values()], diag };
 }
 
 // nama toko dari shopid (dibaca dari halaman toko hanya kalau belum ada); dibatasi supaya tidak membuka banyak halaman
