@@ -618,6 +618,7 @@ ipcMain.handle('riset:cari', async (e, o) => {
     const kw = String(o?.keyword || '').trim().slice(0, 80);
     if (o?.platform === 'login') return await riset.bukaLogin(o.untuk === 'tiktok' ? 'tiktok' : 'shopee', jagaSesi);
     if (o?.platform === 'toko') return { ok: true, nama: await riset.namaTokoShopee(String(o.shopid || '').replace(/\D/g, ''), jagaSesi) };
+    if (o?.platform === 'tiktok-industri') return await riset.cariTiktokIndustri(o.industri, [7, 30, 180].includes(+o.periode) ? +o.periode : 30, jagaSesi);
     if (!kw) return { ok: false, pesan: 'Keyword kosong.' };
     if (o?.platform === 'tiktok') return await riset.cariTiktok(kw, 'ID', jagaSesi);
     return await riset.cariShopee(kw, Math.max(0, Math.min(4, Number(o?.halaman) || 0)), jagaSesi);

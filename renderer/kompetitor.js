@@ -606,7 +606,8 @@ if (document.body.dataset.view === 'kompetitor') setTimeout(() => kpRender(), 15
   - Program membuka halaman pencarian satu per satu dengan jeda, maksimal sekian halaman per hari, dan berhenti
     kalau Shopee/TikTok minta login atau verifikasi (tidak diakali).
   - Jadwal berjalan di laptop ini selama Olelaa Akun terbuka. */
-const KP_AUTO_DEF = { aktif: false, hari: 1, jam: '13:00', keywords: KP_KEYWORD.join('\n'), shopee: true, tiktok: true, halaman: 1, perKeyword: 20, jeda: 12, kuota: 40, namaToko: 5 };
+const KP_TT_INDUSTRI = [[21000000000, 'Home Improvement'], [18000000000, 'Household Products']];
+const KP_AUTO_DEF = { ttIndustri: true, aktif: false, hari: 1, jam: '13:00', keywords: KP_KEYWORD.join('\n'), shopee: true, tiktok: true, halaman: 1, perKeyword: 20, jeda: 12, kuota: 40, namaToko: 5 };
 const KPA = { jalan: false, stop: false, log: [], terakhir: null };
 function kpAutoCfg() { try { return { ...KP_AUTO_DEF, ...JSON.parse(localStorage.getItem('kp-auto') || '{}') }; } catch { return { ...KP_AUTO_DEF }; } }
 function kpAutoSimpan(c) { try { localStorage.setItem('kp-auto', JSON.stringify(c)); } catch {} }
@@ -650,7 +651,7 @@ async function kpAutoJalan(sebab) {
       if (KPA.stop) break;
       const items = [];
       for (let h = 0; h < c.halaman && items.length < c.perKeyword; h++) {
-        if (sisaKuota() <= (c.tiktok ? kws.length : 0)) { berhenti = `Kuota harian ${c.kuota} halaman tercapai.`; break; }
+        if (sisaKuota() <= ((c.tiktok ? kws.length : 0) + (c.ttIndustri ? KP_TT_INDUSTRI.length : 0))) { berhenti = `Kuota harian ${c.kuota} halaman tercapai.`; break; }
         kpLog(`Shopee "${kw}" halaman ${h + 1}...`);
         kpKuotaPakai(1);
         const r = await window.api.risetCari({ platform: 'shopee', keyword: kw, halaman: h });
@@ -666,7 +667,7 @@ async function kpAutoJalan(sebab) {
     const semua = hasilKw.flatMap(([, it]) => it);
     semua.forEach((x) => { if (x.toko && x.shopid) toko[x.shopid] = x.toko; else if (x.shopid && toko[x.shopid]) x.toko = toko[x.shopid]; });
     const perluCek = [...new Set(semua.filter((x) => !x.toko && x.shopid).map((x) => String(x.shopid)))];
-    const batasCek = Math.min(perluCek.length, c.namaToko * Math.max(1, hasilKw.length), Math.max(0, sisaKuota() - (c.tiktok ? kws.length : 0)));
+    const batasCek = Math.min(perluCek.length, c.namaToko * Math.max(1, hasilKw.length), Math.max(0, sisaKuota() - ((c.tiktok ? kws.length : 0) + (c.ttIndustri ? KP_TT_INDUSTRI.length : 0))));
     if (perluCek.length) kpLog(`Cek nama ${batasCek} dari ${perluCek.length} toko yang belum dikenal...`);
     for (const id of perluCek.slice(0, batasCek)) {
       if (KPA.stop) break;
@@ -707,13 +708,33 @@ async function kpAutoJalan(sebab) {
       if (r.terbatas) kpLog('TikTok: belum login di jendela riset, hasil dibatasi (sekitar 3 iklan). Klik "Login akun riset TikTok".', 'form-err');
       const sudah = new Set((KP.data?.tiktok || []).filter((x) => x.tanggal === hari).map((x) => kpLinkVideo(x.link_video)));
       const rows = r.items.filter((x) => !sudah.has(kpLinkVideo(x.url))).map((x) => ({ tanggal: hari, brand: x.brand, keyword: kw, link_video: x.url, hook_3_detik: x.teks,
-        catatan: ['Top Ads Creative Center', x.like ? `like ${x.like.toLocaleString('id-ID')}` : '', x.ctr ? `CTR ${Math.round(x.ctr * 1000) / 10}%` : '', x.durasi ? `${x.durasi} detik` : ''].filter(Boolean).join(' · ').slice(0, 300),
+        catatan: ['Top Ads Creative Center', x.like ? `like ${x.like.toLocaleString('id-ID')}` : '', x.ctr ? `skor CTR ${x.ctr}` : '', x.durasi ? `${x.durasi} detik` : ''].filter(Boolean).join(' · ').slice(0, 300),
         data_source: 'auto', dibuat_oleh: Team.uid }));
       if (rows.length) {
         const { error } = await Team.from('oa_kp_tiktok').insert(rows);
         if (error) { kpLog('Gagal menyimpan TikTok: ' + Team.friendly(error), 'form-err'); break; }
         totalT += rows.length; kpLog(`TikTok "${kw}": ${rows.length} iklan tersimpan.`, 'ok');
       } else kpLog(`TikTok "${kw}": ${r.nol || !r.items.length ? 'tidak ada iklan Top Ads untuk keyword ini (normal untuk kategori wallpaper).' : 'tidak ada iklan baru.'}`, 'form-err');
+      await kpTidur(c.jeda + Math.random() * 4);
+    }
+    // ---- TikTok per industri (lebih berisi untuk kategori rumah)
+    if (!/verifikasi/.test(berhenti) && c.ttIndustri) for (const [id, nama] of KP_TT_INDUSTRI) {
+      if (KPA.stop) break;
+      if (sisaKuota() <= 0) { berhenti = `Kuota harian ${c.kuota} halaman tercapai.`; break; }
+      kpLog(`TikTok Top Ads industri ${nama}...`);
+      kpKuotaPakai(1);
+      const r = await window.api.risetCari({ platform: 'tiktok-industri', industri: id, periode: 30 });
+      if (!r.ok) { kpLog(r.pesan || 'Gagal membaca TikTok.', 'form-err'); continue; }
+      if (r.terbatas) kpLog('TikTok: akun riset belum login di jendela riset, hasil dibatasi 3 iklan. Klik "Login akun riset TikTok".', 'form-err');
+      const sudah = new Set((KP.data?.tiktok || []).filter((x) => x.tanggal === hari).map((x) => kpLinkVideo(x.link_video)));
+      const rows = (r.items || []).filter((x) => !sudah.has(kpLinkVideo(x.url))).map((x) => ({ tanggal: hari, brand: x.brand, keyword: 'industri ' + nama, link_video: x.url, hook_3_detik: x.teks,
+        catatan: ['Top Ads ' + nama, x.like ? `like ${x.like.toLocaleString('id-ID')}` : '', x.ctr ? `skor CTR ${x.ctr}` : '', x.durasi ? `${Math.round(x.durasi)} detik` : ''].filter(Boolean).join(' · ').slice(0, 300),
+        data_source: 'auto', dibuat_oleh: Team.uid }));
+      if (rows.length) {
+        const { error } = await Team.from('oa_kp_tiktok').insert(rows);
+        if (error) { kpLog('Gagal menyimpan TikTok: ' + Team.friendly(error), 'form-err'); break; }
+        totalT += rows.length; kpLog(`TikTok industri ${nama}: ${rows.length} iklan tersimpan.`, 'ok');
+      } else kpLog(`TikTok industri ${nama}: ${(r.items || []).length ? 'tidak ada iklan baru.' : 'kosong.'}`);
       await kpTidur(c.jeda + Math.random() * 4);
     }
   } catch (e) { kpLog('Berhenti karena error: ' + (e?.message || e), 'form-err'); }
@@ -752,7 +773,7 @@ function kpOtomatisTab(box) {
   cek('aktif', 'Jalankan otomatis sesuai jadwal');
   const hr = fld('Hari', node('select')); hr.name = 'hari'; ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].forEach((h, i) => hr.appendChild(new Option(h, i))); hr.value = c.hari;
   const jm = fld('Jam', node('input')); jm.type = 'time'; jm.name = 'jam'; jm.value = c.jam;
-  cek('shopee', 'Ambil Shopee'); cek('tiktok', 'Ambil TikTok Top Ads');
+  cek('shopee', 'Ambil Shopee'); cek('tiktok', 'Ambil TikTok Top Ads (keyword)'); cek('ttIndustri', 'TikTok Top Ads industri rumah (Home Improvement & Household)');
   const num = (nama, label, min, max) => { const i = fld(label, node('input')); i.type = 'number'; i.name = nama; i.min = min; i.max = max; i.value = c[nama]; return i; };
   num('perKeyword', 'Produk per keyword', 5, 60); num('halaman', 'Halaman Shopee per keyword', 1, 3);
   num('jeda', 'Jeda antar halaman (detik)', 8, 60); num('kuota', 'Batas halaman per hari', 5, 80); num('namaToko', 'Maks. cek nama toko per keyword (sisanya diingat minggu depan)', 0, 30);
@@ -764,7 +785,7 @@ function kpOtomatisTab(box) {
   f.onsubmit = (e) => {
     e.preventDefault();
     const n = (k, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(f.elements[k].value) || KP_AUTO_DEF[k])));
-    kpAutoSimpan({ aktif: f.elements.aktif.checked, hari: +f.elements.hari.value, jam: f.elements.jam.value || '13:00', shopee: f.elements.shopee.checked, tiktok: f.elements.tiktok.checked,
+    kpAutoSimpan({ aktif: f.elements.aktif.checked, hari: +f.elements.hari.value, jam: f.elements.jam.value || '13:00', shopee: f.elements.shopee.checked, tiktok: f.elements.tiktok.checked, ttIndustri: f.elements.ttIndustri.checked,
       perKeyword: n('perKeyword', 5, 60), halaman: n('halaman', 1, 3), jeda: n('jeda', 8, 60), kuota: n('kuota', 5, 80), namaToko: n('namaToko', 0, 30), keywords: ta.value.slice(0, 1000) });
     kpToast('Pengaturan tersimpan di laptop ini.', true); kpRender();
   };

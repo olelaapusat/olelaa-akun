@@ -358,6 +358,25 @@ async function cariTiktok(keyword, negara, jagaSesi) {
   return { ok: true, items: [...ads.values()], terbatas, nol: /0 hasil|no results|tidak ditemukan/i.test(teksHalaman) };
 }
 
+// Top Ads per industri (mis. Home Improvement): lebih berisi daripada cari keyword untuk kategori wallpaper
+async function cariTiktokIndustri(industri, periode, jagaSesi) {
+  const wc = await siapkanJendela(jagaSesi);
+  win.showInactive();
+  tangkap.aktif = POLA.tiktok; tangkap.hasil = [];
+  const id = String(industri).replace(/\D/g, '');
+  try { await win.loadURL(`https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/id?period=${periode}&region=ID&industry=${id}`); } catch {}
+  const cocok = () => tangkap.hasil.filter((h) => new RegExp('industry=' + id + '(&|$)').test(h.url));
+  for (let i = 0; i < 12 && !cocok().length; i++) await tunggu(1000);
+  await tunggu(1500);
+  // gulir supaya halaman berikutnya ikut dimuat (kalau akun sudah login, satu halaman berisi 20 iklan)
+  for (let i = 0; i < 3; i++) { try { await wc.executeJavaScript('window.scrollBy(0, innerHeight * 1.5); true'); } catch {} await tunggu(1500); }
+  let teks = ''; try { teks = await wc.executeJavaScript(`(document.body?.innerText || '').slice(0, 6000)`, true); } catch {}
+  tangkap.aktif = null;
+  const ads = new Map();
+  cocok().forEach((h) => (h.data?.data?.materials || []).forEach((m) => { const x = iklanTiktok(m); if (x && !ads.has(x.id)) ads.set(x.id, x); }));
+  return { ok: true, items: [...ads.values()], terbatas: /login untuk mengakses|log in to (view|access)/i.test(teks) };
+}
+
 // tombol "Login akun riset": membuka halaman login di jendela riset; pengguna mengetik sendiri
 async function bukaLogin(platform, jagaSesi) {
   await siapkanJendela(jagaSesi);
@@ -367,4 +386,4 @@ async function bukaLogin(platform, jagaSesi) {
   return { ok: true };
 }
 
-module.exports = { ambil, ambilToko, cariShopee, cariTiktok, namaTokoShopee, bukaLogin };
+module.exports = { ambil, ambilToko, cariShopee, cariTiktok, cariTiktokIndustri, namaTokoShopee, bukaLogin };
