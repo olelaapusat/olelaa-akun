@@ -171,4 +171,159 @@ async function ambilToko(url, jagaSesi) {
   return { ok: true, data: { toko: d?.toko || '', platform, items: [...semua.values()].slice(0, 80) } };
 }
 
-module.exports = { ambil, ambilToko };
+/* ---------- Pencarian otomatis (tab Kompetitor > Otomatis) ----------
+  Memakai sesi "riset" yang sama: pengguna login SENDIRI sekali di jendela "Riset kompetitor" (akun riset Shopee & TikTok).
+  Program membuka halaman pencarian satu per satu dengan jeda, membaca data yang dikirim halaman ke browser
+  (respons JSON hasil pencarian), dan berhenti kalau diminta login / verifikasi / captcha. Tidak mengakali verifikasi. */
+const POLA = { shopee: /\/api\/v4\/search\/search_items|\/api\/v4\/search\/search_user|\/api\/v4\/recommend/, tiktok: /creative_radar_api\/v1\/top_ads\/v2\/list/ };
+const tangkap = { aktif: null, hasil: [] };
+function pasangPenyadap(wc) {
+  if (wc.__kpSadap) return;
+  wc.__kpSadap = true;
+  const minta = new Map();
+  try { wc.debugger.attach('1.3'); } catch { return; }
+  wc.debugger.sendCommand('Network.enable').catch(() => {});
+  wc.debugger.on('message', async (e, method, p) => {
+    if (!tangkap.aktif) return;
+    if (method === 'Network.responseReceived' && tangkap.aktif.test(p.response?.url || '')) minta.set(p.requestId, p.response.url);
+    if (method === 'Network.loadingFinished' && minta.has(p.requestId)) {
+      const url = minta.get(p.requestId); minta.delete(p.requestId);
+      try {
+        const r = await wc.debugger.sendCommand('Network.getResponseBody', { requestId: p.requestId });
+        const teks = r.base64Encoded ? Buffer.from(r.body, 'base64').toString('utf8') : r.body;
+        tangkap.hasil.push({ url, data: JSON.parse(teks) });
+      } catch { /* respons bukan JSON / sudah dibuang */ }
+    }
+  });
+}
+const CEK_BLOKIR = `(() => { const u = location.href, t = (document.body?.innerText || '').slice(0, 4000).toLowerCase();
+  if (/\\/verify\\/|captcha|\\/buyer\\/login|\\/login\\b|passport/.test(u)) return 'blokir';
+  if (/(verifikasi|geser untuk|slide to|captcha|masuk sekarang untuk|log in to|login untuk mengakses)/.test(t)) return 'blokir';
+  return ''; })()`;
+
+function cariItem(x, cocok, out = []) {
+  if (Array.isArray(x)) x.forEach((y) => cariItem(y, cocok, out));
+  else if (x && typeof x === 'object') { if (cocok(x)) out.push(x); else Object.values(x).forEach((y) => cariItem(y, cocok, out)); }
+  return out;
+}
+const hargaShopee = (v) => { const n = Number(v); if (!isFinite(n) || n <= 0) return null; return n >= 1e7 ? Math.round(n / 1e5) : n; };
+function itemShopee(it) {
+  const b = it.item_basic || it.item || it;
+  const id = b.itemid ?? b.item_id, shop = b.shopid ?? b.shop_id, nama = b.name || b.title;
+  if (!id || !nama) return null;
+  const harga = hargaShopee(b.price ?? b.price_min ?? b.item_card_display_price?.price);
+  let normal = hargaShopee(b.price_before_discount ?? b.price_min_before_discount ?? b.item_card_display_price?.strikethrough_price);
+  if (!normal || (harga && normal < harga)) normal = null;
+  const rc = b.item_rating?.rating_count ?? b.rating_count ?? b.cmt_count;
+  const ulasan = Array.isArray(rc) ? rc[0] : rc;
+  const iklan = !!(it.adsid || b.adsid || it.campaignid || b.campaignid || it.ads_keyword);
+  const flash = !!(b.flash_sale || b.is_on_flash_sale || b.flash_sale_stock || b.upcoming_flash_sale);
+  return { nama: String(nama).trim().slice(0, 200), toko: String(b.shop_name || b.shop_info?.shop_name || '').trim().slice(0, 80) || null,
+    harga, harga_normal: normal, rating: Number(b.item_rating?.rating_star ?? b.rating_star) || null, ulasan: Number(ulasan) || null,
+    terjual: Number(b.historical_sold ?? b.sold ?? b.global_sold_count) || null, lokasi: b.shop_location || null,
+    tipe: iklan ? 'iklan' : flash ? 'flash_sale' : 'organik', shopid: shop,
+    url: shop ? `https://shopee.co.id/product/${shop}/${id}` : null };
+}
+function iklanTiktok(m) {
+  const id = m.id || m.material_id; if (!id) return null;
+  return { id: String(id), brand: String(m.brand_name || '').slice(0, 300) || null, teks: String(m.ad_title || '').slice(0, 300) || null,
+    like: Number(m.like) || null, ctr: Number(m.ctr) || null, durasi: Number(m.video_info?.duration) || null,
+    tujuan: m.objective_key || null, url: `https://ads.tiktok.com/business/creativecenter/topads/${id}/` };
+}
+
+async function siapkanJendela(jagaSesi) {
+  if (!win || win.isDestroyed()) await buka('about:blank', jagaSesi);
+  pasangPenyadap(win.webContents);
+  return win.webContents;
+}
+
+// satu halaman pencarian Shopee
+async function cariShopee(keyword, halaman, jagaSesi) {
+  const wc = await siapkanJendela(jagaSesi);
+  win.showInactive();
+  tangkap.aktif = POLA.shopee; tangkap.hasil = [];
+  try { await win.loadURL(`https://shopee.co.id/search?keyword=${encodeURIComponent(keyword)}&page=${halaman}`); } catch {}
+  let blokir = '';
+  for (let i = 0; i < 10; i++) {
+    await tunggu(1500);
+    if (win.isDestroyed()) return { ok: false, pesan: 'Jendela riset ditutup.' };
+    try { blokir = await wc.executeJavaScript(CEK_BLOKIR, true); } catch {}
+    if (blokir) break;
+    if (tangkap.hasil.some((h) => /search_items/.test(h.url))) break;
+    if (i === 3) { try { await wc.executeJavaScript('window.scrollBy(0, 900); true'); } catch {} }
+  }
+  tangkap.aktif = null;
+  const items = new Map();
+  tangkap.hasil.forEach((h) => cariItem(h.data, (o) => (o.item_basic || o.itemid) && (o.item_basic?.name || o.name)).forEach((o) => { const x = itemShopee(o); if (x && x.url && !items.has(x.url)) items.set(x.url, x); }));
+  if (!items.size) {   // cadangan: baca kartu produk yang tampil di halaman
+    try {
+      const d = await wc.executeJavaScript(BACA_TOKO, true);
+      (d?.items || []).forEach((x) => items.set(x.url, { nama: x.nama, toko: null, harga: x.harga, harga_normal: null, rating: x.rating, ulasan: null, terjual: x.terjual, tipe: null, url: x.url }));
+    } catch {}
+  }
+  if (!items.size && blokir) { win.show(); win.focus(); return { ok: false, blokir: true, pesan: 'Shopee minta login atau verifikasi. Selesaikan sendiri di jendela "Riset kompetitor", lalu jalankan lagi.' }; }
+  return { ok: true, items: [...items.values()] };
+}
+
+// nama toko dari shopid (dibaca dari halaman toko hanya kalau belum ada); dibatasi supaya tidak membuka banyak halaman
+async function namaTokoShopee(shopid, jagaSesi) {
+  const wc = await siapkanJendela(jagaSesi);
+  tangkap.aktif = /\/api\/v4\/shop\/get_shop_base|\/api\/v4\/shop\/get_shop_detail/; tangkap.hasil = [];
+  try { await win.loadURL(`https://shopee.co.id/shop/${shopid}`); } catch {}
+  let nama = null;
+  for (let i = 0; i < 6 && !nama; i++) {
+    await tunggu(1500);
+    const h = tangkap.hasil.map((x) => x.data?.data).find((d) => d && (d.name || d.account?.username));
+    if (h) nama = h.name || h.account?.username;
+    if (!nama) { try { if (await wc.executeJavaScript(CEK_BLOKIR, true)) break; } catch {} }
+  }
+  if (!nama) { try { nama = (await wc.executeJavaScript(`(document.querySelector('meta[property="og:title"]')?.content || '').split('|')[0].trim()`, true)) || null; } catch {} }
+  tangkap.aktif = null;
+  return nama ? String(nama).slice(0, 80) : null;
+}
+
+// Top Ads TikTok Creative Center: ketik keyword di kotak cari seperti pengguna biasa, baca daftar iklan hasil pencarian
+async function cariTiktok(keyword, negara, jagaSesi) {
+  const wc = await siapkanJendela(jagaSesi);
+  win.showInactive();
+  tangkap.aktif = POLA.tiktok; tangkap.hasil = [];
+  try { await win.loadURL(`https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/id?period=30&region=${negara || 'ID'}`); } catch {}
+  await tunggu(5000);
+  if (win.isDestroyed()) return { ok: false, pesan: 'Jendela riset ditutup.' };
+  const ketik = `(async () => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    const cari = () => [...document.querySelectorAll('input')].find((i) => /kata kunci|keyword|search/i.test(i.placeholder || ''));
+    let k = cari();
+    if (!k || !k.offsetParent) { const ikon = [...document.querySelectorAll('[class*="search" i]')].find((e) => e.querySelector('svg') && e.offsetParent); ikon?.click(); await new Promise((r) => setTimeout(r, 800)); k = cari(); }
+    if (!k) return 'tanpa-kotak';
+    k.focus();
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(k, ${JSON.stringify(String(keyword))});
+    k.dispatchEvent(new Event('input', { bubbles: true }));
+    k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+    k.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+    return 'ok';
+  })()`;
+  let st = 'gagal'; try { st = await wc.executeJavaScript(ketik, true); } catch {}
+  const adaHasil = () => tangkap.hasil.some((h) => /keyword=/.test(h.url));
+  for (let i = 0; i < 8 && !adaHasil(); i++) await tunggu(1200);
+  let teksHalaman = '';
+  try { teksHalaman = await wc.executeJavaScript(`(document.body?.innerText || '').slice(0, 6000)`, true); } catch {}
+  tangkap.aktif = null;
+  const hasil = tangkap.hasil.filter((h) => /keyword=/.test(h.url));
+  const ads = new Map();
+  hasil.forEach((h) => (h.data?.data?.materials || []).forEach((m) => { const x = iklanTiktok(m); if (x && !ads.has(x.id)) ads.set(x.id, x); }));
+  const terbatas = /login untuk mengakses|log in to (view|access)/i.test(teksHalaman);
+  if (st !== 'ok' && !ads.size) return { ok: false, pesan: 'Kotak pencarian TikTok Creative Center tidak ditemukan (tampilannya mungkin berubah).' };
+  return { ok: true, items: [...ads.values()], terbatas, nol: /0 hasil|no results|tidak ditemukan/i.test(teksHalaman) };
+}
+
+// tombol "Login akun riset": membuka halaman login di jendela riset; pengguna mengetik sendiri
+async function bukaLogin(platform, jagaSesi) {
+  await siapkanJendela(jagaSesi);
+  const url = platform === 'tiktok' ? 'https://ads.tiktok.com/business/creativecenter/inspiration/topads/pc/id' : 'https://shopee.co.id/buyer/login';
+  try { await win.loadURL(url); } catch {}
+  win.show(); win.focus();
+  return { ok: true };
+}
+
+module.exports = { ambil, ambilToko, cariShopee, cariTiktok, namaTokoShopee, bukaLogin };

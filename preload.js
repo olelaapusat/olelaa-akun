@@ -44,5 +44,6 @@ contextBridge.exposeInMainWorld('api', {
   onPulse: (fn) => ipcRenderer.on('acc-pulse', (e, d) => fn(d)),
   onFocus: (fn) => ipcRenderer.on('acc-focus', (e, d) => fn(d)),
   risetAmbil: (url) => ipcRenderer.invoke('riset:ambil', url),
-  risetToko: (url) => ipcRenderer.invoke('riset:toko', url)
+  risetToko: (url) => ipcRenderer.invoke('riset:toko', url),
+  risetCari: (o) => ipcRenderer.invoke('riset:cari', o)
 });

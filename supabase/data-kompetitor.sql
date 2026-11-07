@@ -132,6 +132,10 @@ begin
   select coalesce(odiv, 'Admin'), ola, t_s, 'paling lambat 15.00', '{1}', '', 6, own
   where not exists (select 1 from public.oa_sop where judul = t_s and staff_id = ola);
   update public.oa_sop set aktif = true, jam = 'paling lambat 15.00', hari = '{1}', updated_at = now(), langkah = $t$Pelaksana: Olela. Cadangan: Cici (kalau Olela tidak masuk).
+OTOMATIS: setiap Senin 13.00 data Shopee terisi sendiri dari laptop yang menyalakan Kompetitor > Otomatis (akun riset). Tugasmu memeriksa & melengkapi:
+- Buka Isi Shopee: penghitung tiap keyword harus 20/20. Kalau belum, buka Kompetitor > Otomatis > Jalankan sekarang. Kalau berhenti karena "minta login atau verifikasi", selesaikan sendiri di jendela "Riset kompetitor" lalu jalankan lagi.
+- Lengkapi "Poin ulasan" (klik Ubah) untuk produk teratas: buka produknya, baca ulasan, tulis yang sering disebut.
+Kalau otomatis tidak bisa sama sekali, isi manual seperti biasa:
 1. Klik "Buka Data Kompetitor" (atau tab Kompetitor di atas), lalu Isi Shopee.
 2. Untuk tiap keyword (wallpaper dinding 10 meter, wallpaper sticker dinding motif kayu, wallfoam 3d, wallpanel pvc dinding, list foam dinding): cari di Shopee, isi 20 produk teratas. Penghitung "x/20" per keyword ada di atas form.
    - Harga jual = yang dibayar pembeli; harga normal = harga coret (boleh kosong).
@@ -148,6 +152,7 @@ Catat di sini: "Shopee [tanggal]: X produk, 0 baris salah".$t$ || aturan
   select coalesce(ddiv, 'Admin'), dil, t_t, 'paling lambat 16.00', '{1}', '', 7, own
   where not exists (select 1 from public.oa_sop where judul = t_t and staff_id = dil);
   update public.oa_sop set aktif = true, jam = 'paling lambat 16.00', hari = '{1}', updated_at = now(), langkah = $t$Pelaksana: Olela. Cadangan: Cici (kalau Olela tidak masuk). Setelah disimpan, Dillah otomatis dapat pemberitahuan info terbaru untuk ide konten.
+OTOMATIS: Top Ads TikTok Creative Center ikut diambil Senin 13.00 (akun riset TikTok harus login di jendela "Riset kompetitor"). Untuk wallpaper, Top Ads sering kosong, jadi iklan dari FYP tetap dicatat manual:
 1. Klik "Buka Data Kompetitor" (atau tab Kompetitor di atas), lalu Isi TikTok.
 2. Isi minimal 5-10 iklan/konten kompetitor yang relevan (wallpaper, wallfoam, wallpanel, list foam) dari FYP atau TikTok Creative Center minggu ini.
    - Link video: salin link videonya (harus link tiktok.com).

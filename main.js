@@ -568,6 +568,20 @@ ipcMain.handle('riset:toko', async (e, url) => {
   catch { return { ok: false, pesan: 'Halaman toko tidak bisa dibaca. Coba lagi.' }; }
   finally { risetJalan = false; }
 });
+// Data Kompetitor > Otomatis: satu pencarian per panggilan; renderer yang mengatur jeda, kuota & urutan
+ipcMain.handle('riset:cari', async (e, o) => {
+  if (risetJalan) return { ok: false, pesan: 'Jendela riset sedang dipakai. Tunggu sebentar.' };
+  risetJalan = true;
+  try {
+    const kw = String(o?.keyword || '').trim().slice(0, 80);
+    if (o?.platform === 'login') return await riset.bukaLogin(o.untuk === 'tiktok' ? 'tiktok' : 'shopee', jagaSesi);
+    if (o?.platform === 'toko') return { ok: true, nama: await riset.namaTokoShopee(String(o.shopid || '').replace(/\D/g, ''), jagaSesi) };
+    if (!kw) return { ok: false, pesan: 'Keyword kosong.' };
+    if (o?.platform === 'tiktok') return await riset.cariTiktok(kw, 'ID', jagaSesi);
+    return await riset.cariShopee(kw, Math.max(0, Math.min(4, Number(o?.halaman) || 0)), jagaSesi);
+  } catch { return { ok: false, pesan: 'Halaman tidak bisa dibaca. Coba lagi nanti.' }; }
+  finally { risetJalan = false; }
+});
 ipcMain.handle('perf:get', () => readJSON('performa.json', {}));
 ipcMain.handle('perf:save', (e, data) => { writeJSON('performa.json', data); return true; });
 ipcMain.handle('perf:pickFile', async () => {
