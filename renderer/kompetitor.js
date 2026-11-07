@@ -6,7 +6,7 @@
   - Yang boleh membuka: Owner/Ketua + staff yang diberi akses Owner (tab Akses). Staff tidak bisa menghapus data.
   Data hanya dari tampilan publik Shopee/TikTok. Tidak ada data pembeli.
 */
-const KP = { boleh: false, terima: false, cek: false, data: null, loading: false, at: 0, tab: 'laporan', minggu: null, edit: null, tempel: null };
+const KP = { boleh: false, terima: false, adaCatatan: false, cek: false, data: null, loading: false, at: 0, tab: 'laporan', minggu: null, edit: null, tempel: null };
 const KP_KEYWORD = ['wallpaper dinding 10 meter', 'wallpaper sticker dinding motif kayu', 'wallfoam 3d', 'wallpanel pvc dinding', 'list foam dinding'];
 const KP_TIPE = { iklan: 'Iklan', flash_sale: 'Flash sale', organik: 'Organik' };
 const KP_TIPE_ALIAS = { iklan: 'iklan', ads: 'iklan', ad: 'iklan', sponsor: 'iklan', bersponsor: 'iklan', 'flash sale': 'flash_sale', flash_sale: 'flash_sale',
@@ -131,24 +131,28 @@ async function kpAkses() {
     const { data, error } = await Team.from('oa_kp_akses').select('staff_id,terima_info').eq('staff_id', Team.uid).maybeSingle();
     KP.boleh = Team.isManager || (!error && !!data);
     KP.terima = !error && !!data?.terima_info;
+    const c = await Team.from('oa_agent_catatan').select('id').limit(1);
+    KP.adaCatatan = !c.error && !!(c.data || []).length;
   }
   KP.cek = true;
-  if (btn) btn.hidden = !KP.boleh;
-  if (!KP.boleh && document.body.dataset.view === 'kompetitor') applyView('harian');
-  if (document.body.dataset.view === 'kompetitor' || KP.terima) kpLoad(true);
+  if (btn) btn.hidden = !(KP.boleh || KP.adaCatatan);
+  if (!KP.boleh && !KP.adaCatatan && document.body.dataset.view === 'kompetitor') applyView('harian');
+  if (document.body.dataset.view === 'kompetitor' || KP.terima || KP.adaCatatan) kpLoad(true);
 }
 
 async function kpLoad(force) {
-  if (!Team.connected || !KP.boleh) { kpRender(); return; }
+  if (!Team.connected || !(KP.boleh || KP.adaCatatan)) { kpRender(); return; }
   if (KP.loading || (!force && KP.data && Date.now() - KP.at < 20000)) { kpRender(); return; }
   KP.loading = true;
   try {
-    const dari = pjTambahHari(pjSenin(), -7 * 16);
-    const [s, t, ak] = await Promise.all([
-      Team.from('oa_kp_shopee').select('*').gte('tanggal', dari).order('tanggal').limit(20000),
-      Team.from('oa_kp_tiktok').select('*').gte('tanggal', dari).order('tanggal').limit(10000),
-      Team.isManager ? Team.from('oa_kp_akses').select('*') : Promise.resolve({ data: [] })
+    const dari = pjTambahHari(pjSenin(), -7 * 16), kosong = Promise.resolve({ data: [] });
+    const [s, t, ak, cat] = await Promise.all([
+      KP.boleh ? Team.from('oa_kp_shopee').select('*').gte('tanggal', dari).order('tanggal').limit(20000) : kosong,
+      KP.boleh ? Team.from('oa_kp_tiktok').select('*').gte('tanggal', dari).order('tanggal').limit(10000) : kosong,
+      Team.isManager ? Team.from('oa_kp_akses').select('*') : kosong,
+      Team.from('oa_agent_catatan').select('*').order('created_at', { ascending: false }).limit(60)
     ]);
+    KP.catatan = cat.error ? [] : (cat.data || []);
     const err = s.error || t.error;
     if (err) throw new Error(/oa_kp_|does not exist|schema cache/i.test(err.message || '')
       ? 'Tabel Data Kompetitor belum ada. Owner perlu menjalankan data-kompetitor.sql (versi 21) di Supabase.' : Team.friendly(err));
@@ -161,12 +165,21 @@ async function kpLoad(force) {
 
 /* ---------- info terbaru untuk penerima (mis. Dillah): muncul di bar pengingat + notifikasi Windows ---------- */
 const kpKunciLihat = () => 'kp-lihat-' + Team.uid;
+function kpInfoCatatan() {
+  if (!KP.catatan?.length) return [];
+  let lihat = ''; try { lihat = localStorage.getItem('kp-lihat-claude-' + Team.uid) || ''; } catch {}
+  const baru = KP.catatan.filter((c) => String(c.created_at) > lihat && ((c.untuk || []).includes(Team.uid) || (Team.isManager && !(c.untuk || []).length)));
+  if (!baru.length) return [];
+  return [{ id: 'kpclaude:' + baru[0].created_at, lvl: 'sekarang', jenis: 'Catatan Claude', judul: baru.length > 1 ? `${baru.length} catatan baru dari Claude` : baru[0].judul,
+    ket: baru.length > 1 ? baru.slice(0, 3).map((c) => c.judul).join(' · ') : String(baru[0].isi).slice(0, 140) + '…', akhir: String(baru[0].created_at), claude: true }];
+}
 function kpInfoSaya() {
-  if (!KP.terima || !KP.data || KP.data.error) return [];
+  const cat = kpInfoCatatan();
+  if (!KP.terima || !KP.data || KP.data.error) return cat;
   let lihat = ''; try { lihat = localStorage.getItem(kpKunciLihat()) || ''; } catch {}
   const baru = (rows) => rows.filter((r) => r.dibuat_oleh !== Team.uid && String(r.created_at) > lihat);
   const s = baru(KP.data.shopee), t = baru(KP.data.tiktok);
-  if (!s.length && !t.length) return [];
+  if (!s.length && !t.length) return cat;
   const daftar = kpDaftarMinggu(), ini = daftar[0], lalu = daftar[1];
   const perub = ini && lalu ? kpPerubahan(ini, lalu) : [];
   const iklan = ini ? kpIklanBaru(ini).length : 0;
@@ -176,7 +189,7 @@ function kpInfoSaya() {
   if (pb) bagian.push(`${pb} produk baru`);
   if (iklan) bagian.push(`${iklan} iklan TikTok baru`);
   const akhir = [...s, ...t].map((r) => String(r.created_at)).sort().pop();
-  return [{ id: 'kpinfo:' + akhir, lvl: 'sekarang', jenis: 'Info kompetitor', judul: 'Ada info kompetitor terbaru',
+  return [...cat, { id: 'kpinfo:' + akhir, lvl: 'sekarang', jenis: 'Info kompetitor', judul: 'Ada info kompetitor terbaru',
     ket: `Masuk ${s.length ? s.length + ' produk Shopee' : ''}${s.length && t.length ? ' & ' : ''}${t.length ? t.length + ' iklan TikTok' : ''}.` +
       `${bagian.length ? ' Minggu ini: ' + bagian.join(', ') + '.' : ''} Buka laporan & rekomendasi untuk ide konten.`, akhir }];
 }
@@ -189,13 +202,16 @@ function kpTandaiDilihat() {
 }
 function kpCekInfo() {
   if (typeof pwPaint === 'function') pwPaint();
-  const [i] = kpInfoSaya(); if (!i) return;
-  let sudah = ''; try { sudah = localStorage.getItem('kp-notif-' + Team.uid) || ''; } catch {}
+  kpInfoSaya().forEach(kpNotifSekali);
+}
+function kpNotifSekali(i) {
+  const kunci = 'kp-notif-' + (i.claude ? 'c-' : '') + Team.uid;
+  let sudah = ''; try { sudah = localStorage.getItem(kunci) || ''; } catch {}
   if (sudah >= i.akhir || typeof Notification === 'undefined') return;
-  try { localStorage.setItem('kp-notif-' + Team.uid, i.akhir); } catch {}
+  try { localStorage.setItem(kunci, i.akhir); } catch {}
   try {
-    const n = new Notification('Olelaa Akun: info kompetitor terbaru', { body: i.ket });
-    n.onclick = () => { window.api?.fokus?.(); KP.tab = 'laporan'; applyView('kompetitor'); try { localStorage.setItem('tampilan', 'kompetitor'); } catch {} kpLoad(true); };
+    const n = new Notification(i.claude ? 'Olelaa Akun: catatan baru dari Claude' : 'Olelaa Akun: info kompetitor terbaru', { body: (i.claude ? i.judul + '\n' : '') + i.ket });
+    n.onclick = () => { window.api?.fokus?.(); KP.tab = i.claude ? 'claude' : 'laporan'; applyView('kompetitor'); try { localStorage.setItem('tampilan', 'kompetitor'); } catch {} kpLoad(true); };
   } catch {}
 }
 
@@ -307,12 +323,12 @@ function kpRender() {
   if (keep) box.appendChild(keep);
   if (!Team.connected) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Hubungkan Mode tim dulu</b>Data kompetitor disimpan lewat Supabase. Klik tombol "Tim" di atas lalu login.'; return; }
   if (!KP.cek) { box.appendChild(node('p', 'team-sum', 'Memeriksa akses...')); return; }
-  if (!KP.boleh) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum punya akses</b>Minta Owner menambahkan kamu di Data Kompetitor > Akses.'; return; }
+  if (!KP.boleh && !KP.adaCatatan) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum punya akses</b>Minta Owner menambahkan kamu di Data Kompetitor > Akses.'; return; }
   if (!KP.data) { box.appendChild(node('p', 'team-sum', 'Memuat data kompetitor...')); if (!KP.loading) kpLoad(true); return; }
   if (KP.data.error) { const e = node('div', 'empty'); e.appendChild(node('b', '', 'Data Kompetitor belum bisa dimuat')); e.append(KP.data.error); box.appendChild(e); return; }
-  const tabs = [['laporan', 'Laporan mingguan'], ['shopee', 'Isi Shopee'], ['tiktok', 'Isi TikTok'], ['otomatis', 'Otomatis']];
+  const tabs = KP.boleh ? [['laporan', 'Laporan mingguan'], ['claude', 'Catatan Claude'], ['shopee', 'Isi Shopee'], ['tiktok', 'Isi TikTok'], ['otomatis', 'Otomatis']] : [['claude', 'Catatan Claude']];
   if (Team.isManager) tabs.push(['akses', 'Akses']);
-  if (!tabs.some(([k]) => k === KP.tab)) KP.tab = 'laporan';
+  if (!tabs.some(([k]) => k === KP.tab)) KP.tab = tabs[0][0];
   const seg = node('div', 'seg hj-seg');
   tabs.forEach(([k, t]) => {
     const b = node('button', k === KP.tab ? 'on' : '', t); b.type = 'button'; b.setAttribute('aria-pressed', k === KP.tab);
@@ -320,7 +336,7 @@ function kpRender() {
     seg.appendChild(b);
   });
   box.appendChild(seg);
-  ({ laporan: kpLaporan, shopee: (b) => kpIsi(b, 'shopee'), tiktok: (b) => kpIsi(b, 'tiktok'), akses: kpAksesTab, otomatis: kpOtomatisTab })[KP.tab](box);
+  ({ laporan: kpLaporan, shopee: (b) => kpIsi(b, 'shopee'), tiktok: (b) => kpIsi(b, 'tiktok'), akses: kpAksesTab, otomatis: kpOtomatisTab, claude: kpClaudeTab })[KP.tab](box);
 }
 
 function kpMd(teks) {   // **tebal** sederhana, aman (tanpa innerHTML dari data)
@@ -598,7 +614,7 @@ function kpAksesTab(box) {
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('[data-v="kompetitor"]')) kpLoad(true); });
 setInterval(() => { if (Team.connected && KP.boleh && document.body.dataset.view === 'kompetitor' && KP.tab === 'laporan' && !document.querySelector('#kompetitor :focus')) kpLoad(); }, 120000);
 // penerima info: cek data baru setiap 10 menit walaupun tab Kompetitor tidak dibuka
-setInterval(() => { if (Team.connected && KP.terima && !document.querySelector('#kompetitor :focus')) kpLoad(true); }, 600000);
+setInterval(() => { if (Team.connected && (KP.terima || KP.adaCatatan || Team.isManager) && !document.querySelector('#kompetitor :focus')) kpLoad(true); }, 600000);
 if (document.body.dataset.view === 'kompetitor') setTimeout(() => kpRender(), 1500);
 
 /* ---------- Otomatis: ambil data Shopee & TikTok pakai akun riset yang sudah login di laptop ini ----------
@@ -815,3 +831,59 @@ setInterval(() => {
   kpAutoInfoSet({ jadwalHari: hari });
   kpAutoJalan('jadwal');
 }, 60000);
+
+/* ---------- Catatan Claude (ditulis agent Claude terjadwal lewat Gudang > Meja Claude) ---------- */
+const KP_JENIS_CAT = { kompetitor: 'Analisa kompetitor', tren: 'Tren & ide konten', harian: 'Cek bisnis harian', template: 'Template balasan', lain: 'Lainnya' };
+function kpIsiCatatan(teks) {
+  const d = node('div', 'kp-catatan-isi');
+  let ul = null;
+  String(teks || '').split('\n').forEach((baris) => {
+    const b = baris.trimEnd();
+    if (/^\s*[-*•]\s+/.test(b)) { if (!ul) { ul = node('ul'); d.appendChild(ul); } const li = node('li'); li.appendChild(kpMd(b.replace(/^\s*[-*•]\s+/, ''))); ul.appendChild(li); return; }
+    ul = null;
+    if (!b.trim()) return;
+    const h = /^(#{1,4})\s+(.*)$/.exec(b);
+    if (h) { d.appendChild(node('h4', '', h[2].replace(/\*\*/g, ''))); return; }
+    const p = node('p'); p.appendChild(kpMd(b)); d.appendChild(p);
+  });
+  return d;
+}
+function kpClaudeTab(box) {
+  try { const a = (KP.catatan || [])[0]?.created_at; if (a) localStorage.setItem('kp-lihat-claude-' + Team.uid, String(a)); } catch {}
+  if (typeof pwPaint === 'function') setTimeout(pwPaint, 0);
+  const head = node('div', 'hj-head'), ht = node('div');
+  ht.appendChild(node('h2', '', 'Catatan dari Claude'));
+  ht.appendChild(node('p', 'team-sum', 'Ditulis agent Claude terjadwal: analisa kompetitor mingguan, tren & ide konten, cek bisnis harian, dan usulan template balasan. Ini saran untuk dicek, bukan perintah otomatis.'));
+  head.appendChild(ht);
+  const sel = node('select'); sel.setAttribute('aria-label', 'Saring jenis catatan');
+  sel.appendChild(new Option('Semua jenis', ''));
+  Object.entries(KP_JENIS_CAT).forEach(([k, v]) => sel.appendChild(new Option(v, k)));
+  sel.value = KP.jenisCat || '';
+  sel.onchange = () => { KP.jenisCat = sel.value; kpRender(); };
+  head.appendChild(sel); box.appendChild(head);
+  const daftar = (KP.catatan || []).filter((c) => !KP.jenisCat || c.jenis === KP.jenisCat);
+  if (!daftar.length) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada catatan</b>Catatan muncul setelah agent Claude terjadwal berjalan.'; return; }
+  daftar.forEach((c, i) => {
+    const d = node('details', 'kp-tempel kp-catatan'); if (i === 0) d.open = true;
+    const sm = node('summary');
+    sm.appendChild(node('b', '', c.judul));
+    sm.appendChild(node('small', 'muted', `  ${KP_JENIS_CAT[c.jenis] || c.jenis} · ${new Date(c.created_at).toLocaleString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`));
+    d.appendChild(sm);
+    d.appendChild(kpIsiCatatan(c.isi));
+    const bar = node('div', 'kp-aksi');
+    const salin = node('button', 'ghost sm', 'Salin teks'); salin.type = 'button';
+    salin.onclick = async () => { try { await navigator.clipboard.writeText(c.isi); kpToast('Tersalin.', true); } catch { kpToast('Gagal menyalin.'); } };
+    bar.appendChild(salin);
+    if (Team.isManager) {
+      const h = node('button', 'ghost sm danger', 'Hapus'); h.type = 'button';
+      h.onclick = async () => {
+        if (!confirm(`Hapus catatan "${c.judul}"?\nCatatan yang dihapus tidak bisa dikembalikan.`)) return;
+        const { error } = await Team.from('oa_agent_catatan').delete().eq('id', c.id);
+        if (error) return kpErr(error);
+        kpToast('Catatan dihapus.', true); kpLoad(true);
+      };
+      bar.appendChild(h);
+    }
+    d.appendChild(bar); box.appendChild(d);
+  });
+}

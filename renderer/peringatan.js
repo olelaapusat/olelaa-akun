@@ -130,7 +130,7 @@ function pwKumpul() {
   // 4. Peta Jalan: rencana lewat target, follow up relasi, catatan mingguan
   if (typeof pjMasalahSaya === 'function') pjMasalahSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('petajalan', i.tab) }));
   // 5. Info kompetitor terbaru (untuk penerima yang dipilih Owner)
-  if (typeof kpInfoSaya === 'function') kpInfoSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('kompetitor', 'laporan') }));
+  if (typeof kpInfoSaya === 'function') kpInfoSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('kompetitor', i.claude ? 'claude' : 'laporan') }));
   const urut = { telat: 0, sekarang: 1, hariini: 2 };
   return items.sort((a, b) => urut[a.lvl] - urut[b.lvl]);
 }
