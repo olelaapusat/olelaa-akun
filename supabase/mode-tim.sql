@@ -45,9 +45,8 @@ create index if not exists oa_aktivitas_waktu on public.oa_aktivitas (created_at
 create index if not exists oa_aktivitas_staff on public.oa_aktivitas (staff_id, created_at desc);
 create index if not exists oa_status_staff on public.oa_status (staff_id);
 
--- Batas akun pribadi: satu per platform per staff (akun brand tidak dibatasi)
-create unique index if not exists oa_status_satu_pribadi
-  on public.oa_status (staff_id, platform) where jenis = 'pribadi';
+-- Akun pribadi boleh lebih dari satu per platform (batas lama dihapus sejak v1.43.1)
+drop index if exists public.oa_status_satu_pribadi;
 
 -- 4. Tugas balas komentar pembeli: siapa memegang akun brand / konten apa, kapan.
 --    Balasan selalu dikirim dari akun brand itu sendiri.
