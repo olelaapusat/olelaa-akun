@@ -319,7 +319,48 @@ function jagaSesi(ses) {
 }
 const webBiasa = (u) => /^(https?:|about:blank|blob:|data:)/i.test(u || '');
 
+/* ---------- Gmail / akun Google: dibuka di jendela Chrome (atau Edge) milik akun itu sendiri ----------
+   Google menolak login dari browser di dalam aplikasi ("This browser or app may not be secure"), jadi akun Google
+   dibuka sebagai jendela aplikasi Chrome dengan profil terpisah per akun (folder sendiri di data Olelaa Akun).
+   Banyak Gmail tetap terpisah satu sama lain, dan login dilakukan di Chrome asli sehingga diizinkan Google. */
+const { spawn } = require('child_process');
+const chromeJalan = new Map();
+function cariChrome() {
+  const e = process.env, calon = process.platform === 'win32' ? [
+    [e.PROGRAMFILES, 'Google\\Chrome\\Application\\chrome.exe'], [e['PROGRAMFILES(X86)'], 'Google\\Chrome\\Application\\chrome.exe'],
+    [e.LOCALAPPDATA, 'Google\\Chrome\\Application\\chrome.exe'], [e['PROGRAMFILES(X86)'], 'Microsoft\\Edge\\Application\\msedge.exe'],
+    [e.PROGRAMFILES, 'Microsoft\\Edge\\Application\\msedge.exe']
+  ].filter(([a]) => a).map(([a, b]) => path.join(a, b)) : process.platform === 'darwin'
+    ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+    : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
+  return calon.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
+}
+const akunGoogle = (acc) => acc && acc.platform === 'gmail';
+function bukaDiChrome(acc, url) {
+  const exe = cariChrome();
+  if (!exe) { log(acc.id, 'error', 'Google Chrome / Microsoft Edge tidak ditemukan di laptop ini. Pasang Google Chrome dulu.'); return; }
+  const dir = path.join(app.getPath('userData'), 'chrome-akun', String(acc.id).replace(/[^\w-]/g, '').slice(0, 60));
+  const tujuan = /^https:\/\/([a-z0-9-]+\.)*google\.com\//i.test(url || '') ? url : (PLATFORMS.gmail.url);
+  try {
+    const mulai = Date.now();
+    const p = spawn(exe, ['--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', '--app=' + tujuan], { detached: true, stdio: 'ignore' });
+    chromeJalan.set(acc.id, p);
+    p.on('exit', () => {
+      if (chromeJalan.get(acc.id) !== p) return;
+      chromeJalan.delete(acc.id);
+      // keluar cepat = jendela diserahkan ke Chrome akun ini yang sudah terbuka; bukan berarti ditutup
+      if (Date.now() - mulai > 4000) log(acc.id, 'mati', 'Jendela Chrome akun ini ditutup.');
+    });
+    p.on('error', () => log(acc.id, 'error', 'Chrome tidak bisa dibuka.'));
+    p.unref();
+    tandaiAktif(acc.id);
+    log(acc.id, 'aktif', 'Terbuka di jendela Chrome khusus akun ini (Google tidak mengizinkan login di dalam aplikasi).');
+    recordActivity(acc.id, 'buka', 'Buka di Chrome');
+  } catch { log(acc.id, 'error', 'Chrome tidak bisa dibuka.'); }
+}
+
 function openAccount(acc) {
+  if (akunGoogle(acc)) return bukaDiChrome(acc, acc.url);
   const existing = wins.get(acc.id);
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore();
@@ -440,6 +481,7 @@ function openAccount(acc) {
 
 // Pintasan: arahkan jendela akun ke halaman tertentu (buka dulu kalau belum)
 function gotoAccount(acc, label, url) {
+  if (akunGoogle(acc)) { bukaDiChrome(acc, url); send('acc-pulse', { id: acc.id, label: 'Buka ' + label, kind: 'ok', st: 'buka' }); return; }
   let win = wins.get(acc.id);
   if (!win || win.isDestroyed()) {
     openAccount({ ...acc, url });
@@ -632,10 +674,12 @@ ipcMain.handle('hemat:set', (e, mode) => {
   return hematCfg();
 });
 ipcMain.handle('accounts:open', (e, acc) => { openAccount(acc); return true; });
-ipcMain.handle('accounts:close', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.close(); return true; });
+ipcMain.handle('accounts:close', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.close(); const cp = chromeJalan.get(id); if (cp) { try { cp.kill(); } catch {} } return true; });
 ipcMain.handle('accounts:reload', (e, id) => { const w = wins.get(id); if (w && !w.isDestroyed()) w.webContents.reload(); return true; });
 ipcMain.handle('accounts:clearSession', async (e, id) => {
   const w = wins.get(id); if (w && !w.isDestroyed()) w.close();
+  const cp = chromeJalan.get(id); if (cp) { try { cp.kill(); } catch {} chromeJalan.delete(id); }
+  try { fs.rmSync(path.join(app.getPath('userData'), 'chrome-akun', String(id).replace(/[^\w-]/g, '').slice(0, 60)), { recursive: true, force: true }); } catch {}
   await session.fromPartition('persist:akun-' + id).clearStorageData();
   log(id, 'mati', 'Data login dihapus');
   return true;
