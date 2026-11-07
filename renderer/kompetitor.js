@@ -606,7 +606,7 @@ if (document.body.dataset.view === 'kompetitor') setTimeout(() => kpRender(), 15
   - Program membuka halaman pencarian satu per satu dengan jeda, maksimal sekian halaman per hari, dan berhenti
     kalau Shopee/TikTok minta login atau verifikasi (tidak diakali).
   - Jadwal berjalan di laptop ini selama Olelaa Akun terbuka. */
-const KP_AUTO_DEF = { aktif: false, hari: 1, jam: '13:00', keywords: KP_KEYWORD.join('\n'), shopee: true, tiktok: true, halaman: 1, perKeyword: 20, jeda: 12, kuota: 40, namaToko: 15 };
+const KP_AUTO_DEF = { aktif: false, hari: 1, jam: '13:00', keywords: KP_KEYWORD.join('\n'), shopee: true, tiktok: true, halaman: 1, perKeyword: 20, jeda: 12, kuota: 40, namaToko: 5 };
 const KPA = { jalan: false, stop: false, log: [], terakhir: null };
 function kpAutoCfg() { try { return { ...KP_AUTO_DEF, ...JSON.parse(localStorage.getItem('kp-auto') || '{}') }; } catch { return { ...KP_AUTO_DEF }; } }
 function kpAutoSimpan(c) { try { localStorage.setItem('kp-auto', JSON.stringify(c)); } catch {} }
@@ -644,12 +644,13 @@ async function kpAutoJalan(sebab) {
   const sisaKuota = () => c.kuota - kpKuotaPakai(0);
   const toko = kpTokoCache();
   try {
-    // ---- Shopee
+    // ---- Shopee, tahap 1: cari semua keyword dulu (supaya kuota tidak habis untuk cek nama toko)
+    const hasilKw = [];
     for (const kw of c.shopee ? kws : []) {
       if (KPA.stop) break;
       const items = [];
       for (let h = 0; h < c.halaman && items.length < c.perKeyword; h++) {
-        if (sisaKuota() <= 0) { berhenti = `Kuota harian ${c.kuota} halaman tercapai.`; break; }
+        if (sisaKuota() <= (c.tiktok ? kws.length : 0)) { berhenti = `Kuota harian ${c.kuota} halaman tercapai.`; break; }
         kpLog(`Shopee "${kw}" halaman ${h + 1}...`);
         kpKuotaPakai(1);
         const r = await window.api.risetCari({ platform: 'shopee', keyword: kw, halaman: h });
@@ -658,22 +659,26 @@ async function kpAutoJalan(sebab) {
         if (r.diag && r.items.length < c.perKeyword) kpLog(`  terbaca ${r.items.length} produk (data ${r.diag.api}, kartu ${r.diag.kartu}). Jalur: ${(r.diag.jalur || []).join(', ') || '-'}`);
         await kpTidur(c.jeda + Math.random() * 4);
       }
+      hasilKw.push([kw, items.slice(0, c.perKeyword)]);
       if (berhenti) break;
-      const top = items.slice(0, c.perKeyword);
-      // nama toko: dari hasil pencarian, cache, atau halaman toko (dibatasi)
-      let cariToko = 0;
-      for (const x of top) {
-        if (x.toko) { if (x.shopid) toko[x.shopid] = x.toko; continue; }
-        if (x.shopid && toko[x.shopid]) { x.toko = toko[x.shopid]; continue; }
-        if (x.shopid && cariToko < c.namaToko && sisaKuota() > 0 && !KPA.stop) {
-          cariToko++; kpKuotaPakai(1);
-          const r = await window.api.risetCari({ platform: 'toko', shopid: x.shopid });
-          if (r.ok && r.nama) { toko[x.shopid] = r.nama; x.toko = r.nama; }
-          await kpTidur(Math.max(6, c.jeda / 2) + Math.random() * 3);
-        }
-        if (!x.toko) x.toko = x.shopid ? `Toko ${x.shopid}` : 'Toko (belum terbaca)';
-      }
-      try { localStorage.setItem('kp-toko', JSON.stringify(toko)); } catch {}
+    }
+    // tahap 2: nama toko dari hasil pencarian / ingatan laptop ini, sisanya dicek di halaman toko selama kuota masih ada
+    const semua = hasilKw.flatMap(([, it]) => it);
+    semua.forEach((x) => { if (x.toko && x.shopid) toko[x.shopid] = x.toko; else if (x.shopid && toko[x.shopid]) x.toko = toko[x.shopid]; });
+    const perluCek = [...new Set(semua.filter((x) => !x.toko && x.shopid).map((x) => String(x.shopid)))];
+    const batasCek = Math.min(perluCek.length, c.namaToko * Math.max(1, hasilKw.length), Math.max(0, sisaKuota() - (c.tiktok ? kws.length : 0)));
+    if (perluCek.length) kpLog(`Cek nama ${batasCek} dari ${perluCek.length} toko yang belum dikenal...`);
+    for (const id of perluCek.slice(0, batasCek)) {
+      if (KPA.stop) break;
+      kpKuotaPakai(1);
+      const r = await window.api.risetCari({ platform: 'toko', shopid: id });
+      if (r.ok && r.nama) toko[id] = r.nama;
+      await kpTidur(Math.max(6, c.jeda / 2) + Math.random() * 3);
+    }
+    try { localStorage.setItem('kp-toko', JSON.stringify(toko)); } catch {}
+    // tahap 3: simpan
+    for (const [kw, top] of hasilKw) {
+      top.forEach((x) => { if (!x.toko) x.toko = (x.shopid && toko[x.shopid]) || (x.shopid ? `Toko ${x.shopid}` : 'Toko (belum terbaca)'); });
       const rows = [];
       top.forEach((x) => {
         const ck = kpCekShopee({ tanggal: hari, keyword: kw, nama_toko: x.toko, nama_produk: x.nama, harga_normal: x.harga_normal ?? '', harga_jual: x.harga ?? '',
@@ -692,7 +697,7 @@ async function kpAutoJalan(sebab) {
       } else kpLog(`Shopee "${kw}": tidak ada produk terbaca.`, 'form-err');
     }
     // ---- TikTok Creative Center
-    if (!berhenti) for (const kw of c.tiktok ? kws : []) {
+    if (!/verifikasi/.test(berhenti)) for (const kw of c.tiktok ? kws : []) {
       if (KPA.stop) break;
       if (sisaKuota() <= 0) { berhenti = `Kuota harian ${c.kuota} halaman tercapai.`; break; }
       kpLog(`TikTok Top Ads "${kw}"...`);
@@ -750,7 +755,7 @@ function kpOtomatisTab(box) {
   cek('shopee', 'Ambil Shopee'); cek('tiktok', 'Ambil TikTok Top Ads');
   const num = (nama, label, min, max) => { const i = fld(label, node('input')); i.type = 'number'; i.name = nama; i.min = min; i.max = max; i.value = c[nama]; return i; };
   num('perKeyword', 'Produk per keyword', 5, 60); num('halaman', 'Halaman Shopee per keyword', 1, 3);
-  num('jeda', 'Jeda antar halaman (detik)', 8, 60); num('kuota', 'Batas halaman per hari', 5, 80); num('namaToko', 'Maks. cek nama toko per keyword', 0, 30);
+  num('jeda', 'Jeda antar halaman (detik)', 8, 60); num('kuota', 'Batas halaman per hari', 5, 80); num('namaToko', 'Maks. cek nama toko per keyword (sisanya diingat minggu depan)', 0, 30);
   f.appendChild(grid);
   const ta = node('textarea'); ta.name = 'keywords'; ta.rows = 5; ta.value = c.keywords;
   const lk = node('label', 'kp-f'); lk.appendChild(node('span', '', 'Keyword (satu per baris, maks. 10)')); lk.appendChild(ta); f.appendChild(lk);
