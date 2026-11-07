@@ -545,13 +545,6 @@ form.addEventListener('submit', (e) => {
     name: form.name.value.trim(), platform: form.platform.value, url: form.url.value.trim(), note: form.note.value.trim(),
     jenis: form.jenis.value, shortcuts: textToSc(form.shortcuts.value)
   };
-  // satu akun pribadi per platform di tiap aplikasi; akun brand tidak dibatasi
-  const twin = data.jenis === 'pribadi' && accounts.find((a) => a.id !== editingId && a.jenis === 'pribadi' && a.platform === data.platform);
-  if (twin) {
-    e.preventDefault();
-    akunErr(`Akun pribadi ${platforms[data.platform]?.name || data.platform} sudah ada ("${twin.name}"). Tiap aplikasi hanya boleh satu akun pribadi per platform. Akun brand/toko tidak dibatasi.`);
-    return;
-  }
   let acc;
   if (editingId) { acc = accounts.find((a) => a.id === editingId); Object.assign(acc, data); }
   else { acc = { id: uid(), ...data, rumah: perangkat, pemilik: Team.connected ? Team.uid : null }; accounts.push(acc); }
