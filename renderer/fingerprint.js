@@ -65,9 +65,66 @@ async function fpBacaFile(file) {
   if (/\.(xlsx?|xlsm)$/i.test(file.name)) {
     await fpMuatXlsx();
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
+    // Laporan standar mesin (sheet "Lap. Log Absen"): semua scan sehari digabung dalam satu sel per tanggal
+    const log = wb.SheetNames.flatMap((n) => fpLogLaporan(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' })));
+    if (log.length) return log;
     return wb.SheetNames.flatMap((n) => fpParseText(XLSX.utils.sheet_to_csv(wb.Sheets[n], { FS: '\t', dateNF: 'yyyy-mm-dd hh:mm:ss' })));
   }
   return fpParseText(await file.text());
+}
+
+/* Format "Lap. Detail Absensi" / "Lap. Log Absen":
+   baris periode "2026-11-01 ~ 2026-11-08", baris nomor tanggal (1 2 3 ... 8),
+   lalu per staf: baris "ID: | 3 | ... | Nama: | Sahril" dan di bawahnya sel jam per tanggal ("08:1612:1913:3816:59"). */
+function fpLogLaporan(aoa) {
+  const sel = (v) => String(v ?? '').trim();
+  let mulai = null;
+  for (const r of aoa) {
+    for (const c of r) {
+      const m = /(\d{4})-(\d{1,2})-(\d{1,2})\s*~\s*(\d{4})-(\d{1,2})-(\d{1,2})/.exec(sel(c));
+      if (m) { mulai = { y: +m[1], mo: +m[2], d: +m[3] }; break; }
+    }
+    if (mulai) break;
+  }
+  if (!mulai) return [];
+  let kolomHari = null, idx = -1;
+  for (let i = 0; i < aoa.length; i++) {
+    const r = aoa[i];
+    if (!r.some((c) => /^id\s*:?$/i.test(sel(c)))) continue;
+    // baris nomor tanggal = baris sebelum "ID:" pertama yang isinya angka 1..31
+    for (let j = i - 1; j >= 0; j--) {
+      const peta = new Map();
+      aoa[j].forEach((c, k) => { const v = sel(c); if (/^\d{1,2}(\.0)?$/.test(v) && +v >= 1 && +v <= 31) peta.set(k, Math.round(+v)); });
+      if (peta.size >= 2) { kolomHari = peta; break; }
+    }
+    idx = i; break;
+  }
+  if (!kolomHari) return [];
+  const out = [];
+  for (let i = idx; i < aoa.length; i++) {
+    const r = aoa[i].map(sel);
+    const pId = r.findIndex((c) => /^id\s*:?$/i.test(c));
+    if (pId < 0) continue;
+    const id = (r.slice(pId + 1).find((c) => /^\d{1,9}(\.0)?$/.test(c)) || '');
+    if (!id) continue;
+    const pN = r.findIndex((c) => /^nama\s*:?$/i.test(c));
+    const nama = pN >= 0 ? (r.slice(pN + 1).find((c) => c && !/^dept/i.test(c)) || '') : '';
+    const jamRow = (aoa[i + 1] || []).map(sel);
+    for (const [k, hari] of kolomHari) {
+      const jams = (jamRow[k] || '').match(/\d{1,2}:\d{2}/g) || [];
+      if (!jams.length) continue;
+      let y = mulai.y, mo = mulai.mo;
+      if (hari < mulai.d) { mo++; if (mo > 12) { mo = 1; y++; } }   // periode melewati akhir bulan
+      const tgl = `${y}-${String(mo).padStart(2, '0')}-${String(hari).padStart(2, '0')}`;
+      jams.forEach((j) => {
+        const [h, mi] = j.split(':').map(Number);
+        if (h > 23 || mi > 59) return;
+        out.push({ id: String(Number(id)), nama: nama.slice(0, 40), tgl, jam: j.padStart(5, '0'), waktu: new Date(y, mo - 1, hari, h, mi, 0) });
+      });
+    }
+    i++;
+  }
+  return out;
 }
 
 // per ID per hari: scan pertama = masuk, scan terakhir = pulang
