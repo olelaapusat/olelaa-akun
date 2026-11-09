@@ -358,8 +358,11 @@ async function fpCekEdit(dari, sampai, pesan) {
   const bisaLembur = typeof hrdLemburMnt === 'function';
   const teksLembur = (a) => {
     if (!bisaLembur) return '-';
-    const mnt = hrdLemburMnt(a);
-    return mnt ? `${hrdFmtMnt(mnt)} · ${hrdRp(hrdLemburRp(mnt))}` : '-';
+    const mnt = hrdLemburMnt(a), pot = typeof hrdPotong === 'function' ? hrdPotong(a) : 0;
+    const bagian = [];
+    if (mnt) bagian.push(`${hrdFmtMnt(mnt)} · ${hrdRp(hrdLemburRp(mnt))}`);
+    if (pot) bagian.push(`potong -${hrdRp(pot)}`);
+    return bagian.length ? bagian.join(' | ') : '-';
   };
 
   async function tampil() {
@@ -375,7 +378,7 @@ async function fpCekEdit(dari, sampai, pesan) {
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
     info.textContent = `${data.length} catatan absen. Semua jam dalam WIB, format 24 jam (contoh 08:06, 17:30). Betulkan yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Lembur dihitung otomatis dari jam masuk & pulang.`;
     const tb = document.createElement('table');
-    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th title="Centang kalau masuk setengah hari. Otomatis tercentang kalau masuk mulai 12:00 atau pulang sebelum 13:00 dan kerjanya kurang dari 8 jam. Setengah hari tidak kena potongan telat.">½ hari</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur</th><th>Catatan</th></tr></thead><tbody></tbody>';
+    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th title="Centang kalau masuk setengah hari. Otomatis tercentang kalau masuk mulai 12:00 atau pulang sebelum 13:00 dan kerjanya kurang dari 8 jam. Setengah hari tidak kena potongan telat.">½ hari</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur / potongan</th><th>Catatan</th></tr></thead><tbody></tbody>';
     data.forEach((a) => {
       const tr = document.createElement('tr');
       const cur = { ...a };
