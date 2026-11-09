@@ -57,6 +57,7 @@ const hrdPotong = (a) => (hrdTelatMnt(a) > 0 ? hrdLemburSet.potong : 0);
 // kurang jam: scan pulang sebelum masuk + jam kerja
 function hrdKurangMnt(a) {
   if (!hrdFp(a) || !a.fp_masuk || !a.fp_pulang) return 0;
+  if (typeof absenSetengah === 'function' && absenSetengah(a)) return 0;   // setengah hari: tidak dihitung kurang jam
   const wajib = new Date(new Date(a.fp_masuk).getTime() + hrdLemburSet.jamKerja * 3600e3);
   return Math.max(0, Math.ceil((wajib - new Date(a.fp_pulang)) / 60000));
 }
@@ -212,7 +213,7 @@ function hrdPaint() {
     const tr = el('tr');
     tr.appendChild(staffCell(s.user_id));
     tr.appendChild(el('td', '', hrdDivOf(s)));
-    const st = a ? (a.status === 'hadir' ? (a.masuk ? 'Hadir' : 'Hadir') : IZIN_LABEL[a.status]) : 'Belum masuk';
+    const st = a ? (a.status === 'hadir' ? (typeof absenSetengah === 'function' && absenSetengah(a) ? 'Hadir ½ hari' : 'Hadir') : IZIN_LABEL[a.status]) : 'Belum masuk';
     tr.appendChild(el('td', 'hrd-st ' + (a ? a.status : 'belum'), st));
     tr.appendChild(el('td', 'num', hrdJam(a?.masuk)));
     tr.appendChild(el('td', 'num', hrdJam(a?.pulang)));
@@ -288,7 +289,9 @@ function hrdLemburPaint(box, d, pass, perTeks) {
   const per = new Map();
   rows.forEach((a) => {
     const tr = el('tr'), j = hrdLemburMnt(a), tl = hrdTelatMnt(a), kr = hrdKurangMnt(a), pot = hrdPotong(a), rp = hrdLemburRp(j);
-    tr.appendChild(el('td', '', new Date(a.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })));
+    const tdTgl = el('td', '', new Date(a.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }));
+    if (typeof absenSetengah === 'function' && absenSetengah(a)) tdTgl.appendChild(el('span', 'tag-setengah', '½ hari'));
+    tr.appendChild(tdTgl);
     tr.appendChild(staffCell(a.staff_id));
     tr.appendChild(el('td', 'num' + (tl ? ' hrd-merah' : ''), hrdJam(a.fp_masuk)));
     tr.appendChild(el('td', 'num', hrdJam(a.fp_istirahat)));

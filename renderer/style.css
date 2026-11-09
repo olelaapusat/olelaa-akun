@@ -1296,3 +1296,7 @@ button.danger { color: #c2410c; }
 .fp-dlg-lebar { width: min(1100px, 96vw); }
 .fp-dlg td input.fp-jam { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
 .fp-dlg td input.fp-jam.salah { border-color: #d33; outline: 1px solid #d33; }
+.fp-dlg td.fp-tengah { text-align: center; }
+.tag-setengah, .fp-dlg tr.fp-setengah td:first-child::after { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #fde7b0; color: #7a4b00; }
+.fp-dlg tr.fp-setengah td:first-child::after { content: '½ hari'; }
+.fp-dlg td input.fp-jam::placeholder { font-size: 11px; }

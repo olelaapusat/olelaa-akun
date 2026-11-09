@@ -298,6 +298,17 @@ function fpRapikanJam(v) {
   if (h > 23 || mi > 59) return null;
   return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
 }
+// Setengah hari: ditandai manual (setengah_hari true/false), atau otomatis kalau masuk mulai 12:00 / pulang sebelum 13:00 WIB
+function absenSetengahOtomatis(a) {
+  const pada = (hhmm) => new Date(`${a.tanggal}T${hhmm}:00+07:00`);
+  const m = a.fp_masuk || a.masuk, p = a.fp_pulang || a.pulang;
+  return !!((m && new Date(m) >= pada('12:00')) || (p && new Date(p) < pada('13:00')));
+}
+function absenSetengah(a) {
+  if (!a || a.status !== 'hadir') return false;
+  if (a.setengah_hari === true || a.setengah_hari === false) return a.setengah_hari;
+  return absenSetengahOtomatis(a);
+}
 const FP_KOLOM = [['fp_masuk', 'Masuk'], ['fp_istirahat', 'Istirahat'], ['fp_kembali', 'Balik istirahat'], ['fp_pulang', 'Pulang']];
 
 async function fpCekEdit(dari, sampai, pesan) {
@@ -360,7 +371,7 @@ async function fpCekEdit(dari, sampai, pesan) {
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
     info.textContent = `${data.length} catatan absen. Semua jam dalam WIB, format 24 jam (contoh 08:06, 17:30). Betulkan yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Lembur dihitung otomatis dari jam masuk & pulang.`;
     const tb = document.createElement('table');
-    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur</th><th>Catatan</th></tr></thead><tbody></tbody>';
+    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th title="Centang kalau masuk setengah hari. Otomatis tercentang kalau masuk mulai 12:00 atau pulang sebelum 13:00.">½ hari</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur</th><th>Catatan</th></tr></thead><tbody></tbody>';
     data.forEach((a) => {
       const tr = document.createElement('tr');
       const cur = { ...a };
@@ -370,18 +381,29 @@ async function fpCekEdit(dari, sampai, pesan) {
       const st = document.createElement('select'); st.setAttribute('aria-label', 'Status ' + a.tanggal);
       ['hadir', 'izin', 'sakit', 'cuti', 'libur'].forEach((s) => st.appendChild(new Option((typeof IZIN_LABEL === 'object' && IZIN_LABEL[s]) || s, s)));
       st.value = a.status; td(st);
+      const sh = Object.assign(document.createElement('input'), { type: 'checkbox', checked: absenSetengah(a) });
+      sh.setAttribute('aria-label', `Setengah hari ${namaOf(a.staff_id)} ${a.tanggal}`);
+      td(sh, 'fp-tengah');
+      const jamInput = {};
+      const tandai = () => tr.classList.toggle('fp-setengah', absenSetengah(cur));
+      const isiPlaceholder = () => {
+        ['fp_istirahat', 'fp_kembali'].forEach((k) => { if (jamInput[k]) jamInput[k].placeholder = absenSetengah(cur) ? '—' : 'tdk scan'; });
+      };
       let tdL;
       const set = (k, v) => {
         const c = ubah.get(a.id) || {}; c[k] = v; ubah.set(a.id, c);
         if (k.startsWith('fp_')) cur[k] = fpISO(a.tanggal, v);
         if (k === 'status') cur.status = v;
+        if (k !== 'setengah_hari' && cur.setengah_hari == null) { sh.checked = absenSetengah(cur); tandai(); isiPlaceholder(); }
         simpan.disabled = false; tr.classList.add('fp-ubah');
         tdL.textContent = teksLembur(cur);
       };
       st.onchange = () => set('status', st.value);
+      sh.onchange = () => { cur.setengah_hari = sh.checked; set('setengah_hari', sh.checked); tandai(); isiPlaceholder(); };
       FP_KOLOM.forEach(([k, l]) => {
         const inp = Object.assign(document.createElement('input'), { type: 'text', inputMode: 'numeric', maxLength: 5, placeholder: '--:--', value: fpJamWIB(a[k]) });
         inp.className = 'fp-jam'; inp.setAttribute('aria-label', `${l} ${namaOf(a.staff_id)} ${a.tanggal}`);
+        jamInput[k] = inp;
         inp.onchange = () => {
           const v = fpRapikanJam(inp.value);
           if (v === null) { inp.classList.add('salah'); err.textContent = `Jam "${inp.value}" tidak dikenal. Tulis seperti 08:05 atau 17:30.`; err.hidden = false; return; }
@@ -390,6 +412,7 @@ async function fpCekEdit(dari, sampai, pesan) {
         td(inp);
       });
       tdL = td(teksLembur(cur), 'num');
+      isiPlaceholder(); tandai();
       const c = Object.assign(document.createElement('input'), { value: a.catatan || '', maxLength: 300, placeholder: 'mis. setengah hari' }); c.setAttribute('aria-label', 'Catatan ' + a.tanggal);
       c.onchange = () => set('catatan', c.value.trim()); td(c);
       tb.tBodies[0].appendChild(tr);
@@ -408,6 +431,7 @@ async function fpCekEdit(dari, sampai, pesan) {
       const a = data.find((x) => x.id === id); if (!a) continue;
       const patch = {};
       if ('status' in c) patch.status = c.status;
+      if ('setengah_hari' in c) patch.setengah_hari = c.setengah_hari;
       for (const [k] of FP_KOLOM) if (k in c) patch[k] = fpISO(a.tanggal, c[k]);
       if ('fp_masuk' in c) patch.masuk = patch.fp_masuk;
       if ('fp_pulang' in c) patch.pulang = patch.fp_pulang;
