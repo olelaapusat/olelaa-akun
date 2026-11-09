@@ -51,6 +51,7 @@ function hrdLemburMnt(a) {
 // menit telat dari scan masuk (0 = tepat waktu)
 function hrdTelatMnt(a) {
   if (!hrdFp(a) || !a.fp_masuk) return 0;
+  if (typeof absenSetengah === 'function' && absenSetengah(a)) return 0;   // setengah hari: tidak dihitung telat, tidak dipotong
   return Math.max(0, Math.floor((new Date(a.fp_masuk) - hrdJamPada(a.tanggal, hrdLemburSet.masuk)) / 60000));
 }
 const hrdPotong = (a) => (hrdTelatMnt(a) > 0 ? hrdLemburSet.potong : 0);
@@ -281,7 +282,7 @@ function hrdLemburPaint(box, d, pass, perTeks) {
   head.appendChild(el('h3', 'sub', `Telat, jam kerja & lembur ${perTeks}`));
   if (Team.isOwner) { const b = el('button', 'ghost sm', 'Atur lembur & telat'); b.onclick = hrdLemburAtur; head.appendChild(b); }
   box.appendChild(head);
-  box.appendChild(el('p', 'hint', `Aturan (dari scan fingerprint): masuk lewat jam ${L.masuk} = telat, dipotong ${hrdRp(L.potong)}. Wajib ${L.jamKerja} jam kerja: jam pulang = jam masuk + ${L.jamKerja} jam (masuk 09.00 pulang 17.00, tetap dipotong telat). Lembur dihitung setelah jam pulang wajib (paling cepat ${L.mulai}), ${hrdRp(L.tarif)} per jam, per menit, dibulatkan ke Rp100. Data muncul setelah impor fingerprint.`));
+  box.appendChild(el('p', 'hint', `Aturan (dari scan fingerprint): masuk lewat jam ${L.masuk} = telat, dipotong ${hrdRp(L.potong)}. Wajib ${L.jamKerja} jam kerja: jam pulang = jam masuk + ${L.jamKerja} jam (masuk 09.00 pulang 17.00, tetap dipotong telat). Setengah hari (masuk mulai 12.00 atau pulang sebelum 13.00, kerja kurang dari ${L.jamKerja} jam) tidak dipotong telat. Lembur dihitung setelah jam pulang wajib (paling cepat ${L.mulai}), ${hrdRp(L.tarif)} per jam, per menit, dibulatkan ke Rp100. Data muncul setelah impor fingerprint.`));
   const rows = d.absen.filter((a) => (hrdLemburMnt(a) > 0 || hrdTelatMnt(a) > 0 || hrdKurangMnt(a) > 0) && pass(Team.staff.get(a.staff_id)) && Team.staff.get(a.staff_id)?.peran !== 'owner')
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || staffName(a.staff_id).localeCompare(staffName(b.staff_id)));
   if (!rows.length) { box.appendChild(el('p', 'team-sum', 'Belum ada telat atau lembur di periode ini.')); return; }

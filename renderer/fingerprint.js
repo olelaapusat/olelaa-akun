@@ -299,9 +299,13 @@ function fpRapikanJam(v) {
   return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
 }
 // Setengah hari: ditandai manual (setengah_hari true/false), atau otomatis kalau masuk mulai 12:00 / pulang sebelum 13:00 WIB
+// dan jam kerjanya kurang dari jam kerja wajib. Setengah hari tidak kena potongan telat & tidak dihitung kurang jam.
 function absenSetengahOtomatis(a) {
   const pada = (hhmm) => new Date(`${a.tanggal}T${hhmm}:00+07:00`);
   const m = a.fp_masuk || a.masuk, p = a.fp_pulang || a.pulang;
+  // datang siang tapi tetap kerja penuh (mis. 13:00-21:00) = hari penuh, bukan setengah hari
+  const jamKerja = (typeof hrdLemburSet === 'object' && hrdLemburSet.jamKerja) || 8;
+  if (m && p && new Date(p) - new Date(m) >= jamKerja * 3600e3) return false;
   return !!((m && new Date(m) >= pada('12:00')) || (p && new Date(p) < pada('13:00')));
 }
 function absenSetengah(a) {
@@ -371,7 +375,7 @@ async function fpCekEdit(dari, sampai, pesan) {
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
     info.textContent = `${data.length} catatan absen. Semua jam dalam WIB, format 24 jam (contoh 08:06, 17:30). Betulkan yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Lembur dihitung otomatis dari jam masuk & pulang.`;
     const tb = document.createElement('table');
-    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th title="Centang kalau masuk setengah hari. Otomatis tercentang kalau masuk mulai 12:00 atau pulang sebelum 13:00.">½ hari</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur</th><th>Catatan</th></tr></thead><tbody></tbody>';
+    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th title="Centang kalau masuk setengah hari. Otomatis tercentang kalau masuk mulai 12:00 atau pulang sebelum 13:00 dan kerjanya kurang dari 8 jam. Setengah hari tidak kena potongan telat.">½ hari</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur</th><th>Catatan</th></tr></thead><tbody></tbody>';
     data.forEach((a) => {
       const tr = document.createElement('tr');
       const cur = { ...a };
