@@ -47,6 +47,14 @@ function hjTombolWeb(s) {
     : w.app === 'gudang' ? Team.canGudang : Team.canKeuangan;
   if (!boleh) return null;
   const b = node('button', 'primary sm', w.label); b.type = 'button';
+  if (w.lokal === 'absen') {
+    const box = node('span', 'hj-btns');
+    b.onclick = () => fpPilihFile();
+    const c = node('button', 'ghost sm', 'Cek & edit absen'); c.type = 'button';
+    c.onclick = () => fpCekEdit();
+    box.append(b, c);
+    return box;
+  }
   b.title = w.lokal ? 'Buka langsung dari sini' : `Buka halaman ini di aplikasi ${w.app === 'gudang' ? 'Gudang' : 'Keuangan'}`;
   b.onclick = async () => {
     if (w.lokal === 'absen') return fpPilihFile();

@@ -1286,3 +1286,8 @@ button.danger { color: #c2410c; }
 .kp-catatan-isi h4 { margin: 6px 0 0; font-size: 13.5px; }
 .kp-catatan-isi p, .kp-catatan-isi ul { margin: 0; }
 .kp-catatan-isi ul { padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.hj-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.fp-dlg tr.fp-ubah td { background: color-mix(in srgb, #f5b400 14%, transparent); }
+.fp-dlg td input, .fp-dlg td select { font: inherit; padding: 3px 6px; max-width: 100%; }
+.fp-dlg td input[type="time"] { width: 96px; }
+.fp-dlg .row input[type="date"], .fp-dlg .row select { font: inherit; padding: 4px 6px; }

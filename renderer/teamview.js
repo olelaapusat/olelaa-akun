@@ -84,6 +84,7 @@ function paintTimDialog() {
 $('#btnTim').onclick = () => { paintTimDialog(); dlgTim.showModal(); };
 $('#timTutup').onclick = () => dlgTim.close();
 $('#timAbsen').onclick = () => { dlgTim.close(); fpPilihFile(); };
+$('#timAbsenCek').onclick = () => { dlgTim.close(); fpCekEdit(); };
 // kode koneksi untuk halaman Pantau Tim di HP (alamat Supabase + kunci anon publik; kata sandi tidak ikut)
 $('#timKodeHp').onclick = async () => {
   const c = Team.cfg; if (!c?.url || !c?.key) return timErr('Koneksi belum tersimpan.');

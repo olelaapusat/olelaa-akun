@@ -170,7 +170,7 @@ function hrdPaint() {
   bar.appendChild(sel);
   const sp = el('span', 'hrd-gap'); bar.appendChild(sp);
   const seg = el('button', 'ghost sm', 'Segarkan'); seg.onclick = () => renderHRD(true); bar.appendChild(seg);
-  const fpB = el('button', 'ghost sm', 'Impor fingerprint (flashdisk)'); fpB.title = 'Baca file absen hasil download dari mesin fingerprint'; fpB.onclick = () => fpPilihFile(); bar.appendChild(fpB);
+  const fpB = el('button', 'ghost sm', 'Impor fingerprint (flashdisk)'); fpB.title = 'Baca file absen hasil download dari mesin fingerprint'; fpB.onclick = () => fpPilihFile(); bar.appendChild(fpB); const fpC = el('button', 'ghost sm', 'Cek & edit absen'); fpC.onclick = () => fpCekEdit(); bar.appendChild(fpC);
   const csv = el('button', 'ghost sm', 'Ekspor CSV'); csv.onclick = () => hrdCSV(); bar.appendChild(csv);
   box.appendChild(bar);
 

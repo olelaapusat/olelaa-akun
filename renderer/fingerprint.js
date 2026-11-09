@@ -164,11 +164,17 @@ function fpDialog() {
     ok.disabled = false; ok.textContent = 'Impor ke absensi';
     if (r.error) { err.textContent = r.error; err.hidden = false; return; }
     dlg.close();
-    alert(`Selesai: ${r.n} hari kehadiran tersimpan.${r.lewat ? ` ${r.lewat} hari dilewati karena sudah tercatat izin/sakit/cuti/libur.` : ''}`);
-    if (typeof renderHRD === 'function') renderHRD(true);
+    if (typeof renderHRD === 'function' && Team.isManager) renderHRD(true);
+    const tg = pakaiTgl(grup, map);
+    fpCekEdit(tg[0], tg[1], `Impor selesai: ${r.n} hari kehadiran tersimpan.${r.lewat ? ` ${r.lewat} hari dilewati karena sudah tercatat izin/sakit/cuti/libur.` : ''} Cek lagi di bawah, betulkan kalau ada yang salah.`);
   };
   row.append(batal, ok); dlg.appendChild(row);
   dlg.showModal();
+}
+
+function pakaiTgl(grup, map) {
+  const t = grup.filter((g) => map.has(g.id)).map((g) => g.tgl).sort();
+  return [t[0], t[t.length - 1]];
 }
 
 async function fpImpor(grup, map) {
@@ -204,4 +210,111 @@ async function fpImpor(grup, map) {
     if (error) return { error: /fp_(masuk|pulang)/.test(error.message || '') ? 'Kolom jam fingerprint belum ada. Jalankan ulang mode-tim.sql terbaru (versi 16) di Supabase.' : Team.friendly(error) };
   }
   return { n: rows.length, lewat };
+}
+
+/* ---------- Cek & edit hasil absen ----------
+   Untuk Owner/Ketua dan staf yang diberi izin impor absen: lihat hasil impor per tanggal,
+   betulkan status / jam masuk / jam pulang / catatan (mis. setengah hari, lupa scan), lalu simpan. */
+const fpHHMM = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+};
+const fpISO = (tgl, hhmm) => (hhmm ? new Date(`${tgl}T${hhmm}:00`).toISOString() : null);
+const fpTglLokal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+async function fpCekEdit(dari, sampai, pesan) {
+  try { await fpMuatStaf(); } catch (e) { alert('Daftar staf tidak bisa dimuat: ' + e.message); return; }
+  if (!dari || !sampai) {
+    const s = new Date(); const a = new Date(); a.setDate(a.getDate() - 13);
+    dari = fpTglLokal(a); sampai = fpTglLokal(s);
+  }
+  let dlg = document.getElementById('dlgFpCek');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgFpCek'; dlg.className = 'fp-dlg'; document.body.appendChild(dlg); }
+  dlg.innerHTML = '';
+  dlg.appendChild(Object.assign(document.createElement('h2'), { textContent: 'Cek & edit absen' }));
+  if (pesan) dlg.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: pesan }));
+
+  const bar = document.createElement('div'); bar.className = 'row'; bar.style.justifyContent = 'flex-start'; bar.style.flexWrap = 'wrap';
+  const inDari = Object.assign(document.createElement('input'), { type: 'date', value: dari }); inDari.setAttribute('aria-label', 'Dari tanggal');
+  const inSampai = Object.assign(document.createElement('input'), { type: 'date', value: sampai }); inSampai.setAttribute('aria-label', 'Sampai tanggal');
+  const selStaf = document.createElement('select'); selStaf.setAttribute('aria-label', 'Staf');
+  selStaf.appendChild(new Option('Semua staf', ''));
+  const staf = (fpStaf || []).slice().sort((a, b) => a.nama.localeCompare(b.nama));
+  staf.forEach((s) => selStaf.appendChild(new Option(s.nama, s.user_id)));
+  const muat = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost sm', textContent: 'Tampilkan' });
+  bar.append(inDari, inSampai, selStaf, muat);
+  dlg.appendChild(bar);
+
+  const info = Object.assign(document.createElement('p'), { className: 'hint' });
+  const wrap = document.createElement('div'); wrap.className = 'tbl-wrap';
+  const err = Object.assign(document.createElement('p'), { className: 'form-err' }); err.hidden = true;
+  dlg.append(info, wrap, err);
+  const row = document.createElement('div'); row.className = 'row';
+  const tutup = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost', textContent: 'Tutup' });
+  const simpan = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Simpan perubahan' });
+  row.append(tutup, simpan); dlg.appendChild(row);
+
+  const ubah = new Map(); // id -> {status, masuk, pulang, catatan}
+  let data = [];
+  const namaOf = (uid) => (staf.find((s) => s.user_id === uid) || {}).nama || '?';
+
+  async function tampil() {
+    err.hidden = true; ubah.clear(); simpan.disabled = true;
+    wrap.textContent = 'Memuat…';
+    let q = Team.from('oa_absen').select('id,staff_id,tanggal,status,masuk,pulang,catatan').gte('tanggal', inDari.value).lte('tanggal', inSampai.value).order('tanggal').limit(5000);
+    if (selStaf.value) q = q.eq('staff_id', selStaf.value);
+    const { data: d, error } = await q;
+    if (error) { wrap.textContent = ''; err.textContent = Team.friendly(error); err.hidden = false; return; }
+    data = (d || []).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
+    info.textContent = `${data.length} catatan absen. Ubah jam / status yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Jam pakai waktu di komputer ini (WIB).`;
+    const tb = document.createElement('table');
+    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Catatan</th></tr></thead><tbody></tbody>';
+    data.forEach((a) => {
+      const tr = document.createElement('tr');
+      const set = (k, v) => { const c = ubah.get(a.id) || {}; c[k] = v; ubah.set(a.id, c); simpan.disabled = false; tr.classList.add('fp-ubah'); };
+      const td = (n) => { const x = document.createElement('td'); if (typeof n === 'string') x.textContent = n; else x.appendChild(n); tr.appendChild(x); return x; };
+      td(new Date(a.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }));
+      td(namaOf(a.staff_id));
+      const st = document.createElement('select'); st.setAttribute('aria-label', 'Status ' + a.tanggal);
+      ['hadir', 'izin', 'sakit', 'cuti', 'libur'].forEach((s) => st.appendChild(new Option(IZIN_LABEL?.[s] || s, s)));
+      st.value = a.status; st.onchange = () => set('status', st.value); td(st);
+      const m = Object.assign(document.createElement('input'), { type: 'time', value: fpHHMM(a.masuk) }); m.setAttribute('aria-label', 'Jam masuk ' + a.tanggal);
+      m.onchange = () => set('masuk', m.value); td(m);
+      const p = Object.assign(document.createElement('input'), { type: 'time', value: fpHHMM(a.pulang) }); p.setAttribute('aria-label', 'Jam pulang ' + a.tanggal);
+      p.onchange = () => set('pulang', p.value); td(p);
+      const c = Object.assign(document.createElement('input'), { value: a.catatan || '', maxLength: 300, placeholder: 'mis. setengah hari' }); c.setAttribute('aria-label', 'Catatan ' + a.tanggal);
+      c.onchange = () => set('catatan', c.value.trim()); td(c);
+      tb.tBodies[0].appendChild(tr);
+    });
+    wrap.innerHTML = '';
+    if (!data.length) wrap.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Belum ada data absen di rentang ini.' }));
+    else wrap.appendChild(tb);
+  }
+
+  simpan.onclick = async () => {
+    if (!ubah.size) return;
+    simpan.disabled = true; simpan.textContent = 'Menyimpan…';
+    let gagal = '';
+    for (const [id, c] of ubah) {
+      const a = data.find((x) => x.id === id); if (!a) continue;
+      const patch = {};
+      if ('status' in c) patch.status = c.status;
+      if ('masuk' in c) patch.masuk = fpISO(a.tanggal, c.masuk);
+      if ('pulang' in c) patch.pulang = fpISO(a.tanggal, c.pulang);
+      if ('catatan' in c) patch.catatan = c.catatan || null;
+      if (!('catatan' in c) && ('masuk' in c || 'pulang' in c) && !/diedit/i.test(a.catatan || '')) patch.catatan = ((a.catatan ? a.catatan + ' · ' : '') + 'diedit').slice(0, 300);
+      const { error } = await Team.from('oa_absen').update(patch).eq('id', id);
+      if (error) { gagal = Team.friendly(error); break; }
+    }
+    simpan.textContent = 'Simpan perubahan';
+    if (gagal) { err.textContent = gagal; err.hidden = false; simpan.disabled = false; return; }
+    await tampil();
+    info.textContent = 'Tersimpan. ' + info.textContent;
+    if (typeof renderHRD === 'function' && Team.isManager) renderHRD(true);
+  };
+  muat.onclick = tampil;
+  tutup.onclick = () => dlg.close();
+  dlg.showModal();
+  await tampil();
 }
