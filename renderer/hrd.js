@@ -16,7 +16,8 @@ const IZIN_LABEL = { hadir: 'Hadir', izin: 'Izin', sakit: 'Sakit', cuti: 'Cuti',
 let hrdPeriode = '7', hrdDiv = '', hrdData = null, hrdLoading = false;
 
 const hrdTgl = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const hrdJam = (iso) => iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '-';
+// semua jam absen ditampilkan dalam WIB (Asia/Jakarta), apa pun zona waktu komputernya
+const hrdJam = (iso) => iso ? new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).replace(':', '.') + ' WIB' : '-';
 const hrdDurasi = (a, b) => (a && b) ? Math.max(0, (new Date(b) - new Date(a)) / 3600e3) : 0;
 const hrdFmtJam = (h) => h ? `${Math.floor(h)}j ${String(Math.round((h % 1) * 60)).padStart(2, '0')}m` : '-';
 const hrdDivOf = (s) => s?.divisi || 'Lainnya';
@@ -33,7 +34,7 @@ const hrdRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 // uang lembur satu hari, dibulatkan ke Rp100 terdekat; total = jumlah uang per hari (supaya cocok dengan daftar)
 const hrdLemburRp = (mnt) => Math.round(mnt * hrdLemburSet.tarif / 60 / 100) * 100;
 const hrdFmtMnt = (m) => { const j = Math.floor(m / 60), r = m % 60; return j && r ? `${j} jam ${r} mnt` : j ? `${j} jam` : `${r} mnt`; };
-const hrdJamPada = (tgl, hhmm) => { const [y, mo, d] = tgl.split('-').map(Number); const [h, m] = hhmm.split(':').map(Number); return new Date(y, mo - 1, d, h, m); };
+const hrdJamPada = (tgl, hhmm) => { const [h, m] = hhmm.split(':').map(Number); return new Date(`${tgl}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+07:00`); };
 const hrdFp = (a) => a && a.status === 'hadir';
 // jam pulang wajib = scan masuk + jam kerja (kalau scan masuk ada), paling cepat jam mulai lembur
 function hrdPulangWajib(a) {

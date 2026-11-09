@@ -29,7 +29,8 @@ function fpBaris(line) {
   // nama (kalau ada) = potongan teks berhuruf di kolom yang dipisah tab/koma/titik koma
   const kolom = t.split(/\t|,|;|\|/).map((x) => x.trim());
   const nama = (kolom.find((x) => /[a-z]{2,}/i.test(x) && !/\d{1,2}[:/.-]\d/.test(x)) || '').slice(0, 40);
-  const waktu = new Date(y, mo - 1, d, h, mi, s);
+  const p2 = (n) => String(n).padStart(2, '0');
+  const waktu = new Date(`${y}-${p2(mo)}-${p2(d)}T${p2(h)}:${p2(mi)}:${p2(s)}+07:00`);   // jam mesin = WIB
   const tgl = `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   return { id, nama, tgl, jam: `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}`, waktu };
 }
@@ -119,7 +120,7 @@ function fpLogLaporan(aoa) {
       jams.forEach((j) => {
         const [h, mi] = j.split(':').map(Number);
         if (h > 23 || mi > 59) return;
-        out.push({ id: String(Number(id)), nama: nama.slice(0, 40), tgl, jam: j.padStart(5, '0'), waktu: new Date(y, mo - 1, hari, h, mi, 0) });
+        out.push({ id: String(Number(id)), nama: nama.slice(0, 40), tgl, jam: j.padStart(5, '0'), waktu: new Date(`${tgl}T${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}:00+07:00`) });
       });
     }
     i++;
@@ -204,7 +205,7 @@ function fpDialog() {
     sel.value = fpCocok(id, namaOf(id));
     pilihan.set(id, sel); td.appendChild(sel); tr.appendChild(td);
     const tdH = document.createElement('td'); tdH.className = 'num'; tdH.textContent = g.length; tr.appendChild(tdH);
-    const last = g[g.length - 1], jam = (d) => d ? d.toTimeString().slice(0, 5) : '-';
+    const last = g[g.length - 1], jam = (d) => d ? fpHHMM(d.toISOString()) + ' WIB' : '-';
     const tdC = document.createElement('td'); tdC.textContent = `${last.tgl}: ${jam(last.masuk)}${last.pulang ? '–' + jam(last.pulang) : ' (belum scan pulang)'}`; tr.appendChild(tdC);
     tb.tBodies[0].appendChild(tr);
   });
@@ -272,12 +273,18 @@ async function fpImpor(grup, map) {
 /* ---------- Cek & edit hasil absen ----------
    Untuk Owner/Ketua dan staf yang diberi izin impor absen: lihat hasil impor per tanggal,
    betulkan status / jam masuk / jam pulang / catatan (mis. setengah hari, lupa scan), lalu simpan. */
+// jam absen selalu WIB (Asia/Jakarta), format 24 jam
 const fpHHMM = (iso) => {
   if (!iso) return '';
-  const d = new Date(iso);
-  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).format(new Date(iso));
+  return p.replace(/^24/, '00');
 };
-const fpISO = (tgl, hhmm) => (hhmm ? new Date(`${tgl}T${hhmm}:00`).toISOString() : null);
+const fpRapikanJam = (v) => {
+  const m = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(String(v || ''));
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return m[1].padStart(2, '0') + ':' + m[2];
+};
+const fpISO = (tgl, hhmm) => (hhmm ? new Date(`${tgl}T${hhmm}:00+07:00`).toISOString() : null);
 const fpTglLokal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
 async function fpCekEdit(dari, sampai, pesan) {
@@ -324,9 +331,9 @@ async function fpCekEdit(dari, sampai, pesan) {
     const { data: d, error } = await q;
     if (error) { wrap.textContent = ''; err.textContent = Team.friendly(error); err.hidden = false; return; }
     data = (d || []).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
-    info.textContent = `${data.length} catatan absen. Ubah jam / status yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Jam pakai waktu di komputer ini (WIB).`;
+    info.textContent = `${data.length} catatan absen. Ubah jam / status yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Jam ditulis 24 jam dalam WIB, mis. 08:05 atau 17:30.`;
     const tb = document.createElement('table');
-    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Catatan</th></tr></thead><tbody></tbody>';
+    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Catatan</th></tr></thead><tbody></tbody>';
     data.forEach((a) => {
       const tr = document.createElement('tr');
       const set = (k, v) => { const c = ubah.get(a.id) || {}; c[k] = v; ubah.set(a.id, c); simpan.disabled = false; tr.classList.add('fp-ubah'); };
@@ -336,10 +343,19 @@ async function fpCekEdit(dari, sampai, pesan) {
       const st = document.createElement('select'); st.setAttribute('aria-label', 'Status ' + a.tanggal);
       ['hadir', 'izin', 'sakit', 'cuti', 'libur'].forEach((s) => st.appendChild(new Option(IZIN_LABEL?.[s] || s, s)));
       st.value = a.status; st.onchange = () => set('status', st.value); td(st);
-      const m = Object.assign(document.createElement('input'), { type: 'time', value: fpHHMM(a.masuk) }); m.setAttribute('aria-label', 'Jam masuk ' + a.tanggal);
-      m.onchange = () => set('masuk', m.value); td(m);
-      const p = Object.assign(document.createElement('input'), { type: 'time', value: fpHHMM(a.pulang) }); p.setAttribute('aria-label', 'Jam pulang ' + a.tanggal);
-      p.onchange = () => set('pulang', p.value); td(p);
+      const jamInput = (iso, label, kunci) => {
+        const x = Object.assign(document.createElement('input'), { type: 'text', inputMode: 'numeric', value: fpHHMM(iso), placeholder: '08:00', maxLength: 5 });
+        x.className = 'fp-jam'; x.setAttribute('aria-label', label + ' ' + a.tanggal);
+        x.onchange = () => {
+          if (!x.value.trim()) { x.classList.remove('salah'); set(kunci, ''); return; }
+          const j = fpRapikanJam(x.value);
+          if (!j) { x.classList.add('salah'); x.title = 'Tulis jam 24 jam, mis. 08:05 atau 17:30'; return; }
+          x.classList.remove('salah'); x.value = j; set(kunci, j);
+        };
+        return x;
+      };
+      td(jamInput(a.masuk, 'Jam masuk', 'masuk'));
+      td(jamInput(a.pulang, 'Jam pulang', 'pulang'));
       const c = Object.assign(document.createElement('input'), { value: a.catatan || '', maxLength: 300, placeholder: 'mis. setengah hari' }); c.setAttribute('aria-label', 'Catatan ' + a.tanggal);
       c.onchange = () => set('catatan', c.value.trim()); td(c);
       tb.tBodies[0].appendChild(tr);
