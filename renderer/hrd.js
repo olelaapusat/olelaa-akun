@@ -284,13 +284,15 @@ function hrdLemburPaint(box, d, pass, perTeks) {
   const rows = d.absen.filter((a) => (hrdLemburMnt(a) > 0 || hrdTelatMnt(a) > 0 || hrdKurangMnt(a) > 0) && pass(Team.staff.get(a.staff_id)) && Team.staff.get(a.staff_id)?.peran !== 'owner')
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || staffName(a.staff_id).localeCompare(staffName(b.staff_id)));
   if (!rows.length) { box.appendChild(el('p', 'team-sum', 'Belum ada telat atau lembur di periode ini.')); return; }
-  const t = table([['Tanggal'], ['Staff'], ['Scan masuk', 'num'], ['Scan pulang', 'num'], ['Pulang wajib', 'num'], ['Telat', 'num'], ['Kurang jam', 'num'], ['Lembur', 'num'], ['Uang lembur', 'num'], ['Potongan', 'num']]);
+  const t = table([['Tanggal'], ['Staff'], ['Masuk', 'num'], ['Istirahat', 'num'], ['Balik istirahat', 'num'], ['Pulang', 'num'], ['Pulang wajib', 'num'], ['Telat', 'num'], ['Kurang jam', 'num'], ['Lembur', 'num'], ['Uang lembur', 'num'], ['Potongan', 'num']]);
   const per = new Map();
   rows.forEach((a) => {
     const tr = el('tr'), j = hrdLemburMnt(a), tl = hrdTelatMnt(a), kr = hrdKurangMnt(a), pot = hrdPotong(a), rp = hrdLemburRp(j);
     tr.appendChild(el('td', '', new Date(a.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' })));
     tr.appendChild(staffCell(a.staff_id));
     tr.appendChild(el('td', 'num' + (tl ? ' hrd-merah' : ''), hrdJam(a.fp_masuk)));
+    tr.appendChild(el('td', 'num', hrdJam(a.fp_istirahat)));
+    tr.appendChild(el('td', 'num', hrdJam(a.fp_kembali)));
     tr.appendChild(el('td', 'num', hrdJam(a.fp_pulang)));
     tr.appendChild(el('td', 'num', a.fp_masuk ? hrdJam(new Date(new Date(a.fp_masuk).getTime() + L.jamKerja * 3600e3).toISOString()) : '-'));
     tr.appendChild(el('td', 'num' + (tl ? ' hrd-merah' : ''), tl ? hrdFmtMnt(tl) : '-'));

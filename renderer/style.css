@@ -1293,3 +1293,6 @@ button.danger { color: #c2410c; }
 .fp-dlg .row input[type="date"], .fp-dlg .row select { font: inherit; padding: 4px 6px; }
 .fp-dlg td input.fp-jam { width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
 .fp-dlg td input.fp-jam.salah { border-color: #d33; background: color-mix(in srgb, #d33 10%, transparent); }
+.fp-dlg-lebar { width: min(1100px, 96vw); }
+.fp-dlg td input.fp-jam { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+.fp-dlg td input.fp-jam.salah { border-color: #d33; outline: 1px solid #d33; }

@@ -128,17 +128,26 @@ function fpLogLaporan(aoa) {
   return out;
 }
 
-// per ID per hari: scan pertama = masuk, scan terakhir = pulang
+// per ID per hari: scan pertama = masuk, scan terakhir = pulang,
+// di antaranya: scan pertama = istirahat, scan kedua = balik istirahat (scan dobel < 2 menit dianggap satu)
 function fpKelompok(rows) {
   const m = new Map();
   rows.forEach((r) => {
     const k = r.id + '|' + r.tgl;
-    const g = m.get(k) || { id: r.id, tgl: r.tgl, masuk: r.waktu, pulang: r.waktu, n: 0 };
-    if (r.waktu < g.masuk) g.masuk = r.waktu;
-    if (r.waktu > g.pulang) g.pulang = r.waktu;
-    g.n++; m.set(k, g);
+    const g = m.get(k) || { id: r.id, tgl: r.tgl, scan: [] };
+    g.scan.push(r.waktu); m.set(k, g);
   });
-  return [...m.values()].map((g) => ({ ...g, pulang: g.pulang - g.masuk >= 60000 ? g.pulang : null }));
+  return [...m.values()].map((g) => {
+    const urut = g.scan.slice().sort((a, b) => a - b);
+    const s = urut.filter((w, i) => i === 0 || w - urut[i - 1] >= 120000);
+    const masuk = s[0], akhir = s[s.length - 1];
+    const pulang = s.length >= 2 && akhir - masuk >= 60000 ? akhir : null;
+    const tengah = pulang ? s.slice(1, -1) : [];
+    let istirahat = null, kembali = null;
+    if (tengah.length >= 2) { istirahat = tengah[0]; kembali = tengah[1]; }
+    else if (tengah.length === 1 && tengah[0].getHours() >= 10 && tengah[0].getHours() <= 14) istirahat = tengah[0];
+    return { id: g.id, tgl: g.tgl, masuk, pulang, istirahat, kembali, n: g.scan.length };
+  });
 }
 
 // daftar staf: Owner/Ketua sudah memuatnya; staf berizin impor absen membacanya sekali di sini
@@ -261,6 +270,8 @@ async function fpImpor(grup, map) {
     rows.push({ staff_id: uid, tanggal: g.tgl, status: 'hadir', masuk: g.masuk.toISOString(),
       pulang: g.pulang ? g.pulang.toISOString() : (a?.pulang || null),
       fp_masuk: g.masuk.toISOString(), fp_pulang: g.pulang ? g.pulang.toISOString() : (a?.fp_pulang || null),
+      fp_istirahat: g.istirahat ? g.istirahat.toISOString() : (a?.fp_istirahat || null),
+      fp_kembali: g.kembali ? g.kembali.toISOString() : (a?.fp_kembali || null),
       catatan: (/fingerprint/i.test(cat) ? cat : (cat ? cat + ' · ' : '') + 'fingerprint').slice(0, 300) });
   });
   for (let i = 0; i < rows.length; i += 500) {
@@ -272,29 +283,36 @@ async function fpImpor(grup, map) {
 
 /* ---------- Cek & edit hasil absen ----------
    Untuk Owner/Ketua dan staf yang diberi izin impor absen: lihat hasil impor per tanggal,
-   betulkan status / jam masuk / jam pulang / catatan (mis. setengah hari, lupa scan), lalu simpan. */
-// jam absen selalu WIB (Asia/Jakarta), format 24 jam
-const fpHHMM = (iso) => {
-  if (!iso) return '';
-  const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Jakarta' }).format(new Date(iso));
-  return p.replace(/^24/, '00');
-};
-const fpRapikanJam = (v) => {
-  const m = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(String(v || ''));
-  if (!m || +m[1] > 23 || +m[2] > 59) return null;
-  return m[1].padStart(2, '0') + ':' + m[2];
-};
+   betulkan status / jam masuk / istirahat / balik istirahat / pulang / catatan, lalu simpan.
+   Semua jam ditulis & ditampilkan dalam WIB, format 24 jam (08:06, 17:30). */
+const fpJamWIB = (iso) => iso ? new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
 const fpISO = (tgl, hhmm) => (hhmm ? new Date(`${tgl}T${hhmm}:00+07:00`).toISOString() : null);
 const fpTglLokal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+// "8.5", "08.05", "0805", "8:05" -> "08:05"; kosong -> ""; salah -> null
+function fpRapikanJam(v) {
+  const t = String(v || '').trim();
+  if (!t) return '';
+  let m = /^(\d{1,2})[:.](\d{2})$/.exec(t) || /^(\d{2})(\d{2})$/.exec(t);
+  if (!m) return null;
+  const h = +m[1], mi = +m[2];
+  if (h > 23 || mi > 59) return null;
+  return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+}
+const FP_KOLOM = [['fp_masuk', 'Masuk'], ['fp_istirahat', 'Istirahat'], ['fp_kembali', 'Balik istirahat'], ['fp_pulang', 'Pulang']];
 
 async function fpCekEdit(dari, sampai, pesan) {
   try { await fpMuatStaf(); } catch (e) { alert('Daftar staf tidak bisa dimuat: ' + e.message); return; }
+  // aturan lembur dari Owner (kalau bisa dibaca); kalau tidak, pakai bawaan
+  try {
+    const { data } = await Team.from('oa_pengaturan').select('*').eq('kunci', 'lembur').maybeSingle();
+    if (data?.nilai && typeof hrdLemburSet === 'object') hrdLemburSet = { ...LEMBUR_DEF, ...JSON.parse(data.nilai) };
+  } catch { /* pakai bawaan */ }
   if (!dari || !sampai) {
     const s = new Date(); const a = new Date(); a.setDate(a.getDate() - 13);
     dari = fpTglLokal(a); sampai = fpTglLokal(s);
   }
   let dlg = document.getElementById('dlgFpCek');
-  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgFpCek'; dlg.className = 'fp-dlg'; document.body.appendChild(dlg); }
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlgFpCek'; dlg.className = 'fp-dlg fp-dlg-lebar'; document.body.appendChild(dlg); }
   dlg.innerHTML = '';
   dlg.appendChild(Object.assign(document.createElement('h2'), { textContent: 'Cek & edit absen' }));
   if (pesan) dlg.appendChild(Object.assign(document.createElement('p'), { className: 'hint', textContent: pesan }));
@@ -304,7 +322,7 @@ async function fpCekEdit(dari, sampai, pesan) {
   const inSampai = Object.assign(document.createElement('input'), { type: 'date', value: sampai }); inSampai.setAttribute('aria-label', 'Sampai tanggal');
   const selStaf = document.createElement('select'); selStaf.setAttribute('aria-label', 'Staf');
   selStaf.appendChild(new Option('Semua staf', ''));
-  const staf = (fpStaf || []).slice().sort((a, b) => a.nama.localeCompare(b.nama));
+  const staf = (fpStaf || []).filter((s) => s.peran !== 'owner').sort((a, b) => a.nama.localeCompare(b.nama));
   staf.forEach((s) => selStaf.appendChild(new Option(s.nama, s.user_id)));
   const muat = Object.assign(document.createElement('button'), { type: 'button', className: 'ghost sm', textContent: 'Tampilkan' });
   bar.append(inDari, inSampai, selStaf, muat);
@@ -319,43 +337,59 @@ async function fpCekEdit(dari, sampai, pesan) {
   const simpan = Object.assign(document.createElement('button'), { type: 'button', className: 'primary', textContent: 'Simpan perubahan' });
   row.append(tutup, simpan); dlg.appendChild(row);
 
-  const ubah = new Map(); // id -> {status, masuk, pulang, catatan}
+  const ubah = new Map(); // id -> {status, fp_masuk, ..., catatan}
   let data = [];
-  const namaOf = (uid) => (staf.find((s) => s.user_id === uid) || {}).nama || '?';
+  const namaOf = (uid) => (staf.find((s) => s.user_id === uid) || (fpStaf || []).find((s) => s.user_id === uid) || {}).nama || '?';
+  const bisaLembur = typeof hrdLemburMnt === 'function';
+  const teksLembur = (a) => {
+    if (!bisaLembur) return '-';
+    const mnt = hrdLemburMnt(a);
+    return mnt ? `${hrdFmtMnt(mnt)} · ${hrdRp(hrdLemburRp(mnt))}` : '-';
+  };
 
   async function tampil() {
     err.hidden = true; ubah.clear(); simpan.disabled = true;
     wrap.textContent = 'Memuat…';
-    let q = Team.from('oa_absen').select('id,staff_id,tanggal,status,masuk,pulang,catatan').gte('tanggal', inDari.value).lte('tanggal', inSampai.value).order('tanggal').limit(5000);
+    let q = Team.from('oa_absen').select('*').gte('tanggal', inDari.value).lte('tanggal', inSampai.value).order('tanggal').limit(5000);
     if (selStaf.value) q = q.eq('staff_id', selStaf.value);
     const { data: d, error } = await q;
     if (error) { wrap.textContent = ''; err.textContent = Team.friendly(error); err.hidden = false; return; }
-    data = (d || []).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
-    info.textContent = `${data.length} catatan absen. Ubah jam / status yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Jam ditulis 24 jam dalam WIB, mis. 08:05 atau 17:30.`;
+    const owner = new Set((fpStaf || []).filter((s) => s.peran === 'owner').map((s) => s.user_id));
+    data = (d || []).filter((a) => !owner.has(a.staff_id))
+      .map((a) => ({ ...a, fp_masuk: a.fp_masuk || a.masuk, fp_pulang: a.fp_pulang || a.pulang }))
+      .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
+    info.textContent = `${data.length} catatan absen. Semua jam dalam WIB, format 24 jam (contoh 08:06, 17:30). Betulkan yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Lembur dihitung otomatis dari jam masuk & pulang.`;
     const tb = document.createElement('table');
-    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th><th>Masuk (WIB)</th><th>Pulang (WIB)</th><th>Catatan</th></tr></thead><tbody></tbody>';
+    tb.innerHTML = '<thead><tr><th>Tanggal</th><th>Staf</th><th>Status</th>' + FP_KOLOM.map(([, l]) => `<th>${l}</th>`).join('') + '<th class="num">Lembur</th><th>Catatan</th></tr></thead><tbody></tbody>';
     data.forEach((a) => {
       const tr = document.createElement('tr');
-      const set = (k, v) => { const c = ubah.get(a.id) || {}; c[k] = v; ubah.set(a.id, c); simpan.disabled = false; tr.classList.add('fp-ubah'); };
-      const td = (n) => { const x = document.createElement('td'); if (typeof n === 'string') x.textContent = n; else x.appendChild(n); tr.appendChild(x); return x; };
+      const cur = { ...a };
+      const td = (n, cls) => { const x = document.createElement('td'); if (cls) x.className = cls; if (typeof n === 'string') x.textContent = n; else x.appendChild(n); tr.appendChild(x); return x; };
       td(new Date(a.tanggal + 'T00:00').toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short' }));
       td(namaOf(a.staff_id));
       const st = document.createElement('select'); st.setAttribute('aria-label', 'Status ' + a.tanggal);
-      ['hadir', 'izin', 'sakit', 'cuti', 'libur'].forEach((s) => st.appendChild(new Option(IZIN_LABEL?.[s] || s, s)));
-      st.value = a.status; st.onchange = () => set('status', st.value); td(st);
-      const jamInput = (iso, label, kunci) => {
-        const x = Object.assign(document.createElement('input'), { type: 'text', inputMode: 'numeric', value: fpHHMM(iso), placeholder: '08:00', maxLength: 5 });
-        x.className = 'fp-jam'; x.setAttribute('aria-label', label + ' ' + a.tanggal);
-        x.onchange = () => {
-          if (!x.value.trim()) { x.classList.remove('salah'); set(kunci, ''); return; }
-          const j = fpRapikanJam(x.value);
-          if (!j) { x.classList.add('salah'); x.title = 'Tulis jam 24 jam, mis. 08:05 atau 17:30'; return; }
-          x.classList.remove('salah'); x.value = j; set(kunci, j);
-        };
-        return x;
+      ['hadir', 'izin', 'sakit', 'cuti', 'libur'].forEach((s) => st.appendChild(new Option((typeof IZIN_LABEL === 'object' && IZIN_LABEL[s]) || s, s)));
+      st.value = a.status; td(st);
+      let tdL;
+      const set = (k, v) => {
+        const c = ubah.get(a.id) || {}; c[k] = v; ubah.set(a.id, c);
+        if (k.startsWith('fp_')) cur[k] = fpISO(a.tanggal, v);
+        if (k === 'status') cur.status = v;
+        simpan.disabled = false; tr.classList.add('fp-ubah');
+        tdL.textContent = teksLembur(cur);
       };
-      td(jamInput(a.masuk, 'Jam masuk', 'masuk'));
-      td(jamInput(a.pulang, 'Jam pulang', 'pulang'));
+      st.onchange = () => set('status', st.value);
+      FP_KOLOM.forEach(([k, l]) => {
+        const inp = Object.assign(document.createElement('input'), { type: 'text', inputMode: 'numeric', maxLength: 5, placeholder: '--:--', value: fpJamWIB(a[k]) });
+        inp.className = 'fp-jam'; inp.setAttribute('aria-label', `${l} ${namaOf(a.staff_id)} ${a.tanggal}`);
+        inp.onchange = () => {
+          const v = fpRapikanJam(inp.value);
+          if (v === null) { inp.classList.add('salah'); err.textContent = `Jam "${inp.value}" tidak dikenal. Tulis seperti 08:05 atau 17:30.`; err.hidden = false; return; }
+          inp.classList.remove('salah'); err.hidden = true; inp.value = v; set(k, v);
+        };
+        td(inp);
+      });
+      tdL = td(teksLembur(cur), 'num');
       const c = Object.assign(document.createElement('input'), { value: a.catatan || '', maxLength: 300, placeholder: 'mis. setengah hari' }); c.setAttribute('aria-label', 'Catatan ' + a.tanggal);
       c.onchange = () => set('catatan', c.value.trim()); td(c);
       tb.tBodies[0].appendChild(tr);
@@ -367,18 +401,21 @@ async function fpCekEdit(dari, sampai, pesan) {
 
   simpan.onclick = async () => {
     if (!ubah.size) return;
+    if (dlg.querySelector('input.fp-jam.salah')) { err.textContent = 'Masih ada jam yang salah tulis (kotak merah).'; err.hidden = false; return; }
     simpan.disabled = true; simpan.textContent = 'Menyimpan…';
     let gagal = '';
     for (const [id, c] of ubah) {
       const a = data.find((x) => x.id === id); if (!a) continue;
       const patch = {};
       if ('status' in c) patch.status = c.status;
-      if ('masuk' in c) patch.masuk = fpISO(a.tanggal, c.masuk);
-      if ('pulang' in c) patch.pulang = fpISO(a.tanggal, c.pulang);
+      for (const [k] of FP_KOLOM) if (k in c) patch[k] = fpISO(a.tanggal, c[k]);
+      if ('fp_masuk' in c) patch.masuk = patch.fp_masuk;
+      if ('fp_pulang' in c) patch.pulang = patch.fp_pulang;
       if ('catatan' in c) patch.catatan = c.catatan || null;
-      if (!('catatan' in c) && ('masuk' in c || 'pulang' in c) && !/diedit/i.test(a.catatan || '')) patch.catatan = ((a.catatan ? a.catatan + ' · ' : '') + 'diedit').slice(0, 300);
+      const jamDiubah = FP_KOLOM.some(([k]) => k in c);
+      if (!('catatan' in c) && jamDiubah && !/diedit/i.test(a.catatan || '')) patch.catatan = ((a.catatan ? a.catatan + ' · ' : '') + 'diedit').slice(0, 300);
       const { error } = await Team.from('oa_absen').update(patch).eq('id', id);
-      if (error) { gagal = Team.friendly(error); break; }
+      if (error) { gagal = /fp_(istirahat|kembali)/.test(error.message || '') ? 'Kolom jam istirahat belum ada di database. Jalankan supabase/absen-istirahat.sql.' : Team.friendly(error); break; }
     }
     simpan.textContent = 'Simpan perubahan';
     if (gagal) { err.textContent = gagal; err.hidden = false; simpan.disabled = false; return; }
