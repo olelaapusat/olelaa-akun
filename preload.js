@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('api', {
   versi: () => ipcRenderer.invoke('app:versi'),
   hematGet: () => ipcRenderer.invoke('hemat:get'),
   hematSet: (mode) => ipcRenderer.invoke('hemat:set', mode),
+  browserGet: () => ipcRenderer.invoke('browser:get'),
+  browserSet: (pakai) => ipcRenderer.invoke('browser:set', pakai),
   onWeb: (cb) => { ipcRenderer.on('web-status', (e, v) => cb({ type: 'status', ...v })); ipcRenderer.on('web-aksi', (e, v) => cb({ type: 'aksi', ...v })); },
   onChat: (fn) => ipcRenderer.on('acc-chat', (e, d) => fn(d)),
   chatLatar: (acc) => ipcRenderer.invoke('chat:latar', { id: acc.id }),

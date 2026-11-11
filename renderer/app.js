@@ -62,6 +62,22 @@ $('#btnHemat').onclick = async () => {
 };
 window.api.hematGet().then(paintHemat).catch(() => {});
 
+/* ---------- Browser untuk akun Google (Gmail, ChatGPT "Continue with Google", dll.) ---------- */
+const BROWSER_LABEL = { otomatis: 'Otomatis', chrome: 'Chrome', edge: 'Edge', firefox: 'Firefox' };
+function paintBrowser(c) {
+  const b = $('#btnBrowser'); if (!b || !c) return;
+  b.textContent = `Login Google: ${BROWSER_LABEL[c.pakai]}${c.pakai === 'otomatis' && c.dipakai ? ` (${BROWSER_LABEL[c.dipakai]})` : ''}`;
+  b.title = c.ada.length
+    ? `Akun Gmail & akun yang login lewat Google dibuka di jendela ${BROWSER_LABEL[c.dipakai] || '-'} khusus per akun. Terpasang di laptop ini: ${c.ada.map((x) => BROWSER_LABEL[x]).join(', ')}. Klik untuk ganti.`
+    : 'Chrome, Edge, atau Firefox belum terpasang di laptop ini.';
+}
+$('#btnBrowser').onclick = async () => {
+  const c = await window.api.browserGet();
+  const urut = ['otomatis', ...c.ada];
+  paintBrowser(await window.api.browserSet(urut[(urut.indexOf(c.pakai) + 1) % urut.length]));
+};
+window.api.browserGet().then(paintBrowser).catch(() => {});
+
 /* ---------- Tampilan Kantor / Kartu ---------- */
 function applyView(v) {
   document.body.dataset.view = v;
