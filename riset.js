@@ -216,7 +216,9 @@ function itemShopee(it) {
   if (!normal || (harga && normal < harga)) normal = null;
   const rc = b.item_rating?.rating_count ?? b.rating_count ?? b.cmt_count;
   const ulasan = Array.isArray(rc) ? rc[0] : rc;
-  const iklan = !!(it.adsid || b.adsid || it.campaignid || b.campaignid || it.ads_keyword);
+  // tanda iklan di data JSON Shopee: adsid/campaignid (lama), ads_keyword, ad_tags/is_ad/ad_info (versi baru)
+  const iklan = !!(it.adsid || b.adsid || it.campaignid || b.campaignid || it.ads_keyword || b.ads_keyword || it.is_ad || b.is_ad
+    || it.ad_info || (Array.isArray(it.ad_tags) && it.ad_tags.length) || (Array.isArray(b.ad_tags) && b.ad_tags.length));
   const flash = !!(b.flash_sale || b.is_on_flash_sale || b.flash_sale_stock || b.upcoming_flash_sale);
   return { nama: String(nama).trim().slice(0, 200), toko: String(b.shop_name || b.shop_info?.shop_name || '').trim().slice(0, 80) || null,
     harga, harga_normal: normal, rating: Number(b.item_rating?.rating_star ?? b.rating_star) || null, ulasan: Number(ulasan) || null,
@@ -260,7 +262,15 @@ const BACA_CARI = `(() => {
     const mt = /([\\d.,]+\\s?(?:rb|RB|k|K|jt)?)\\+?\\s*(?:terjual|Terjual|sold)/.exec(txt);
     const mr = /(?:^|\\s|★)([1-5][.,]\\d)(?=\\s|$)/.exec(txt.replace(/Rp\\s?[\\d.]+/g, ''));
     const md = /-\\s?(\\d{1,2})%/.exec(txt);
-    const iklan = t.some((x) => /^(ad|ads|iklan|bersponsor|sponsored)$/i.test(x)) || !!a.querySelector('[aria-label="Ad" i],[aria-label*="sponsor" i]');
+    // label "Ad" bisa berupa teks, gambar, atribut, atau teks CSS ::before/::after di elemen kecil
+    const kataIklan = /^(ad|ads|iklan|bersponsor|sponsored)$/i;
+    const iklan = t.some((x) => kataIklan.test(x))
+      || !!a.querySelector('[aria-label="Ad" i],[aria-label*="sponsor" i],[aria-label="Iklan" i],[data-sqe="ad"],[data-testid*="ad-label" i],[class*="ad-label" i],[class*="adLabel"]')
+      || [...a.querySelectorAll('img')].some((im) => kataIklan.test((im.alt || '').trim()))
+      || [...a.querySelectorAll('div,span')].filter((e) => !e.children.length && e.getBoundingClientRect().width < 60).some((e) => {
+        const c = (getComputedStyle(e, '::before').content + getComputedStyle(e, '::after').content).replace(/["']|none|normal/g, '').trim();
+        return kataIklan.test(c);
+      });
     const flash = /flash sale/i.test(txt);
     const harga = hs.length ? Math.min(...hs) : null;
     const diskon = md ? +md[1] : null;
@@ -301,7 +311,11 @@ async function cariShopee(keyword, halaman, jagaSesi) {
     if (!a) items.set(u, { ...x, toko: null, ulasan: null });
     else { if (!a.tipe || a.tipe === 'organik') a.tipe = x.tipe === 'organik' ? a.tipe : x.tipe; if (!a.terjual) a.terjual = x.terjual; }
   });
-  const diag = { api: api.size, kartu: dom.size, jalur: [...new Set(tangkap.hasil.map((h) => { try { return new URL(h.url).pathname; } catch { return ''; } }))].slice(0, 12) };
+  const kunciIklan = new Set();
+  tangkap.hasil.forEach((h) => cariItem(h.data, (o) => !!(o.item_basic || o.itemid)).slice(0, 60)
+    .forEach((o) => Object.keys(o).concat(Object.keys(o.item_basic || {})).filter((k) => /(^|_)ads?(_|id|$)|campaign/i.test(k)).forEach((k) => kunciIklan.add(k))));
+  const diag = { api: api.size, kartu: dom.size, iklanApi: [...api.values()].filter((x) => x.tipe === 'iklan').length,
+    iklanKartu: [...dom.values()].filter((x) => x.tipe === 'iklan').length, kunciIklan: [...kunciIklan].slice(0, 10), jalur: [...new Set(tangkap.hasil.map((h) => { try { return new URL(h.url).pathname; } catch { return ''; } }))].slice(0, 12) };
   if (!items.size && blokir) { win.show(); win.focus(); return { ok: false, blokir: true, pesan: 'Shopee minta login atau verifikasi. Selesaikan sendiri di jendela "Riset kompetitor", lalu jalankan lagi.', diag }; }
   return { ok: true, items: [...items.values()], diag };
 }

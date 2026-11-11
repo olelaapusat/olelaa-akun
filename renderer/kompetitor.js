@@ -658,6 +658,7 @@ async function kpAutoJalan(sebab) {
   kpLog(`Mulai (${sebab}). ${kws.length} keyword.`);
   if (!KP.data) await kpLoad(true);
   let totalS = 0, totalT = 0, berhenti = '';
+  const diagIklan = { data: 0, kartu: 0, halaman: 0 };
   const sisaKuota = () => c.kuota - kpKuotaPakai(0);
   const toko = kpTokoCache();
   try {
@@ -673,7 +674,11 @@ async function kpAutoJalan(sebab) {
         const r = await window.api.risetCari({ platform: 'shopee', keyword: kw, halaman: h });
         if (!r.ok) { kpLog(r.pesan, 'form-err'); if (r.blokir) berhenti = r.pesan; break; }
         items.push(...r.items.filter((x) => !items.some((y) => y.url === x.url)));
-        if (r.diag && r.items.length < c.perKeyword) kpLog(`  terbaca ${r.items.length} produk (data ${r.diag.api}, kartu ${r.diag.kartu}). Jalur: ${(r.diag.jalur || []).join(', ') || '-'}`);
+        if (r.diag) {
+          kpLog(`  terbaca ${r.items.length} produk (data ${r.diag.api}, kartu ${r.diag.kartu}); iklan terdeteksi: data ${r.diag.iklanApi ?? '-'}, kartu ${r.diag.iklanKartu ?? '-'}${r.diag.kunciIklan?.length ? ` (kolom: ${r.diag.kunciIklan.join(', ')})` : ''}.`);
+          if (r.items.length < c.perKeyword) kpLog(`  Jalur: ${(r.diag.jalur || []).join(', ') || '-'}`);
+          diagIklan.data += r.diag.iklanApi || 0; diagIklan.kartu += r.diag.iklanKartu || 0; diagIklan.halaman += 1;
+        }
         await kpTidur(c.jeda + Math.random() * 4);
       }
       hasilKw.push([kw, items.slice(0, c.perKeyword)]);
@@ -757,7 +762,7 @@ async function kpAutoJalan(sebab) {
   if (berhenti) kpLog('Dihentikan: ' + berhenti, 'form-err');
   if (KPA.stop) kpLog('Dihentikan oleh pengguna.');
   kpLog(`Selesai: ${totalS} produk Shopee, ${totalT} iklan TikTok.`, 'ok');
-  kpAutoInfoSet({ terakhir: new Date().toISOString(), terakhirHari: hari, hasil: `${totalS} produk Shopee, ${totalT} iklan TikTok${berhenti ? ' (berhenti: ' + berhenti + ')' : ''}` });
+  kpAutoInfoSet({ terakhir: new Date().toISOString(), terakhirHari: hari, hasil: `${totalS} produk Shopee (iklan terdeteksi ${diagIklan.data + diagIklan.kartu} di ${diagIklan.halaman} halaman), ${totalT} iklan TikTok${berhenti ? ' (berhenti: ' + berhenti + ')' : ''}` });
   KPA.jalan = false;
   await kpLoad(true);
   if (berhenti && typeof Notification !== 'undefined') { try { new Notification('Olelaa Akun: ambil data kompetitor berhenti', { body: berhenti }); } catch {} }
