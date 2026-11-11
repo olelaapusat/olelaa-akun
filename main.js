@@ -344,8 +344,33 @@ function daftarBrowser() {
   };
   const ada = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
   const out = {};
-  for (const [id, fs_] of Object.entries(calon)) { const f = fs_.find(ada); if (f) out[id] = f; }
+  for (const [id, fs_] of Object.entries(calon)) { const f = fs_.find(ada) || dariRegistry(id); if (f && ada(f)) out[id] = f; }
   return out;
+}
+// Browser yang dipasang di lokasi tidak biasa (mis. drive D:) tetap ketemu lewat catatan Windows "App Paths".
+const regCache = {};
+function dariRegistry(id) {
+  if (process.platform !== 'win32') return null;
+  if (id in regCache) return regCache[id];
+  const exe = { chrome: 'chrome.exe', edge: 'msedge.exe', firefox: 'firefox.exe' }[id];
+  let hasil = null;
+  for (const akar of ['HKCU', 'HKLM']) {
+    try {
+      const out = require('child_process').execFileSync('reg', ['query', `${akar}\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${exe}`, '/ve'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
+      const m = /REG_(?:EXPAND_)?SZ\s+(.+)/.exec(out);
+      if (m) { hasil = m[1].trim().replace(/^"|"$/g, '').replace(/%([^%]+)%/g, (_, v) => process.env[v] || ''); break; }
+    } catch {}
+  }
+  regCache[id] = hasil;
+  return hasil;
+}
+// Profil browser akun bisa terkunci kalau browser sebelumnya tertutup paksa (listrik mati, laptop dimatikan).
+// Kunci basi dibuang; kalau browser akun itu memang masih terbuka, Windows menolak penghapusan dan tidak ada yang berubah.
+function bukaKunciProfil(dir) {
+  if (process.platform !== 'win32') return;   // di Windows file kunci yang masih dipakai tidak bisa dihapus
+  for (const f of ['lockfile', 'parent.lock']) {
+    try { fs.rmSync(path.join(dir, f), { force: true }); } catch {}
+  }
 }
 // pilihan browser untuk akun Google: "otomatis" = Chrome, lalu Edge, lalu Firefox
 function browserCfg() {
@@ -372,8 +397,9 @@ function tandaiChrome(id, ya) {
 }
 const akunGoogle = (acc) => !!acc && (acc.platform === 'gmail' || setAkunChrome().has(String(acc.id)));
 const loginGoogle = (url) => /^https:\/\/accounts\.google\.com\/(v3\/)?(signin|o\/oauth2|ServiceLogin|AccountChooser|InteractiveLogin)/i.test(url || '') || /^https:\/\/accounts\.google\.com\/.*(oauth|signin)/i.test(url || '');
-function bukaDiChrome(acc, url) {
+function bukaDiChrome(acc, url, cadangan) {
   const b = browserCfg();
+  if (cadangan) { b.dipakai = cadangan; b.exe = daftarBrowser()[cadangan]; }
   const exe = b.exe;
   if (!exe) { log(acc.id, 'error', 'Google Chrome, Microsoft Edge, atau Firefox tidak ditemukan di laptop ini. Pasang salah satunya dulu.'); return; }
   const nama = BROWSER_NAMA[b.dipakai] || 'browser';
@@ -388,27 +414,51 @@ function bukaDiChrome(acc, url) {
     if (lama && lama.exitCode === null) { log(acc.id, 'aktif', 'Jendela Firefox akun ini sudah terbuka.'); return; }
     const dir = path.join(app.getPath('userData'), 'firefox-akun', idAman);
     try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    bukaKunciProfil(dir);
     args = ['-profile', dir, '-no-remote', '-new-instance', tujuan];
   } else {
     const dir = path.join(app.getPath('userData'), 'chrome-akun', idAman);
+    try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+    bukaKunciProfil(dir);
     args = ['--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', '--app=' + tujuan];
   }
+  // kalau browser ini gagal, coba browser lain yang terpasang (sekali saja)
+  const lain = () => (cadangan ? null : ['chrome', 'edge', 'firefox'].find((x) => x !== b.dipakai && daftarBrowser()[x]));
   try {
     const mulai = Date.now();
     const p = spawn(exe, args, { detached: true, stdio: 'ignore' });
     chromeJalan.set(acc.id, p);
-    p.on('exit', () => {
+    let gagal = false;
+    const gagalBuka = (alasan) => {
+      if (gagal) return;
+      gagal = true;
+      if (chromeJalan.get(acc.id) === p) chromeJalan.delete(acc.id);
+      const ganti = lain();
+      if (ganti) {
+        log(acc.id, 'memuat', `${nama} gagal dibuka (${alasan}). Mencoba ${BROWSER_NAMA[ganti]}…`);
+        setTimeout(() => bukaDiChrome(acc, url, ganti), 300);
+      } else {
+        log(acc.id, 'error', `${nama} gagal dibuka (${alasan}). Tutup semua jendela ${nama} lalu klik Buka lagi; kalau tetap gagal, pasang ulang ${nama}.`);
+      }
+    };
+    p.on('exit', (code) => {
       if (chromeJalan.get(acc.id) !== p) return;
+      // keluar cepat dengan kode 0 = jendela diserahkan ke browser akun ini yang sudah terbuka; bukan berarti ditutup.
+      // keluar cepat dengan kode lain = browser gagal jalan (profil rusak/terkunci, file browser rusak).
+      if (Date.now() - mulai <= 4000 && code) return gagalBuka('kode ' + code);
       chromeJalan.delete(acc.id);
-      // keluar cepat = jendela diserahkan ke browser akun ini yang sudah terbuka; bukan berarti ditutup
       if (Date.now() - mulai > 4000) log(acc.id, 'mati', `Jendela ${nama} akun ini ditutup.`);
     });
-    p.on('error', () => log(acc.id, 'error', `${nama} tidak bisa dibuka.`));
+    p.on('error', (e) => gagalBuka(e?.code || 'tidak bisa dijalankan'));
     p.unref();
     tandaiAktif(acc.id);
     log(acc.id, 'aktif', `Terbuka di jendela ${nama} khusus akun ini (Google tidak mengizinkan login di dalam aplikasi).`);
     recordActivity(acc.id, 'buka', 'Buka di ' + nama);
-  } catch { log(acc.id, 'error', `${nama} tidak bisa dibuka.`); }
+  } catch {
+    const ganti = lain();
+    if (ganti) bukaDiChrome(acc, url, ganti);
+    else log(acc.id, 'error', `${nama} tidak bisa dibuka.`);
+  }
 }
 
 function openAccount(acc) {

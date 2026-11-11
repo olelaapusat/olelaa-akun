@@ -133,11 +133,13 @@ function save() {
    Akun "tamu" (bukan dari laptop ini) dihapus beserta data loginnya begitu orangnya logout / berganti. */
 let akunSiapUntuk = null;
 const dataAkunServer = (a) => {
-  const { id, note, pemilik, rumah, ...isi } = a;   // catatan tidak pernah dikirim
+  const { id, note, pemilik, rumah, tamu, ...isi } = a;   // catatan tidak pernah dikirim
   return isi;
 };
+// Hanya akun yang memang diambil dari server sebagai "tamu" di laptop ini yang boleh dibersihkan.
+// Akun yang dibuat di laptop ini tidak pernah dihapus otomatis, walaupun penanda laptopnya berubah.
 async function bersihkanTamu(uidKini) {
-  const tamu = semuaAkun.filter((a) => a.rumah !== perangkat && a.pemilik !== uidKini);
+  const tamu = semuaAkun.filter((a) => a.tamu && a.rumah !== perangkat && a.pemilik !== uidKini);
   for (const a of tamu) { try { await window.api.clearSession(a.id); } catch {} delete state[a.id]; }
   if (tamu.length) semuaAkun = semuaAkun.filter((a) => !tamu.includes(a));
   return tamu.length;
@@ -210,7 +212,7 @@ async function akunUntukPengguna() {
         }
         const isi = { ...r.data, pemilik: u, rumah: r.rumah || lok?.rumah || perangkat };
         if (lok) Object.assign(lok, isi);
-        else semuaAkun.push({ id: r.id, ...isi });
+        else semuaAkun.push({ id: r.id, ...isi, tamu: isi.rumah !== perangkat });
       }
     }
   } catch { /* server tidak terjangkau: tetap pakai daftar di laptop */ }
@@ -490,6 +492,8 @@ window.api.onEvent((ev) => {
     if (prev === 'mati' || ev.status === 'mati') paintAway();
     const acc = accounts.find((a) => a.id === ev.id);
     if (acc) Team.sendStatus(acc, ev.status);
+    // pesan gagal ikut terkirim ke Owner supaya masalah di laptop staf kelihatan tanpa harus datang ke mejanya
+    if (acc && ev.status === 'error' && ev.text) Team.sendAction(acc, ev.text).catch?.(() => {});
   }
 });
 window.api.onThumb(({ id, data }) => {

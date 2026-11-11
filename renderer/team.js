@@ -146,7 +146,8 @@ const Team = (() => {
     clearInterval(poll);
     seenAkt.clear(); lastAktAt = null;
     if (chan) { sb.removeChannel(chan); chan = null; }
-    try { await sb?.auth.signOut(); } catch {}
+    // keluar hanya di laptop ini; laptop lain yang login dengan akun yang sama tetap masuk
+    try { await sb?.auth.signOut({ scope: 'local' }); } catch {}
     user = null; profile = null; bank = null;
     staff.clear(); statuses.clear(); sentStatus.clear(); tugas.clear(); kirimHariIni.clear(); postHariIni.clear();
     onChange();
@@ -180,7 +181,8 @@ const Team = (() => {
   async function syncAll(accounts, statusOf) {
     if (!profile) return [];
     const errs = [];
-    for (const a of accounts) { const e = await sendStatus(a, statusOf(a.id), true); if (e) errs.push(`${a.name}: ${e}`); }
+    // hanya akun milik orang yang login (akun staf lain di laptop yang sama tidak ikut tercatat atas namanya)
+    for (const a of accounts.filter((x) => x.pemilik === user.id)) { const e = await sendStatus(a, statusOf(a.id), true); if (e) errs.push(`${a.name}: ${e}`); }
     return errs;
   }
 
