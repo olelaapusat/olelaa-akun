@@ -335,12 +335,29 @@ function cariChrome() {
     : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
   return calon.find((f) => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || null;
 }
-const akunGoogle = (acc) => acc && acc.platform === 'gmail';
+/* Akun yang dibuka di Chrome: Gmail, dan akun lain yang login-nya lewat Google (mis. ChatGPT "Continue with Google").
+   Google menolak login di dalam aplikasi ("This browser or app may not be secure"), jadi begitu akun lain
+   membuka halaman login Google, akun itu dipindah otomatis ke jendela Chrome khusus akun tsb & diingat. */
+const FILE_CHROME = () => path.join(app.getPath('userData'), 'akun-chrome.json');
+let akunChrome = null;
+function setAkunChrome() {
+  if (!akunChrome) { try { akunChrome = new Set(JSON.parse(fs.readFileSync(FILE_CHROME(), 'utf8'))); } catch { akunChrome = new Set(); } }
+  return akunChrome;
+}
+function tandaiChrome(id, ya) {
+  const s = setAkunChrome();
+  if (ya) s.add(String(id)); else s.delete(String(id));
+  try { fs.writeFileSync(FILE_CHROME(), JSON.stringify([...s])); } catch {}
+}
+const akunGoogle = (acc) => !!acc && (acc.platform === 'gmail' || setAkunChrome().has(String(acc.id)));
+const loginGoogle = (url) => /^https:\/\/accounts\.google\.com\/(v3\/)?(signin|o\/oauth2|ServiceLogin|AccountChooser|InteractiveLogin)/i.test(url || '') || /^https:\/\/accounts\.google\.com\/.*(oauth|signin)/i.test(url || '');
 function bukaDiChrome(acc, url) {
   const exe = cariChrome();
   if (!exe) { log(acc.id, 'error', 'Google Chrome / Microsoft Edge tidak ditemukan di laptop ini. Pasang Google Chrome dulu.'); return; }
   const dir = path.join(app.getPath('userData'), 'chrome-akun', String(acc.id).replace(/[^\w-]/g, '').slice(0, 60));
-  const tujuan = /^https:\/\/([a-z0-9-]+\.)*google\.com\//i.test(url || '') ? url : (PLATFORMS.gmail.url);
+  const tujuan = acc.platform === 'gmail'
+    ? (/^https:\/\/([a-z0-9-]+\.)*google\.com\//i.test(url || '') ? url : PLATFORMS.gmail.url)
+    : (/^https:\/\//i.test(url || '') ? url : (PLATFORMS[acc.platform]?.url || PLATFORMS.gmail.url));
   try {
     const mulai = Date.now();
     const p = spawn(exe, ['--user-data-dir=' + dir, '--no-first-run', '--no-default-browser-check', '--app=' + tujuan], { detached: true, stdio: 'ignore' });
@@ -405,7 +422,17 @@ function openAccount(acc) {
 
   const wc = win.webContents;
   let failed = false;
+  let pindah = false;
+  const keChrome = () => {
+    if (pindah) return;
+    pindah = true;
+    tandaiChrome(acc.id, true);
+    log(acc.id, 'memuat', 'Login Google tidak diizinkan di dalam aplikasi. Akun ini dipindah ke jendela Chrome khususnya, silakan login di sana.');
+    setTimeout(() => { if (!win.isDestroyed()) win.close(); bukaDiChrome(acc, acc.url); }, 50);
+  };
+  wc.on('did-start-navigation', (e) => { if (e.isMainFrame !== false && loginGoogle(e.url)) keChrome(); });
   wc.setWindowOpenHandler(({ url }) => {
+    if (loginGoogle(url)) { keChrome(); return { action: 'deny' }; }   // popup "Continue with Google"
     if (!webBiasa(url)) return { action: 'deny' };   // tautan pembuka aplikasi (bytedance://, intent://, dll.)
     // Popup login (mis. Google/FB) tetap di sesi akun yang sama
     return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, webPreferences } };
@@ -681,6 +708,7 @@ ipcMain.handle('accounts:clearSession', async (e, id) => {
   const w = wins.get(id); if (w && !w.isDestroyed()) w.close();
   const cp = chromeJalan.get(id); if (cp) { try { cp.kill(); } catch {} chromeJalan.delete(id); }
   try { fs.rmSync(path.join(app.getPath('userData'), 'chrome-akun', String(id).replace(/[^\w-]/g, '').slice(0, 60)), { recursive: true, force: true }); } catch {}
+  tandaiChrome(id, false);
   await session.fromPartition('persist:akun-' + id).clearStorageData();
   log(id, 'mati', 'Data login dihapus');
   return true;
