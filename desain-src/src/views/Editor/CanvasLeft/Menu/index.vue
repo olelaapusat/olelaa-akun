@@ -23,6 +23,7 @@ import ToolkitPool from './components/ToolkitPool.vue'
 import ChatgptPool from './components/ChatgptPool.vue'
 import LayerPool from './components/LayerPool.vue'
 import CodePool from './components/CodePool.vue'
+import IkonPool from './components/IkonPool.vue'
 
 const mainStore = useMainStore()
 const { lastHelp, lastEdit, poolType, poolShow } = storeToRefs(mainStore)
@@ -35,6 +36,7 @@ const leftMap = {
   'image': ImagePool,
   'illustration': ImagePool,
   'code': CodePool,
+  'ikon': IkonPool,
   'toolkit': ToolkitPool,
   'layer': LayerPool,
   'chatgpt': ChatgptPool,

@@ -858,7 +858,7 @@ async function openDokumen() {
    Dibuka di jendela sendiri dari folder "desain" (tanpa internet). Desain tersimpan otomatis di laptop ini;
    port tetap supaya simpanan desain (IndexedDB per alamat) tidak hilang. Unduhan masuk Downloads/Olelaa Desain. */
 const DESAIN_DIR = path.join(__dirname, 'desain');
-const DESAIN_TYPES = { ...DOK_TYPES, '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8' };
+const DESAIN_TYPES = { ...DOK_TYPES, '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.onnx': 'application/octet-stream' };
 let desainPort = 0, desainWin = null, desainServer = null;
 function desainServe() {
   if (desainPort) return Promise.resolve(desainPort);

@@ -62,6 +62,7 @@ const topTabs: TabItem[] = [
   { key: "material", label: "message.material", icon: `material`, index: 2 },
   { key: "text", label: "message.text", icon: "text", index: 3 },
   { key: "image", label: "message.image", icon: "picture", index: 4 },
+  { key: "ikon", label: "message.icon", icon: "illustration", index: 5 },
   { key: "toolkit", label: "message.tool", icon: "toolkit", index: 5 },
 ];
 

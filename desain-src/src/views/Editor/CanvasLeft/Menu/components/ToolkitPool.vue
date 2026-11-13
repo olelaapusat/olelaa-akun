@@ -24,6 +24,17 @@
       </el-row>
     </el-row>
     <el-row>
+      <el-row class="code-common" @click="keHapusLatar">
+        <el-col :span="4" class="code-icon">
+          <IconMagicWand class="icon-font" />
+        </el-col>
+        <el-col :span="20" class="code-text">
+          <div class="font-middle">Hapus latar otomatis</div>
+          <div class="font-little">Unggah foto lalu latarnya dihapus, atau pilih foto di kanvas lalu klik "Hapus latar" di kanan</div>
+        </el-col>
+      </el-row>
+    </el-row>
+    <el-row>
       <el-row class="code-common" @click="openImageFillColor">
         <el-col :span="4" class="code-icon">
           <IconPlatte class="icon-font" />
@@ -39,6 +50,9 @@
 </template>
 
 <script lang="ts" setup>
+import { useMainStore } from "@/store";
+const mainStoreAlat = useMainStore();
+const keHapusLatar = () => { mainStoreAlat.setPoolType("image"); mainStoreAlat.poolShow = true; };
 import { ref } from "vue";
 import { Search } from "@element-plus/icons-vue";
 

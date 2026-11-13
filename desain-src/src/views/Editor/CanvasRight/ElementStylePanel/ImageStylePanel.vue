@@ -45,8 +45,8 @@
         </el-button-group>
       </el-col>
       <el-col :span="12">
-        <el-button class="matting-button" v-if="false" @click="openMatting">
-          <IconMagicWand class="btn-icon" /> Hapus latar
+        <el-button class="matting-button" type="primary" plain :loading="sedangHapus" @click="hapusLatarGambar">
+          <IconMagicWand class="btn-icon" v-if="!sedangHapus" /> {{ sedangHapus ? 'Memproses…' : 'Hapus latar' }}
         </el-button>
       </el-col>
     </el-row>
@@ -88,7 +88,9 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed } from "vue";
+import { hapusLatar, siapkanHapusLatar } from "@/utils/hapusLatar";
+import { ElMessage } from "element-plus";
+import { ref, computed, onMounted } from "vue";
 import { storeToRefs } from "pinia";
 import { useMainStore, useTemplatesStore } from "@/store";
 import { CLIPPATHS, ClipPathType } from "@/configs/images";
@@ -161,6 +163,29 @@ const presetImageClip = (key: ClipPathType, ratio = 0) => {
   }
 };
 
+// Hapus latar otomatis (AI di laptop ini). Gambar asli disimpan di originSrc, jadi bisa dikembalikan.
+const sedangHapus = ref(false);
+onMounted(() => siapkanHapusLatar());
+const hapusLatarGambar = async () => {
+  const el = handleElement.value as any;
+  if (!el || sedangHapus.value) return;
+  sedangHapus.value = true;
+  try {
+    const asli = el.originSrc || el.getSrc();
+    const png = await hapusLatar(asli);
+    if (!el.originSrc) el.originSrc = asli;
+    await el.setSrc(png);
+    templatesStore.updateElement({ id: el.id, props: { src: png, originSrc: el.originSrc } as any });
+    const [canvas] = useCanvas();
+    canvas.renderAll();
+    ElMessage({ type: "success", message: "Latar berhasil dihapus" });
+  } catch (e) {
+    ElMessage({ type: "error", message: "Latar gagal dihapus. Coba gambar lain." });
+  } finally {
+    sedangHapus.value = false;
+  }
+};
+
 const openMatting = () => {
   dialogVisible.value = true;
 };
@@ -181,7 +206,14 @@ const replaceImage = (files: FileList) => {
 };
 
 // 重置图片：清除全部样式
-const resetImage = () => {
+const resetImage = async () => {
+  const el = handleElement.value as any;
+  // foto asli dikembalikan (mis. setelah hapus latar)
+  if (el.originSrc && el.getSrc() !== el.originSrc) {
+    await el.setSrc(el.originSrc);
+    const [canvas] = useCanvas();
+    canvas.renderAll();
+  }
   handleElement.value.filters = [];
   handleElement.value.applyFilters();
   // @ts-ignore

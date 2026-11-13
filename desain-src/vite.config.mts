@@ -79,7 +79,7 @@ export default ({ command, mode }: ConfigEnv): UserConfigExport => {
       extensions: [".js", ".ts", ".jsx", ".tsx", ".vue", ".json"],
     },
     build: {
-      target: "es2015",
+      target: "es2020",
       outDir: path.resolve(__dirname, "dist"),
       minify: "terser",
       terserOptions: {

@@ -1,0 +1,1 @@
+import{G as s,M as a,L as e}from"./vue-CJZGE-KB.js";import{c as t}from"./index-CKBp7rAY.js";import"./element-plus-HKoLgJXh.js";import"./lodash-es-DEPBe6pn.js";import"./fabric-Dvmz73du.js";import"./clipper-lib-BOxsuEOK.js";const o={class:"wscn-http404-container"},p=t(s({name:"Page404",setup:s=>(s,t)=>(e(),a("div",o))}),[["__scopeId","data-v-7aedc72b"]]);export{p as default};

@@ -8,11 +8,12 @@ export default {
   message: {
     test: 'tes',
     edit: 'Tambah',
-    template: 'Ukuran',
+    template: 'Template',
     chatgpt: 'GPT',
     material: 'Bentuk',
     text: 'Teks',
     image: 'Gambar',
+    icon: 'Ikon',
     tool: 'Alat',
     layer: 'Lapisan',
     help: 'Bantuan',
