@@ -840,6 +840,24 @@ window.api.onDokumen((ev) => {
   Team.sendAction(DOK_ACC, ev.label, ev.pos);
 });
 
+/* ---------- Desain (editor mirip Canva) ----------
+   Tidak butuh login atau internet. Saat dibuka/ditutup ikut tercatat di feed & tampilan Tim Owner. */
+const DESAIN_ACC = { id: 'desain', name: 'Desain', platform: 'lainnya', jenis: 'brand' };
+$('#btnDesain').onclick = async () => {
+  const ok = await window.api.openDesain();
+  if (!ok) alert('Editor Desain belum terpasang di versi ini. Tutup lalu buka lagi Olelaa Akun setelah update selesai.');
+};
+window.api.onDesain((ev) => {
+  const li = document.createElement('li');
+  li.tabIndex = 0;
+  li.innerHTML = `<i class="dot ${ev.open ? 'aktif' : 'mati'}"></i><div><b>Desain</b><span>${ev.open ? 'Membuka editor desain' : 'Menutup editor desain'}</span><time>${clock(Date.now())}</time></div>`;
+  li.onclick = () => $('#btnDesain').click();
+  feed.prepend(li);
+  while (feed.children.length > 120) feed.lastChild.remove();
+  Team.sendStatus(DESAIN_ACC, ev.open ? 'aktif' : 'mati');
+  if (ev.open) Team.sendAction(DESAIN_ACC, 'Membuka editor desain', 'buka');
+});
+
 /* ---------- Gudang & Keuangan: tampil di Kantor ----------
    Jendela Gudang/Keuangan melapor saat dibuka/ditutup dan halaman apa yang dibuka (hanya nama halamannya,
    bukan isi datanya). Di Kantor tim: layar di meja staff menyala, karakter ke rak arsip (Gudang)

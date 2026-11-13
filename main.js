@@ -854,6 +854,73 @@ async function openDokumen() {
   await dokWin.loadURL(`http://localhost:${port}/`);
   return true;
 }
+/* ---------- Desain (editor mirip Canva, yft-design MIT) ----------
+   Dibuka di jendela sendiri dari folder "desain" (tanpa internet). Desain tersimpan otomatis di laptop ini;
+   port tetap supaya simpanan desain (IndexedDB per alamat) tidak hilang. Unduhan masuk Downloads/Olelaa Desain. */
+const DESAIN_DIR = path.join(__dirname, 'desain');
+const DESAIN_TYPES = { ...DOK_TYPES, '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8' };
+let desainPort = 0, desainWin = null, desainServer = null;
+function desainServe() {
+  if (desainPort) return Promise.resolve(desainPort);
+  return new Promise((resolve, reject) => {
+    desainServer = http.createServer((req, res) => {
+      let p = decodeURIComponent(String(req.url || '/').split('?')[0]);
+      let file = path.normalize(path.join(DESAIN_DIR, p));
+      if (!file.startsWith(DESAIN_DIR + path.sep) && file !== DESAIN_DIR) { res.writeHead(403); return res.end(); }
+      // aplikasi satu halaman: alamat yang bukan file dikembalikan ke index.html
+      if (!path.extname(file)) file = path.join(DESAIN_DIR, 'index.html');
+      fs.readFile(file, (err, data) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        const imut = /[\\/]assets[\\/]/.test(file);
+        res.writeHead(200, { 'Content-Type': DESAIN_TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': imut ? 'max-age=31536000, immutable' : 'no-cache' });
+        res.end(data);
+      });
+    });
+    const tryListen = (port) => {
+      desainServer.once('error', (e) => { if (port) tryListen(0); else reject(e); });
+      desainServer.listen(port, '127.0.0.1', () => { desainPort = desainServer.address().port; resolve(desainPort); });
+    };
+    tryListen(48715);
+  });
+}
+const desainUnduhDijaga = new WeakSet();
+async function openDesain() {
+  if (desainWin && !desainWin.isDestroyed()) { if (desainWin.isMinimized()) desainWin.restore(); desainWin.focus(); return true; }
+  if (!fs.existsSync(path.join(DESAIN_DIR, 'index.html'))) return false;
+  const port = await desainServe();
+  desainWin = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 680, title: 'Desain Olelaa', icon: APP_ICON,
+    backgroundColor: '#ffffff', show: false,
+    webPreferences: { partition: 'persist:desain', contextIsolation: true, sandbox: true, spellcheck: false }
+  });
+  desainWin.removeMenu();
+  desainWin.maximize();
+  desainWin.once('ready-to-show', () => desainWin.show());
+  const asal = `http://localhost:${port}/`;
+  desainWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  desainWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(asal)) e.preventDefault(); });
+  desainWin.on('page-title-updated', (e) => e.preventDefault());
+  desainWin.on('closed', () => { desainWin = null; send('desain-status', { open: false }); });
+  const ses = desainWin.webContents.session;
+  if (!desainUnduhDijaga.has(ses)) {
+    desainUnduhDijaga.add(ses);
+    ses.on('will-download', (e, item) => {
+      const dir = path.join(app.getPath('downloads'), 'Olelaa Desain');
+      fs.mkdirSync(dir, { recursive: true });
+      const name = String(item.getFilename() || 'desain.png').replace(/[\\/:*?"<>|]+/g, '_');
+      const ext = path.extname(name), base = path.basename(name, ext);
+      let file = path.join(dir, name);
+      for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+      item.setSavePath(file);
+      item.once('done', (ev, state) => { if (state === 'completed') shell.showItemInFolder(file); });
+    });
+  }
+  send('desain-status', { open: true });
+  await desainWin.loadURL(asal);
+  return true;
+}
+ipcMain.handle('desain:open', async () => { try { return await openDesain(); } catch { return false; } });
+
 // Kode koneksi Firebase untuk jendela Dokumen Penjualan (disimpan di komputer ini, diisi dari Mode tim)
 const DOK_CFG_KEYS = ['apiKey', 'authDomain', 'projectId', 'storageBucket', 'messagingSenderId', 'appId'];
 function dokCfgBersih(c) {
