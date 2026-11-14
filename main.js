@@ -922,12 +922,19 @@ async function openEditorOffline() {
 }
 ipcMain.handle('editor:open', async () => { try { return await openEditorOffline(); } catch { return false; } });
 
-/* ---------- Desain = Canva di jendela sendiri ----------
+/* ---------- Desain = Canva ----------
    Tiap staf login Canva sekali (tersimpan di laptop ini, partition persist:canva). Unduhan masuk Downloads/Olelaa Desain.
    Halaman di luar Canva (bantuan, tautan lain) dibuka di browser biasa. */
 const CANVA_URL = 'https://www.canva.com/';
 const hostCanva = (u) => { try { const h = new URL(u).hostname; return h === 'canva.com' || h.endsWith('.canva.com'); } catch { return false; } };
+// Canva dibuka di Chrome (profil khusus "desain" milik Olelaa Akun, tersimpan) supaya login Google/passkey berjalan normal.
+// Kalau tidak ada Chrome/Edge/Firefox di laptop ini, baru pakai jendela di dalam aplikasi.
 async function openDesain() {
+  if (cariChrome()) {
+    bukaDiChrome({ id: 'desain', name: 'Canva', platform: 'lainnya' }, CANVA_URL);
+    send('desain-status', { open: true });
+    return true;
+  }
   if (desainWin && !desainWin.isDestroyed()) { if (desainWin.isMinimized()) desainWin.restore(); desainWin.focus(); return true; }
   desainWin = new BrowserWindow({
     width: 1440, height: 900, minWidth: 1000, minHeight: 640, title: 'Canva - Olelaa', icon: APP_ICON,
