@@ -854,9 +854,8 @@ async function openDokumen() {
   await dokWin.loadURL(`http://localhost:${port}/`);
   return true;
 }
-/* ---------- Desain (editor mirip Canva, yft-design MIT) ----------
-   Dibuka di jendela sendiri dari folder "desain" (tanpa internet). Desain tersimpan otomatis di laptop ini;
-   port tetap supaya simpanan desain (IndexedDB per alamat) tidak hilang. Unduhan masuk Downloads/Olelaa Desain. */
+/* ---------- Editor offline (yft-design MIT), cadangan untuk hapus latar ----------
+   Dari folder "desain" (tanpa internet); port tetap supaya simpanan IndexedDB tidak hilang. */
 const DESAIN_DIR = path.join(__dirname, 'desain');
 const DESAIN_TYPES = { ...DOK_TYPES, '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.ico': 'image/x-icon', '.wasm': 'application/wasm', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.txt': 'text/plain; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.onnx': 'application/octet-stream' };
 let desainPort = 0, desainWin = null, desainServer = null;
@@ -884,39 +883,74 @@ function desainServe() {
   });
 }
 const desainUnduhDijaga = new WeakSet();
-async function openDesain() {
-  if (desainWin && !desainWin.isDestroyed()) { if (desainWin.isMinimized()) desainWin.restore(); desainWin.focus(); return true; }
+function jagaUnduhDesain(ses) {
+  if (desainUnduhDijaga.has(ses)) return;
+  desainUnduhDijaga.add(ses);
+  ses.on('will-download', (e, item) => {
+    const dir = path.join(app.getPath('downloads'), 'Olelaa Desain');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = String(item.getFilename() || 'desain.png').replace(/[\\/:*?"<>|]+/g, '_');
+    const ext = path.extname(name), base = path.basename(name, ext);
+    let file = path.join(dir, name);
+    for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(file);
+    item.once('done', (ev, state) => { if (state === 'completed') shell.showItemInFolder(file); });
+  });
+}
+// Editor offline (cadangan): dipakai untuk hapus latar foto gratis tanpa internet
+let editorWin = null;
+async function openEditorOffline() {
+  if (editorWin && !editorWin.isDestroyed()) { if (editorWin.isMinimized()) editorWin.restore(); editorWin.focus(); return true; }
   if (!fs.existsSync(path.join(DESAIN_DIR, 'index.html'))) return false;
   const port = await desainServe();
-  desainWin = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 1100, minHeight: 680, title: 'Desain Olelaa', icon: APP_ICON,
+  editorWin = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1100, minHeight: 680, title: 'Hapus Latar - Olelaa', icon: APP_ICON,
     backgroundColor: '#ffffff', show: false,
     webPreferences: { partition: 'persist:desain', contextIsolation: true, sandbox: true, spellcheck: false }
+  });
+  editorWin.removeMenu();
+  editorWin.maximize();
+  editorWin.once('ready-to-show', () => editorWin.show());
+  const asal = `http://localhost:${port}/`;
+  editorWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  editorWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(asal)) e.preventDefault(); });
+  editorWin.on('page-title-updated', (e) => e.preventDefault());
+  editorWin.on('closed', () => { editorWin = null; });
+  jagaUnduhDesain(editorWin.webContents.session);
+  await editorWin.loadURL(asal);
+  return true;
+}
+ipcMain.handle('editor:open', async () => { try { return await openEditorOffline(); } catch { return false; } });
+
+/* ---------- Desain = Canva di jendela sendiri ----------
+   Tiap staf login Canva sekali (tersimpan di laptop ini, partition persist:canva). Unduhan masuk Downloads/Olelaa Desain.
+   Halaman di luar Canva (bantuan, tautan lain) dibuka di browser biasa. */
+const CANVA_URL = 'https://www.canva.com/';
+const hostCanva = (u) => { try { const h = new URL(u).hostname; return h === 'canva.com' || h.endsWith('.canva.com'); } catch { return false; } };
+async function openDesain() {
+  if (desainWin && !desainWin.isDestroyed()) { if (desainWin.isMinimized()) desainWin.restore(); desainWin.focus(); return true; }
+  desainWin = new BrowserWindow({
+    width: 1440, height: 900, minWidth: 1000, minHeight: 640, title: 'Canva - Olelaa', icon: APP_ICON,
+    backgroundColor: '#ffffff', show: false,
+    webPreferences: { partition: 'persist:canva', contextIsolation: true, sandbox: true, spellcheck: false }
   });
   desainWin.removeMenu();
   desainWin.maximize();
   desainWin.once('ready-to-show', () => desainWin.show());
-  const asal = `http://localhost:${port}/`;
-  desainWin.webContents.setWindowOpenHandler(({ url }) => { if (/^https:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  desainWin.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(asal)) e.preventDefault(); });
-  desainWin.on('page-title-updated', (e) => e.preventDefault());
+  // Tanpa tanda "Electron" supaya Canva menganggap ini Chrome biasa (mesinnya memang Chromium); berlaku juga untuk jendela login
+  desainWin.webContents.session.setUserAgent(cleanUA());
+  desainWin.webContents.setUserAgent(cleanUA());
+  const bukaLuar = (url) => { if (/^https?:/.test(url)) shell.openExternal(url); };
+  desainWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (hostCanva(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: APP_ICON, webPreferences: { partition: 'persist:canva', contextIsolation: true, sandbox: true } } };
+    bukaLuar(url);
+    return { action: 'deny' };
+  });
+  desainWin.webContents.on('will-navigate', (e, url) => { if (!hostCanva(url)) { e.preventDefault(); bukaLuar(url); } });
   desainWin.on('closed', () => { desainWin = null; send('desain-status', { open: false }); });
-  const ses = desainWin.webContents.session;
-  if (!desainUnduhDijaga.has(ses)) {
-    desainUnduhDijaga.add(ses);
-    ses.on('will-download', (e, item) => {
-      const dir = path.join(app.getPath('downloads'), 'Olelaa Desain');
-      fs.mkdirSync(dir, { recursive: true });
-      const name = String(item.getFilename() || 'desain.png').replace(/[\\/:*?"<>|]+/g, '_');
-      const ext = path.extname(name), base = path.basename(name, ext);
-      let file = path.join(dir, name);
-      for (let i = 2; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i})${ext}`);
-      item.setSavePath(file);
-      item.once('done', (ev, state) => { if (state === 'completed') shell.showItemInFolder(file); });
-    });
-  }
+  jagaUnduhDesain(desainWin.webContents.session);
   send('desain-status', { open: true });
-  await desainWin.loadURL(asal);
+  await desainWin.loadURL(CANVA_URL);
   return true;
 }
 ipcMain.handle('desain:open', async () => { try { return await openDesain(); } catch { return false; } });

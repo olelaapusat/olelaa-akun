@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('api', {
   thumbWant: (w) => ipcRenderer.send('thumb:want', w),
   openDokumen: () => ipcRenderer.invoke('dok:open'),
   openDesain: () => ipcRenderer.invoke('desain:open'),
+  openEditor: () => ipcRenderer.invoke('editor:open'),
   onDesain: (fn) => ipcRenderer.on('desain-status', (e, d) => fn(d)),
   onDokumen: (fn) => { ipcRenderer.on('dok-status', (e, d) => fn({ type: 'status', ...d })); ipcRenderer.on('dok-aksi', (e, d) => fn({ type: 'aksi', ...d })); },
   openLink: (url) => ipcRenderer.invoke('link:open', url),

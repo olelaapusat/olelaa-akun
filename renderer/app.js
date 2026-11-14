@@ -840,22 +840,27 @@ window.api.onDokumen((ev) => {
   Team.sendAction(DOK_ACC, ev.label, ev.pos);
 });
 
-/* ---------- Desain (editor mirip Canva) ----------
-   Tidak butuh login atau internet. Saat dibuka/ditutup ikut tercatat di feed & tampilan Tim Owner. */
-const DESAIN_ACC = { id: 'desain', name: 'Desain', platform: 'lainnya', jenis: 'brand' };
+/* ---------- Desain = Canva ----------
+   Canva di jendela sendiri (login Canva sekali). Saat dibuka/ditutup ikut tercatat di feed & tampilan Tim Owner.
+   Tombol Hapus latar membuka editor offline cadangan. */
+const DESAIN_ACC = { id: 'desain', name: 'Canva', platform: 'lainnya', jenis: 'brand' };
 $('#btnDesain').onclick = async () => {
   const ok = await window.api.openDesain();
-  if (!ok) alert('Editor Desain belum terpasang di versi ini. Tutup lalu buka lagi Olelaa Akun setelah update selesai.');
+  if (!ok) alert('Canva gagal dibuka. Cek internet lalu coba lagi.');
+};
+$('#btnHapusLatar').onclick = async () => {
+  const ok = window.api.openEditor && await window.api.openEditor();
+  if (!ok) alert('Alat hapus latar belum terpasang di versi ini. Tutup lalu buka lagi Olelaa Akun setelah update selesai.');
 };
 window.api.onDesain((ev) => {
   const li = document.createElement('li');
   li.tabIndex = 0;
-  li.innerHTML = `<i class="dot ${ev.open ? 'aktif' : 'mati'}"></i><div><b>Desain</b><span>${ev.open ? 'Membuka editor desain' : 'Menutup editor desain'}</span><time>${clock(Date.now())}</time></div>`;
+  li.innerHTML = `<i class="dot ${ev.open ? 'aktif' : 'mati'}"></i><div><b>Canva</b><span>${ev.open ? 'Membuka Canva' : 'Menutup Canva'}</span><time>${clock(Date.now())}</time></div>`;
   li.onclick = () => $('#btnDesain').click();
   feed.prepend(li);
   while (feed.children.length > 120) feed.lastChild.remove();
   Team.sendStatus(DESAIN_ACC, ev.open ? 'aktif' : 'mati');
-  if (ev.open) Team.sendAction(DESAIN_ACC, 'Membuka editor desain', 'buka');
+  if (ev.open) Team.sendAction(DESAIN_ACC, 'Membuka Canva', 'buka');
 });
 
 /* ---------- Gudang & Keuangan: tampil di Kantor ----------
