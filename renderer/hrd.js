@@ -27,8 +27,8 @@ const hrdStaff = () => [...Team.staff.values()].filter((s) => s.peran !== 'owner
 // Absen fingerprint (dari scan mesin, bukan dari aplikasi menyala). Owner bisa mengubah angka di "Atur lembur & telat".
 // - Telat: scan masuk lewat jam 08:10 = potongan Rp10.000 (sekali per hari).
 // - Wajib 8 jam kerja: jam pulang wajib = scan masuk + 8 jam (masuk 09:00 -> pulang 17:00). Pulang sebelum itu = kurang jam.
-// - Lembur: dihitung setelah jam pulang wajib, paling cepat jam 16:00. Rp10.000 per jam, dihitung per menit, dibulatkan ke Rp100.
-const LEMBUR_DEF = { mulai: '16:00', tarif: 10000, masuk: '08:10', potong: 10000, jamKerja: 8, potongKurang: 10000 };
+// - Lembur: dihitung setelah jam pulang wajib, paling cepat jam 15:00 (masuk 07:00 + 8 jam). Rp10.000 per jam, dihitung per menit, dibulatkan ke Rp100.
+const LEMBUR_DEF = { mulai: '15:00', tarif: 10000, masuk: '08:10', potong: 10000, jamKerja: 8, potongKurang: 10000 };
 let hrdLemburSet = { ...LEMBUR_DEF };
 const hrdRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 // uang lembur satu hari, dibulatkan ke Rp100 terdekat; total = jumlah uang per hari (supaya cocok dengan daftar)
@@ -285,7 +285,7 @@ function hrdLemburPaint(box, d, pass, perTeks) {
   head.appendChild(el('h3', 'sub', `Telat, jam kerja & lembur ${perTeks}`));
   if (Team.isOwner) { const b = el('button', 'ghost sm', 'Atur lembur & telat'); b.onclick = hrdLemburAtur; head.appendChild(b); }
   box.appendChild(head);
-  box.appendChild(el('p', 'hint', `Aturan (dari scan fingerprint): masuk lewat jam ${L.masuk} = telat, dipotong ${hrdRp(L.potong)}. Wajib ${L.jamKerja} jam kerja: jam pulang = jam masuk + ${L.jamKerja} jam (masuk 09.00 pulang 17.00, tetap dipotong telat). Kerja kurang dari ${L.jamKerja} jam dipotong ${hrdRp(L.potongKurang ?? LEMBUR_DEF.potongKurang)}. Setengah hari (masuk mulai 12.00 atau pulang sebelum 13.00, kerja kurang dari ${L.jamKerja} jam) tidak dipotong. Lembur dihitung setelah jam pulang wajib (paling cepat ${L.mulai}), ${hrdRp(L.tarif)} per jam, per menit, dibulatkan ke Rp100. Data muncul setelah impor fingerprint.`));
+  box.appendChild(el('p', 'hint', `Aturan (dari scan fingerprint): masuk lewat jam ${L.masuk} = telat, dipotong ${hrdRp(L.potong)}. Wajib ${L.jamKerja} jam kerja: jam pulang = jam masuk + ${L.jamKerja} jam (masuk 07.00 pulang 15.00, masuk 09.00 pulang 17.00 tetap dipotong telat). Kerja kurang dari ${L.jamKerja} jam dipotong ${hrdRp(L.potongKurang ?? LEMBUR_DEF.potongKurang)}. Setengah hari (masuk mulai 12.00 atau pulang sebelum 13.00, kerja kurang dari ${L.jamKerja} jam) tidak dipotong. Lembur dihitung setelah jam pulang wajib (paling cepat ${L.mulai}), ${hrdRp(L.tarif)} per jam, per menit, dibulatkan ke Rp100. Data muncul setelah impor fingerprint.`));
   const rows = d.absen.filter((a) => (hrdLemburMnt(a) > 0 || hrdTelatMnt(a) > 0 || hrdKurangMnt(a) > 0) && pass(Team.staff.get(a.staff_id)) && Team.staff.get(a.staff_id)?.peran !== 'owner')
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || staffName(a.staff_id).localeCompare(staffName(b.staff_id)));
   if (!rows.length) { box.appendChild(el('p', 'team-sum', 'Belum ada telat atau lembur di periode ini.')); return; }
