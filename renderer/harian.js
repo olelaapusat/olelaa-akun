@@ -85,7 +85,7 @@ async function hjLoad(force) {
       Team.from('oa_sop').select('*').limit(2000),
       Team.from('oa_sop_cek').select('*').gte('tanggal', hjTgl(awal)).limit(20000),
       Team.from('oa_target').select('*'),
-      Team.from('oa_absen').select('staff_id,tanggal,status,masuk').gte('tanggal', hjTgl(awal)).limit(5000),
+      Team.from('oa_absen').select('staff_id,tanggal,status,fp_masuk').gte('tanggal', hjTgl(awal)).limit(5000),
       Team.from('oa_aktivitas').select('staff_id,aksi,created_at').eq('pos', 'kirim').gte('created_at', awal.toISOString()).limit(50000)
     ]);
     const err = sop.error || cek.error;
@@ -106,13 +106,15 @@ function hjHitung(staff) {
   const today = hjTgl(new Date());
   const abs = d.absen.filter((a) => a.staff_id === staff.user_id);
   const libur = new Set(abs.filter((a) => a.status !== 'hadir').map((a) => a.tanggal));
-  const hadirSet = new Set(abs.filter((a) => a.status === 'hadir' && a.masuk).map((a) => a.tanggal));
+  // hadir hanya dari scan fingerprint; hari setelah impor fingerprint terakhir belum dinilai
+  const hadirSet = new Set(abs.filter((a) => a.status === 'hadir' && a.fp_masuk).map((a) => a.tanggal));
+  const batasFp = d.absen.reduce((m, a) => (a.fp_masuk && a.tanggal > m ? a.tanggal : m), '');
   // hari kerja: Senin-Sabtu sejak awal bulan, dikurangi izin/sakit/cuti; hari ini dihitung kalau sudah masuk
   const hari = [];
   for (const x = new Date(d.awal); hjTgl(x) <= today; x.setDate(x.getDate() + 1)) {
     const tg = hjTgl(x), k = x.getDay() || 7;
     if (k === 7 || libur.has(tg)) continue;
-    if (tg === today && !hadirSet.has(tg)) continue;
+    if (!batasFp || tg > batasFp) continue;
     hari.push(tg);
   }
   const hadir = hari.filter((x) => hadirSet.has(x)).length;

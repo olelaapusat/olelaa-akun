@@ -302,7 +302,7 @@ function fpRapikanJam(v) {
 // dan jam kerjanya kurang dari jam kerja wajib. Setengah hari tidak kena potongan telat & tidak dihitung kurang jam.
 function absenSetengahOtomatis(a) {
   const pada = (hhmm) => new Date(`${a.tanggal}T${hhmm}:00+07:00`);
-  const m = a.fp_masuk || a.masuk, p = a.fp_pulang || a.pulang;
+  const m = a.fp_masuk, p = a.fp_pulang;   // hanya scan fingerprint
   // datang siang tapi tetap kerja penuh (mis. 13:00-21:00) = hari penuh, bukan setengah hari
   const jamKerja = (typeof hrdLemburSet === 'object' && hrdLemburSet.jamKerja) || 8;
   if (m && p && new Date(p) - new Date(m) >= jamKerja * 3600e3) return false;
@@ -373,8 +373,8 @@ async function fpCekEdit(dari, sampai, pesan) {
     const { data: d, error } = await q;
     if (error) { wrap.textContent = ''; err.textContent = Team.friendly(error); err.hidden = false; return; }
     const owner = new Set((fpStaf || []).filter((s) => s.peran === 'owner').map((s) => s.user_id));
-    data = (d || []).filter((a) => !owner.has(a.staff_id))
-      .map((a) => ({ ...a, fp_masuk: a.fp_masuk || a.masuk, fp_pulang: a.fp_pulang || a.pulang }))
+    // baris "hadir" yang hanya dari Olelaa Akun menyala (tanpa scan fingerprint) tidak ditampilkan
+    data = (d || []).filter((a) => !owner.has(a.staff_id) && (a.status !== 'hadir' || a.fp_masuk || a.fp_pulang || a.fp_istirahat || a.fp_kembali))
       .sort((a, b) => a.tanggal.localeCompare(b.tanggal) || namaOf(a.staff_id).localeCompare(namaOf(b.staff_id)));
     info.textContent = `${data.length} catatan absen. Semua jam dalam WIB, format 24 jam (contoh 08:06, 17:30). Betulkan yang salah (mis. setengah hari, lupa scan), lalu klik Simpan perubahan. Lembur dihitung otomatis dari jam masuk & pulang.`;
     const tb = document.createElement('table');
