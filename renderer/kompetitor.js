@@ -434,8 +434,8 @@ function kpIsi(box, jenis) {
   const minggu = pjSenin(), rows = (KP.data[jenis] || []).filter((r) => kpMingguDari(r.tanggal) === minggu);
   const head = node('div', 'hj-head'), ht = node('div');
   ht.appendChild(node('h2', '', sh ? 'Isi produk Shopee kompetitor' : 'Isi iklan / konten TikTok kompetitor'));
-  ht.appendChild(node('p', 'team-sum', sh ? 'Setiap Senin: 20 produk teratas per keyword. Tandai iklan / flash sale / organik, dan tulis hal yang sering disebut di ulasan.'
-    : 'Setiap Senin: minimal 5-10 iklan/konten kompetitor yang relevan dari FYP atau TikTok Creative Center.'));
+  ht.appendChild(node('p', 'team-sum', sh ? 'Setiap Selasa: 20 produk teratas per keyword. Tandai iklan / flash sale / organik, dan tulis hal yang sering disebut di ulasan.'
+    : 'Setiap Selasa: minimal 5-10 iklan/konten kompetitor yang relevan dari FYP atau TikTok Creative Center.'));
   head.appendChild(ht); box.appendChild(head);
 
   if (sh) {
@@ -623,9 +623,19 @@ if (document.body.dataset.view === 'kompetitor') setTimeout(() => kpRender(), 15
     kalau Shopee/TikTok minta login atau verifikasi (tidak diakali).
   - Jadwal berjalan di laptop ini selama Olelaa Akun terbuka. */
 const KP_TT_INDUSTRI = [[21000000000, 'Home Improvement'], [18000000000, 'Household Products']];
-const KP_AUTO_DEF = { ttIndustri: true, aktif: false, hari: 1, jam: '13:00', keywords: KP_KEYWORD.join('\n'), shopee: true, tiktok: true, halaman: 1, perKeyword: 20, jeda: 12, kuota: 40, namaToko: 5 };
+const KP_AUTO_DEF = { ttIndustri: true, aktif: false, hari: 2, jam: '13:00', keywords: KP_KEYWORD.join('\n'), shopee: true, tiktok: true, halaman: 1, perKeyword: 20, jeda: 12, kuota: 40, namaToko: 5 };
 const KPA = { jalan: false, stop: false, log: [], terakhir: null };
-function kpAutoCfg() { try { return { ...KP_AUTO_DEF, ...JSON.parse(localStorage.getItem('kp-auto') || '{}') }; } catch { return { ...KP_AUTO_DEF }; } }
+function kpAutoCfg() {
+  try {
+    const c = { ...KP_AUTO_DEF, ...JSON.parse(localStorage.getItem('kp-auto') || '{}') };
+    // sekali saja: jadwal lama Senin dipindah ke Selasa (isi data kompetitor sekarang hari Selasa)
+    if (!localStorage.getItem('kp-auto-selasa')) {
+      localStorage.setItem('kp-auto-selasa', '1');
+      if (Number(c.hari) === 1) { c.hari = 2; localStorage.setItem('kp-auto', JSON.stringify(c)); }
+    }
+    return c;
+  } catch { return { ...KP_AUTO_DEF }; }
+}
 function kpAutoSimpan(c) { try { localStorage.setItem('kp-auto', JSON.stringify(c)); } catch {} }
 function kpAutoInfo() { try { return JSON.parse(localStorage.getItem('kp-auto-info') || '{}'); } catch { return {}; } }
 function kpAutoInfoSet(o) { try { localStorage.setItem('kp-auto-info', JSON.stringify({ ...kpAutoInfo(), ...o })); } catch {} }

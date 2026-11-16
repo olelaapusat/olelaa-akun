@@ -91,7 +91,7 @@ const PJ_CONTOH = {
 */
 Object.assign(PJ_CONTOH, {
   'Owner operasional': [
-    { f: 1, t: 'skill', j: 'Rapat mingguan 30 menit dengan tim', l: 'Setiap Senin pagi, 30 menit, bersama admin utama, admin kedua, dan konten kreator\nBahas: omzet minggu lalu, stok tipis, rencana konten, kendala\nTulis 3 keputusan dan siapa yang mengerjakan di catatan mingguan\nCek Rekap tim di Peta Jalan: siapa yang tertinggal' },
+    { f: 1, t: 'skill', j: 'Rapat mingguan 30 menit dengan tim', l: 'Setiap Rabu pagi, 30 menit, bersama admin utama, admin kedua, dan konten kreator\nBahas: omzet minggu lalu, stok tipis, rencana konten, kendala\nTulis 3 keputusan dan siapa yang mengerjakan di catatan mingguan\nCek Rekap tim di Peta Jalan: siapa yang tertinggal' },
     { f: 1, t: 'skill', j: 'Jalankan alur pembelian 3 langkah', l: 'Senin & Kamis: admin kedua kirim daftar stok tipis dari OlelaaGudang\nAdmin utama membuat draf PO ke suplier (produk, jumlah, harga terakhir)\nKamu menyetujui atau mengubah draf, lalu negosiasi harga/termin bila perlu\nAdmin utama mengirim PO dan mencatat tanggal datang di tab Suplier' },
     { f: 1, t: 'ilmu', j: 'Tetapkan batas uang keluar', l: 'Tulis aturan: pembelian di atas batas tertentu wajib persetujuan Owner\nSemua pembayaran lewat rekening usaha, bukti disimpan di Keuangan\nTetapkan batas iklan harian per toko\nBagikan aturannya ke kedua admin' },
     { f: 1, t: 'peluang', j: 'Siapkan kampanye 11.11 dan 12.12', l: 'Pilih 10 produk andalan dengan stok cukup\nTentukan harga promo yang masih untung (cek HPP di Keuangan)\nTetapkan anggaran iklan dan batas ROAS, matikan iklan yang rugi\nMinta konten kreator membuat video produk andalan, admin utama menyiapkan broadcast reseller' },
@@ -115,7 +115,7 @@ Object.assign(PJ_CONTOH, {
     { f: 2, t: 'relasi', j: 'Follow up penawaran B2B tiap Senin', l: 'Cek penawaran yang dikirim lebih dari 7 hari dan belum dijawab\nHubungi kontak perusahaan (bukan pembeli marketplace)\nPerbarui status dan tanggal follow up di tab Relasi' },
     { f: 2, t: 'kontribusi', j: 'Tulis SOP harian admin utama', l: 'Tulis urutan kerja dari pagi sampai pulang\nSertakan template pesan dan cara membuat PO\nSerahkan ke admin kedua sebagai cadangan saat kamu libur' },
     { f: 3, t: 'peluang', j: 'Program PO Ramadan untuk reseller', l: 'Susun daftar stok Ramadan dan harga grosir bersama Owner\nUmumkan di grup: pesan lebih awal supaya stok aman\nRekap pesanan masuk dan kirim ke Owner tiap Jumat' },
-    { f: 3, t: 'skill', j: 'Pegang PO rutin di bawah batas', l: 'Setelah disetujui Owner, kirim PO rutin sendiri tanpa menunggu\nTetap laporkan semua PO di rapat Senin\nPembelian besar dan suplier baru tetap lewat Owner' },
+    { f: 3, t: 'skill', j: 'Pegang PO rutin di bawah batas', l: 'Setelah disetujui Owner, kirim PO rutin sendiri tanpa menunggu\nTetap laporkan semua PO di rapat Rabu\nPembelian besar dan suplier baru tetap lewat Owner' },
     { f: 3, t: 'kontribusi', j: 'Latih admin kedua jadi cadangan', l: 'Ajarkan broadcast dan PO selama 2 minggu\nBiarkan admin kedua menjalankan 1 hari penuh, kamu mengawasi\nCatat yang masih perlu dilatih' }
   ],
   'Admin kedua': [

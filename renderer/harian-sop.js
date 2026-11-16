@@ -190,7 +190,7 @@ const SOP_CONTOH = {
 /* Tugas harian per PERAN (sama dengan jenis rencana 90 hari di Peta Jalan), diberikan khusus ke orangnya (staff_id). */
 const SOP_PERAN = {
   'Owner operasional': [
-    { jam: '08.00', hari: [1], judul: 'Rapat Senin 30 menit', langkah: [
+    { jam: '08.00', hari: [3], judul: 'Rapat Rabu 30 menit', langkah: [
       'Buka Peta Jalan > Rekap tim: lihat rencana yang lewat target.',
       'Bahas 4 hal bersama tim: omzet minggu lalu, stok tipis, rencana konten, kendala.',
       'Tutup dengan 3 keputusan: apa, siapa, sampai kapan.',
