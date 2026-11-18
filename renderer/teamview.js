@@ -414,6 +414,8 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     await akunUntukPengguna();
     paintTimButton();
     if (typeof kpAkses === 'function') kpAkses();
+    if (typeof stAkses === 'function') stAkses();
+    if (typeof ulAkses === 'function') ulAkses();
     const kar = Team.connected ? Team.profile?.karakter || null : null;
     if (kar !== lastKar) { lastKar = kar; if (typeof render === 'function') render(); }
     paintDuty();
