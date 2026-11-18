@@ -13,6 +13,10 @@ create table if not exists public.oa_kp_akses (
 );
 -- penerima "info kompetitor terbaru" (pemberitahuan di Olelaa Akun setiap ada data baru)
 alter table public.oa_kp_akses add column if not exists terima_info boolean not null default false;
+-- tampilan: 'lengkap' (laporan, isi data, otomatis) atau 'konten' (hanya ide konten dari iklan TikTok & ulasan). Datanya sama.
+alter table public.oa_kp_akses add column if not exists tampilan text not null default 'lengkap';
+alter table public.oa_kp_akses drop constraint if exists oa_kp_akses_tampilan_cek;
+alter table public.oa_kp_akses add constraint oa_kp_akses_tampilan_cek check (tampilan in ('lengkap', 'konten'));
 
 create or replace function public.oa_kp_boleh() returns boolean
 language sql stable security definer set search_path = public as $$

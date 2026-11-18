@@ -6,7 +6,7 @@
   - Yang boleh membuka: Owner/Ketua + staff yang diberi akses Owner (tab Akses). Staff tidak bisa menghapus data.
   Data hanya dari tampilan publik Shopee/TikTok. Tidak ada data pembeli.
 */
-const KP = { boleh: false, terima: false, adaCatatan: false, cek: false, data: null, loading: false, at: 0, tab: 'laporan', minggu: null, edit: null, tempel: null };
+const KP = { boleh: false, terima: false, tampilan: 'lengkap', adaCatatan: false, cek: false, data: null, loading: false, at: 0, tab: 'laporan', minggu: null, edit: null, tempel: null };
 const KP_KEYWORD = ['wallpaper dinding 10 meter', 'wallpaper sticker dinding motif kayu', 'wallfoam 3d', 'wallpanel pvc dinding', 'list foam dinding'];
 const KP_TIPE = { iklan: 'Iklan', flash_sale: 'Flash sale', organik: 'Organik' };
 const KP_TIPE_ALIAS = { iklan: 'iklan', ads: 'iklan', ad: 'iklan', sponsor: 'iklan', bersponsor: 'iklan', 'flash sale': 'flash_sale', flash_sale: 'flash_sale',
@@ -128,9 +128,11 @@ async function kpAkses() {
   KP.terima = false;
   if (!Team.connected) { KP.boleh = false; KP.cek = false; KP.data = null; }
   else {
-    const { data, error } = await Team.from('oa_kp_akses').select('staff_id,terima_info').eq('staff_id', Team.uid).maybeSingle();
+    let { data, error } = await Team.from('oa_kp_akses').select('staff_id,terima_info,tampilan').eq('staff_id', Team.uid).maybeSingle();
+    if (error && /tampilan/.test(error.message || '')) ({ data, error } = await Team.from('oa_kp_akses').select('staff_id,terima_info').eq('staff_id', Team.uid).maybeSingle());
     KP.boleh = Team.isManager || (!error && !!data);
     KP.terima = !error && !!data?.terima_info;
+    KP.tampilan = !Team.isManager && data?.tampilan === 'konten' ? 'konten' : 'lengkap';
     const c = await Team.from('oa_agent_catatan').select('id').limit(1);
     KP.adaCatatan = !c.error && !!(c.data || []).length;
   }
@@ -189,6 +191,8 @@ function kpInfoSaya() {
   if (pb) bagian.push(`${pb} produk baru`);
   if (iklan) bagian.push(`${iklan} iklan TikTok baru`);
   const akhir = [...s, ...t].map((r) => String(r.created_at)).sort().pop();
+  if (KP.tampilan === 'konten') return [...cat, { id: 'kpinfo:' + akhir, lvl: 'sekarang', jenis: 'Info kompetitor', judul: 'Ada ide konten baru',
+    ket: `${t.length ? t.length + ' konten/iklan TikTok kompetitor baru dicatat.' : 'Data ulasan kompetitor diperbarui.'} Buka Kompetitor > Ide konten.`, akhir }];
   return [...cat, { id: 'kpinfo:' + akhir, lvl: 'sekarang', jenis: 'Info kompetitor', judul: 'Ada info kompetitor terbaru',
     ket: `Masuk ${s.length ? s.length + ' produk Shopee' : ''}${s.length && t.length ? ' & ' : ''}${t.length ? t.length + ' iklan TikTok' : ''}.` +
       `${bagian.length ? ' Minggu ini: ' + bagian.join(', ') + '.' : ''} Buka laporan & rekomendasi untuk ide konten.`, akhir }];
@@ -326,7 +330,7 @@ function kpRender() {
   if (!KP.boleh && !KP.adaCatatan) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum punya akses</b>Minta Owner menambahkan kamu di Data Kompetitor > Akses.'; return; }
   if (!KP.data) { box.appendChild(node('p', 'team-sum', 'Memuat data kompetitor...')); if (!KP.loading) kpLoad(true); return; }
   if (KP.data.error) { const e = node('div', 'empty'); e.appendChild(node('b', '', 'Data Kompetitor belum bisa dimuat')); e.append(KP.data.error); box.appendChild(e); return; }
-  const tabs = KP.boleh ? [['laporan', 'Laporan mingguan'], ['claude', 'Catatan Claude'], ['shopee', 'Isi Shopee'], ['tiktok', 'Isi TikTok'], ['otomatis', 'Otomatis']] : [['claude', 'Catatan Claude']];
+  const tabs = !KP.boleh ? [['claude', 'Catatan Claude']] : KP.tampilan === 'konten' ? [['konten', 'Ide konten'], ['claude', 'Catatan Claude']] : [['laporan', 'Laporan mingguan'], ['claude', 'Catatan Claude'], ['shopee', 'Isi Shopee'], ['tiktok', 'Isi TikTok'], ['otomatis', 'Otomatis']];
   if (Team.isManager) tabs.push(['akses', 'Akses']);
   if (!tabs.some(([k]) => k === KP.tab)) KP.tab = tabs[0][0];
   const seg = node('div', 'seg hj-seg');
@@ -336,7 +340,7 @@ function kpRender() {
     seg.appendChild(b);
   });
   box.appendChild(seg);
-  ({ laporan: kpLaporan, shopee: (b) => kpIsi(b, 'shopee'), tiktok: (b) => kpIsi(b, 'tiktok'), akses: kpAksesTab, otomatis: kpOtomatisTab, claude: kpClaudeTab })[KP.tab](box);
+  ({ laporan: kpLaporan, konten: kpKonten, shopee: (b) => kpIsi(b, 'shopee'), tiktok: (b) => kpIsi(b, 'tiktok'), akses: kpAksesTab, otomatis: kpOtomatisTab, claude: kpClaudeTab })[KP.tab](box);
 }
 
 function kpMd(teks) {   // **tebal** sederhana, aman (tanpa innerHTML dari data)
@@ -426,6 +430,55 @@ function kpLaporan(box) {
     'TikTok Creative Center tanpa login hanya menampilkan sedikit iklan, dan untuk keyword wallpaper/dinding saat dicek kosong.',
     'TikTok Ad Library terutama berisi iklan Eropa. Karena itu laporan ini bertumpu pada data yang diisi admin.'].forEach((x) => ul.appendChild(node('li', '', x)));
   box.appendChild(ul);
+}
+
+/* ---------- tampilan "Ide konten" (untuk tim konten: tanpa harga & data Shopee) ---------- */
+function kpKonten(box) {
+  kpTandaiDilihat();
+  const daftar = kpDaftarMinggu().filter((m) => kpTiktokMinggu(m).length || kpSnapshot(KP.data.shopee, m).size);
+  if (!daftar.length) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada data</b>Ide konten muncul setelah admin mengisi data kompetitor minggu ini.'; return; }
+  if (!daftar.includes(KP.minggu)) KP.minggu = daftar[0];
+  const ini = KP.minggu;
+  const head = node('div', 'hj-head'), ht = node('div');
+  ht.appendChild(node('h2', '', 'Ide konten dari kompetitor'));
+  ht.appendChild(node('p', 'team-sum', `Minggu ${kpTglTeks(ini)}. Contoh konten kompetitor dan hal yang sering dibahas pembeli, untuk bahan video & caption Olelaa.`));
+  head.appendChild(ht);
+  const sel = node('select'); sel.setAttribute('aria-label', 'Pilih minggu');
+  daftar.forEach((m) => sel.appendChild(new Option('Minggu ' + kpTglTeks(m), m))); sel.value = ini;
+  sel.onchange = () => { KP.minggu = sel.value; kpRender(); };
+  head.appendChild(sel); box.appendChild(head);
+
+  const ins = kpInsight(ini), baru = new Set(kpIklanBaru(ini).map((r) => r.id));
+  const ide = [];
+  if (ins.hook[0]?.[1] > 0) ide.push(`Hook yang paling sering dipakai kompetitor: **${ins.hook[0][0]}**. Coba juga **${ins.hook[ins.hook.length - 1][0]}** yang jarang dipakai supaya tampil beda.`);
+  if (ins.tema[0]?.[1] > 0) ide.push(`Pembeli paling sering membahas **${ins.tema[0][0]}**. Tunjukkan ini di 3 detik pertama video dan di caption.`);
+  const kosong = ins.peluang.filter((x) => x[1] === 0).map((x) => `**${x[0]}**`);
+  if (kosong.length && (ins.snap.length || ins.tk.length)) ide.push(`Topik yang belum digarap kompetitor: ${kosong.join(', ')}.`);
+  if (baru.size) ide.push(`${baru.size} iklan TikTok baru minggu ini (ditandai "baru" di tabel). Tonton dan catat apa yang bisa ditiru dengan gaya Olelaa.`);
+  if (ide.length) {
+    box.appendChild(node('h3', 'kp-h', 'Ide minggu ini'));
+    const ol = node('ol', 'kp-rek'); ide.forEach((x) => { const li = node('li'); li.appendChild(kpMd(x)); ol.appendChild(li); }); box.appendChild(ol);
+  }
+
+  box.appendChild(node('h3', 'kp-h', `Konten & iklan TikTok kompetitor (${ins.tk.length})`));
+  if (!ins.tk.length) box.appendChild(node('p', 'team-sum', 'Belum ada iklan TikTok yang dicatat minggu ini.'));
+  else {
+    // Kolom yang kosong semua minggu ini tidak ditampilkan supaya tabel tidak penuh "belum diisi".
+    const kol = [['angle', 'Angle'], ['format', 'Format'], ['cta', 'CTA']].filter(([k]) => ins.tk.some((r) => r[k]));
+    box.appendChild(kpTabel(['Brand', 'Hook 3 detik', ...kol.map((x) => x[1]), 'Video'], ins.tk, (r) => {
+      const brand = r.brand || r.nama_toko || '-';
+      const sel = baru.has(r.id) ? (() => { const sp = node('span'); sp.append(brand + ' '); sp.appendChild(node('small', 'muted', '(baru)')); return sp; })() : brand;
+      return [sel, r.hook_3_detik || KP_BELUM, ...kol.map(([k]) => r[k]), kpLink(r.link_video, 'Tonton')];
+    }));
+  }
+
+  box.appendChild(node('h3', 'kp-h', 'Pola yang sering dipakai'));
+  const g = node('div', 'kp-grid');
+  [['Jenis hook', ins.hook], ['Angle', ins.angle], ['Format video', ins.format], ['Ajakan (CTA)', ins.cta],
+    ['Yang sering dibahas pembeli di ulasan', ins.tema], ['Topik konten (berapa kali dipakai kompetitor)', ins.peluang]]
+    .filter(([, a]) => a.some((x) => x[1])).forEach(([j, a]) => kpDaftar(g, j, a));
+  if (!g.children.length) g.appendChild(node('p', 'team-sum', 'Belum cukup data minggu ini.'));
+  box.appendChild(g);
 }
 
 /* ---------- isi data (form + tempel dari Excel) ---------- */
@@ -581,7 +634,7 @@ async function kpHapus(jenis, r) {
 /* ---------- akses (Owner/Ketua) ---------- */
 function kpAksesTab(box) {
   box.appendChild(node('h2', 'kp-h', 'Siapa yang boleh mengisi & melihat Data Kompetitor'));
-  box.appendChild(node('p', 'team-sum', 'Yang diberi akses bisa mengisi data, membetulkan data 7 hari terakhir, dan melihat laporan & rekomendasi. Tidak bisa menghapus data. Owner & Ketua selalu punya akses. "Kirim info terbaru": orang ini dapat pemberitahuan setiap ada data kompetitor baru.'));
+  box.appendChild(node('p', 'team-sum', 'Yang diberi akses bisa mengisi data, membetulkan data 7 hari terakhir, dan melihat laporan & rekomendasi. Tidak bisa menghapus data. Owner & Ketua selalu punya akses. "Kirim info terbaru": orang ini dapat pemberitahuan setiap ada data kompetitor baru. "Ide konten saja": hanya melihat contoh konten TikTok kompetitor & hal yang dibahas pembeli, tanpa harga dan tanpa form isi data.'));
   const punya = new Set((KP.data.akses || []).map((a) => a.staff_id));
   const terima = new Set((KP.data.akses || []).filter((a) => a.terima_info).map((a) => a.staff_id));
   const ul = node('ul', 'hj-list');
@@ -606,7 +659,19 @@ function kpAksesTab(box) {
       if (error) { tc.checked = !tc.checked; return kpErr(error); }
       kpToast(tc.checked ? `${s.nama} akan dapat pemberitahuan info kompetitor terbaru.` : `${s.nama} tidak lagi dapat pemberitahuan.`, true); kpLoad(true);
     };
-    row.append(cb, lb, ti); li.appendChild(row); ul.appendChild(li);
+    const tl = node('label', 'label inline'); const ts = node('select'); ts.disabled = !punya.has(s.user_id);
+    ts.setAttribute('aria-label', 'Tampilan untuk ' + (s.nama || 'staff'));
+    ts.append(new Option('Tampilan lengkap', 'lengkap'), new Option('Ide konten saja', 'konten'));
+    ts.value = (KP.data.akses || []).find((a) => a.staff_id === s.user_id)?.tampilan || 'lengkap';
+    tl.appendChild(ts);
+    ts.onchange = async () => {
+      ts.disabled = true;
+      const { error } = await Team.from('oa_kp_akses').update({ tampilan: ts.value }).eq('staff_id', s.user_id);
+      ts.disabled = false;
+      if (error) return kpErr(error);
+      kpToast(ts.value === 'konten' ? `${s.nama} hanya melihat Ide konten (data tetap tersimpan).` : `${s.nama} melihat tampilan lengkap.`, true); kpLoad(true);
+    };
+    row.append(cb, lb, ti, tl); li.appendChild(row); ul.appendChild(li);
   });
   box.appendChild(ul);
 }
