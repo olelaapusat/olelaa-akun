@@ -131,6 +131,8 @@ function pwKumpul() {
   if (typeof pjMasalahSaya === 'function') pjMasalahSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('petajalan', i.tab) }));
   // 5. Info kompetitor terbaru (untuk penerima yang dipilih Owner)
   if (typeof kpInfoSaya === 'function') kpInfoSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('kompetitor', i.claude ? 'claude' : 'laporan') }));
+  // 6. Masalah data Gudang/Keuangan (retur tanpa batch, kekurangan stok, dll.) untuk yang memegang modulnya
+  if (typeof mdMasalahSaya === 'function') mdMasalahSaya().forEach((i) => items.push(i));
   const urut = { telat: 0, sekarang: 1, hariini: 2 };
   return items.sort((a, b) => urut[a.lvl] - urut[b.lvl]);
 }
@@ -178,7 +180,7 @@ function pwDaftar() {
   $('#pwJudul').textContent = PW.items.length ? `${Team.profile?.nama || 'Kamu'}, ada ${PW.items.length} pekerjaan yang belum selesai` : 'Semua pekerjaan beres';
   $('#pwSub').textContent = PW.items.length
     ? (telat ? `${telat} sudah terlambat. Kerjakan dari yang paling atas, lalu tandai selesai supaya hilang dari daftar ini.` : 'Kerjakan dari yang paling atas, lalu tandai selesai supaya hilang dari daftar ini.')
-    : 'Tidak ada tugas harian, jobdesk, posting, atau peta jalan yang tertunda. Terima kasih!';
+    : 'Tidak ada tugas harian, jobdesk, posting, peta jalan, atau masalah data yang tertunda. Terima kasih!';
   $('#pwNotif').checked = pwNotifOn();
   ['telat', 'sekarang', 'hariini'].forEach((lvl) => {
     const list = PW.items.filter((i) => i.lvl === lvl); if (!list.length) return;
