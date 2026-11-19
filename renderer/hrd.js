@@ -6,7 +6,7 @@
   Skor kinerja 0-100 = kehadiran 40 + aktivitas 30 + jobdesk tepat waktu 30.
   Bagian yang belum punya data tidak dihitung, nilai lain disesuaikan ke 100.
 */
-const DIVISI = ['HRD', 'Admin', 'Gudang', 'Konten', 'CS', 'Keuangan', 'Lainnya'];
+const DIVISI = ['HRD', 'Admin', 'Gudang', 'Konten', 'CS', 'Keuangan', 'Surat jalan', 'Lainnya'];
 const DIV_COLORS = {
   HRD: '#8b5cf6', Admin: '#3b82f6', Gudang: '#d97706', Konten: '#e0457b',
   CS: '#10a37f', Keuangan: '#0ea5b7', Lainnya: '#8a92a3'

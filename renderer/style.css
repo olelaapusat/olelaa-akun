@@ -1341,3 +1341,13 @@ body[data-view="ulasan"] .office-away, body[data-view="ulasan"] .duty, body[data
 .ul-chip { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
 .ul-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .st-form > button, .ul-form > button, .ul-hasil > button { align-self: flex-start; }
+
+/* Mode khusus surat jalan: staff divisi "Surat jalan" hanya melihat satu tombol besar */
+body.mode-dok > :not(header.top):not(#dokSaja):not(dialog):not(script) { display: none !important; }
+body.mode-dok header.top .stats { display: none; }
+body.mode-dok header.top .actions > :not(#btnTim):not(#btnTema) { display: none !important; }
+.dok-saja { max-width: 560px; margin: 12vh auto 0; padding: 32px 28px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); text-align: center; }
+.dok-saja h2 { margin: 0 0 8px; font-size: 22px; }
+.dok-saja p { margin: 0 0 20px; color: var(--muted); }
+.dok-saja .hint { margin: 16px 0 0; }
+.dok-saja-buka { min-height: 52px; padding: 0 28px; font-size: 16px; }

@@ -20,10 +20,23 @@ function paintTimButton() {
   if (!Team.isManager && document.body.dataset.view === 'tim') applyView('kantor');
   paintKantorSeg();
   $('#btnDokumen').hidden = !Team.canDokumen;
+  // divisi "Surat jalan" (bukan Owner/Ketua): tampilan cuma tombol surat jalan & invoice
+  const dokSaja = Team.connected && !Team.isManager && Team.profile?.divisi === 'Surat jalan';
+  document.body.classList.toggle('mode-dok', dokSaja);
+  $('#dokSaja').hidden = !dokSaja;
+  if (dokSaja) {
+    $('#dokSajaNama').textContent = Team.profile.nama || '';
+    $('#dokSajaBuka').hidden = !Team.canDokumen;
+    $('#dokSajaKet').textContent = Team.canDokumen
+      ? 'Akun ini khusus untuk membuat dan mencetak surat jalan, invoice, dan penawaran harga.'
+      : 'Akses surat jalan belum dinyalakan. Minta Owner menyalakannya di data staff kamu.';
+  }
   $('#btnKeu').hidden = !(Team.connected && Team.canKeuangan);
   $('#btnGudang').hidden = !(Team.connected && Team.canGudang);
   if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }
+
+$('#dokSajaBuka').onclick = () => $('#btnDokumen').click();
 
 /* ---------- Kantor: Akun saya / Tim / Tugas dalam satu tempat ---------- */
 let kantorSub = (() => { try { return localStorage.getItem('kantor-isi') || ''; } catch { return ''; } })();
