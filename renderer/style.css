@@ -1351,3 +1351,7 @@ body.mode-dok header.top .actions > :not(#btnTim):not(#btnTema) { display: none 
 .dok-saja p { margin: 0 0 20px; color: var(--muted); }
 .dok-saja .hint { margin: 16px 0 0; }
 .dok-saja-buka { min-height: 52px; padding: 0 28px; font-size: 16px; }
+
+.tim-lanjut { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.tim-lanjut summary { cursor: pointer; padding: 8px 0; min-height: 32px; }
+.tim-lanjut label { margin-top: 8px; }

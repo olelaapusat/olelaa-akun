@@ -74,8 +74,10 @@ function paintTimDialog() {
   $('#timOk').hidden = step === 'info';
   $('#timOk').textContent = step === 'profil' ? 'Simpan profil' : 'Hubungkan';
   if (step === 'login') {
-    formTim.url.value = Team.cfg?.url || '';
-    formTim.key.value = Team.cfg?.key || '';
+    // database Olelaa (Gudang/Keuangan/Mode tim) sudah terisi, staff cukup email + kata sandi.
+    // Kunci publishable memang publik (sama dengan yang dipakai web Gudang); keamanan dijaga RLS.
+    formTim.url.value = Team.cfg?.url || 'https://fbgvrlvrbquhydqtwguz.supabase.co';
+    formTim.key.value = Team.cfg?.key || 'sb_publishable_x56znQshwbVHtpEq_Snh-A_ABIN6mYJ';
   }
   if (step === 'profil') {
     $('#selTim').innerHTML = Object.entries(platforms).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join('');

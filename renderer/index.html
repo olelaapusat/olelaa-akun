@@ -365,11 +365,14 @@
   <form id="formTim" novalidate>
     <h2>Mode tim</h2>
     <div id="timLogin">
-      <p class="hint">Hubungkan aplikasi ini ke Supabase supaya aktivitas akun tampil di kantor Owner. Project URL dan kunci anon ada di Supabase: Project Settings &gt; API.</p>
-      <label>Project URL<input name="url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
-      <label>Kunci anon (anon public key)<input name="key" autocomplete="off" spellcheck="false"></label>
-      <label>Email staff<input name="email" type="email" autocomplete="username"></label>
+      <p class="hint">Masuk pakai email dan kata sandi yang diberikan Owner.</p>
+      <label>Email<input name="email" type="email" autocomplete="username"></label>
       <label>Kata sandi<input name="password" type="password" autocomplete="current-password"></label>
+      <details class="tim-lanjut">
+        <summary>Pengaturan lanjutan (tidak perlu diubah)</summary>
+        <label>Project URL<input name="url" type="url" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+        <label>Kunci publik (Publishable key)<input name="key" autocomplete="off" spellcheck="false"></label>
+      </details>
     </div>
     <div id="timProfil" hidden>
       <p class="hint">Login berhasil. Lengkapi profil sekali saja.</p>
