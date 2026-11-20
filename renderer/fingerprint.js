@@ -62,7 +62,11 @@ function fpMuatXlsx() {
   if (window.XLSX) return Promise.resolve();
   return new Promise((ok, gagal) => { const s = document.createElement('script'); s.src = 'vendor/xlsx.full.min.js'; s.onload = ok; s.onerror = gagal; document.head.appendChild(s); });
 }
+// scan tepat 00:00:00 = sel tanggal tanpa jam di file Excel (bukan scan), dibuang supaya tidak jadi "masuk 00:00"
 async function fpBacaFile(file) {
+  return (await fpBacaFileMentah(file)).filter((r) => !(r.waktu.getUTCHours() === 17 && r.waktu.getUTCMinutes() === 0 && r.waktu.getUTCSeconds() === 0));
+}
+async function fpBacaFileMentah(file) {
   if (/\.(xlsx?|xlsm)$/i.test(file.name)) {
     await fpMuatXlsx();
     const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
