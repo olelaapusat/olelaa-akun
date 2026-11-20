@@ -20,23 +20,35 @@ function paintTimButton() {
   if (!Team.isManager && document.body.dataset.view === 'tim') applyView('kantor');
   paintKantorSeg();
   $('#btnDokumen').hidden = !Team.canDokumen;
-  // divisi "Surat jalan" (bukan Owner/Ketua): tampilan cuma tombol surat jalan & invoice
+  // divisi "Surat jalan" (bukan Owner/Ketua): tampilan cuma tombol surat jalan & invoice.
+  // Laptop baru (belum login, belum ada akun): cuma layar masuk, tanpa menu lain.
   const dokSaja = Team.connected && !Team.isManager && Team.profile?.divisi === 'Surat jalan';
-  document.body.classList.toggle('mode-dok', dokSaja);
-  $('#dokSaja').hidden = !dokSaja;
+  const belumMasuk = !Team.connected && !Team.needsProfile && (typeof accounts === 'undefined' || accounts.length === 0);
+  try { localStorage.setItem('oa-layar-ringkas', dokSaja || belumMasuk ? '1' : '0'); } catch {}
+  document.body.classList.toggle('mode-dok', dokSaja || belumMasuk);
+  $('#dokSaja').hidden = !(dokSaja || belumMasuk);
+  $('#dokSaja').dataset.mode = dokSaja ? 'dok' : 'masuk';
   if (dokSaja) {
-    $('#dokSajaNama').textContent = Team.profile.nama || '';
+    $('#dokSajaJudul').textContent = `Halo, ${Team.profile.nama || ''}`;
+    $('#dokSajaBuka').textContent = 'Buka Surat jalan & invoice';
     $('#dokSajaBuka').hidden = !Team.canDokumen;
     $('#dokSajaKet').textContent = Team.canDokumen
       ? 'Akun ini khusus untuk membuat dan mencetak surat jalan, invoice, dan penawaran harga.'
       : 'Akses surat jalan belum dinyalakan. Minta Owner menyalakannya di data staff kamu.';
+  } else if (belumMasuk) {
+    $('#dokSajaJudul').textContent = 'Masuk ke Olelaa Akun';
+    $('#dokSajaBuka').textContent = 'Masuk';
+    $('#dokSajaBuka').hidden = false;
+    $('#dokSajaKet').textContent = 'Pakai email dan kata sandi yang diberikan Owner. Menu yang muncul setelah masuk sesuai tugasmu.';
   }
   $('#btnKeu').hidden = !(Team.connected && Team.canKeuangan);
   $('#btnGudang').hidden = !(Team.connected && Team.canGudang);
   if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }
 
-$('#dokSajaBuka').onclick = () => $('#btnDokumen').click();
+$('#dokSajaBuka').onclick = () => ($('#dokSaja').dataset.mode === 'dok' ? $('#btnDokumen').click() : $('#btnTim').click());
+// buka langsung dalam tampilan ringkas kalau terakhir kali begitu (tidak sempat terlihat menu penuh)
+try { if (localStorage.getItem('oa-layar-ringkas') === '1') document.body.classList.add('mode-dok'); } catch {}
 
 /* ---------- Kantor: Akun saya / Tim / Tugas dalam satu tempat ---------- */
 let kantorSub = (() => { try { return localStorage.getItem('kantor-isi') || ''; } catch { return ''; } })();
