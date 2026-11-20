@@ -26,6 +26,7 @@ const HJ_WEB = [
   { cocok: /laporan harian keuangan|cocokkan laporan/i, label: 'Buka Laporan Harian', app: 'keuangan', jalur: '/keuangan/harian' },
   { cocok: /omzet & laba|keuangan mingguan/i, label: 'Buka Laporan Bulanan', app: 'keuangan', jalur: '/keuangan/bulanan' },
   { cocok: /barang operasional|solasi|plastik packing/i, label: 'Buka Barang Operasional', app: 'gudang', jalur: '/operasional' },
+  { cocok: /panduan konten/i, label: 'Buka panduan konten', lokal: 'panduan' },
   { cocok: /surat jalan|invoice|b2b/i, label: 'Buka Dokumen Penjualan', lokal: 'dokumen' },
   { cocok: /utang|piutang|cicilan/i, label: 'Buka Utang Piutang', app: 'keuangan', jalur: '/keuangan/utang-piutang' },
   { cocok: /\bhpp\b/i, label: 'Buka Produk & HPP', app: 'keuangan', jalur: '/keuangan/produk' },
@@ -44,6 +45,7 @@ function hjTombolWeb(s) {
   if (!w || typeof masukOtomatis !== 'function') return null;
   const boleh = w.lokal === 'kompetitor' ? (typeof KP === 'object' && KP.boleh) : w.lokal === 'absen' ? Team.canAbsen
     : w.lokal === 'dokumen' ? Team.canDokumen
+    : w.lokal === 'panduan' ? Team.connected
     : w.app === 'gudang' ? Team.canGudang : Team.canKeuangan;
   if (!boleh) return null;
   const b = node('button', 'primary sm', w.label); b.type = 'button';
@@ -60,6 +62,15 @@ function hjTombolWeb(s) {
     if (w.lokal === 'absen') return fpPilihFile();
     if (w.lokal === 'kompetitor') { KP.tab = /tiktok/i.test(s.judul) ? 'tiktok' : 'shopee'; applyView('kompetitor'); return kpLoad(true); }
     if (w.lokal === 'dokumen') return $('#btnDokumen').click();
+    if (w.lokal === 'panduan') {
+      // buka Konten > Naskah, langsung di naskah [PANDUAN]
+      applyView('konten');
+      $('#kSeg button[data-k="naskah"]')?.click();
+      await kontenLoad();
+      const p = kState.naskah.find((n) => /^\[PANDUAN\]/i.test(n.judul));
+      if (p) { kState.nId = p.id; $('#nFilter').value = ''; $('#nCari').value = ''; paintNaskahTab(); }
+      return;
+    }
     b.disabled = true;
     try {
       let asal = WEB_ASAL;
