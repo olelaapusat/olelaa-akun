@@ -46,3 +46,16 @@ create trigger oa_centang_utang after insert or update on public.fin_utang_piuta
 drop trigger if exists oa_centang_utang_bayar on public.fin_utang_piutang_bayar;
 create trigger oa_centang_utang_bayar after insert or update on public.fin_utang_piutang_bayar
   for each row execute function public.oa_centang_dari_utang();
+
+-- Versi 2: retur yang disambungkan ke transaksi Keuangan (Pesanan Retur) mencentang tugas "Proses retur ..." orang itu.
+create or replace function public.oa_centang_dari_retur() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'retur' and new.sale_id is not null and old.sale_id is null then
+    perform public.oa_centang_otomatis('proses retur', null, 'Otomatis: retur diproses di Keuangan (' || new.order_id || ')');
+  end if;
+  return null;
+end $$;
+drop trigger if exists oa_centang_retur on public.out_orders;
+create trigger oa_centang_retur after update of sale_id on public.out_orders
+  for each row execute function public.oa_centang_dari_retur();
