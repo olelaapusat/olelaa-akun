@@ -294,6 +294,47 @@ function kpInsight(minggu) {
     belum: Object.fromEntries(KP_LABEL_T.map((k) => [k, tk.filter((r) => !r[k]).length]))
   };
 }
+/* Ringkasan 1 menit: tiga kotak bahasa sehari-hari. Detail angka tetap ada di bawah (dilipat). */
+function kpRingkas(box, ins, perub, baru, lalu) {
+  const rp = (v) => (v == null ? '-' : kpRp(v));
+  const wrap = node('section', 'kp-ringkas');
+  wrap.setAttribute('aria-label', 'Ringkasan minggu ini');
+  const kotak = (judul, isi) => { const d = node('div', 'kp-rk'); d.appendChild(node('h3', '', judul)); isi.forEach((x) => { const p = node('p'); p.appendChild(kpMd(x)); d.appendChild(p); }); wrap.appendChild(d); return d; };
+
+  // 1. Pasar: apa yang paling dibeli orang
+  const kw = ins.keyword[0], bb = ins.band.slice().sort((a, b) => b.terjual - a.terjual)[0];
+  const pasar = [];
+  if (kw) pasar.push(`Paling banyak terjual: pencarian **${kw.k}**, harga tengahnya **${rp(kw.harga)}**.`);
+  if (bb && bb.terjual > 0) pasar.push(`Harga yang paling laku: **${bb.l}** per produk.`);
+  if (ins.snap.length) pasar.push(`${Math.round(ins.pctDiskon * 100)}% kompetitor pasang diskon${ins.medDiskon == null ? '' : `, rata-rata **${Math.round(ins.medDiskon)}%**`}.`);
+  kotak('1. Yang dicari pembeli', pasar.length ? pasar : ['Belum ada data Shopee minggu ini.']);
+
+  // 2. Kompetitor: apa yang berubah dari minggu lalu
+  const gerak = [];
+  if (!lalu) gerak.push('Belum ada minggu sebelumnya untuk dibandingkan. Muncul minggu depan.');
+  else {
+    const turun = perub.filter((x) => x.jenis === 'harga turun'), pb = perub.filter((x) => x.jenis === 'produk baru');
+    const naik = perub.filter((x) => x.jenis === 'terjual bertambah').sort((a, b) => b.selisih - a.selisih);
+    gerak.push(turun.length ? `**${turun.length} produk turun harga**. Terbesar: ${turun[0].r.nama_toko} (${rp(turun[0].sebelum)} jadi ${rp(turun[0].sesudah)}).` : 'Tidak ada kompetitor yang menurunkan harga.');
+    if (naik.length) gerak.push(`Paling cepat lakunya: **${naik[0].r.nama_toko}**, bertambah ${kpAngkaTampil(naik[0].selisih)} terjual dalam seminggu.`);
+    if (pb.length) gerak.push(`${pb.length} produk baru masuk daftar teratas.`);
+  }
+  if (ins.tk.length) gerak.push(`Iklan TikTok terpantau: ${ins.tk.length}${baru.length ? `, ${baru.length} di antaranya baru` : ''}.`);
+  kotak('2. Gerakan kompetitor', gerak);
+
+  // 3. Tugas minggu ini, sudah dibagi ke orangnya
+  const aksi = [];
+  if (kw) aksi.push(`**Syahril**: cek judul, stok & iklan untuk pencarian "${kw.k}"${bb && bb.terjual > 0 ? `; pastikan ada produk di harga ${bb.l}` : ''}.`);
+  const turun = perub.filter((x) => x.jenis === 'harga turun');
+  if (turun.length) aksi.push(`**Syahril**: bandingkan harga kita dengan ${turun[0].r.nama_toko}. Tidak wajib ikut turun; boleh tonjolkan kualitas atau bonus.`);
+  if (ins.tema[0]?.[1] > 0) aksi.push(`**Dillah**: buat foto/video yang menjawab hal yang paling sering dibahas pembeli: **${ins.tema[0][0]}**.`);
+  if (ins.hook[0]?.[1] > 0) aksi.push(`**Dillah**: coba hook yang jarang dipakai kompetitor: **${ins.hook[ins.hook.length - 1][0]}**, supaya tampil beda.`);
+  const kosong = ins.peluang.filter((x) => x[1] === 0).map((x) => x[0]);
+  if (ins.snap.length && kosong.length) aksi.push(`**Dillah**: ide konten yang belum dipakai kompetitor: **${kosong.slice(0, 2).join(', ')}**.`);
+  kotak('3. Yang kita kerjakan minggu ini', aksi.length ? aksi.slice(0, 4) : ['Data minggu ini belum cukup untuk saran. Jalankan pengambilan data dulu.']);
+  box.appendChild(wrap);
+}
+
 function kpRekomendasi(ins, perub, baru) {
   const r = [];
   if (ins.keyword[0]) r.push(`Prioritaskan stok, judul, dan iklan untuk keyword **${ins.keyword[0].k}** (terjual terbanyak, harga median ${kpRp(ins.keyword[0].harga)}).`);
@@ -387,6 +428,12 @@ function kpLaporan(box) {
 
   const ins = kpInsight(ini), perub = lalu ? kpPerubahan(ini, lalu) : [], baru = kpIklanBaru(ini);
   const dup = kpTiktokMinggu(ini).filter((r) => r.duplikat).length;
+  kpRingkas(box, ins, perub, baru, lalu);
+  // semua angka & tabel di bawah ini disembunyikan dulu; dibuka kalau mau lihat rinciannya
+  const det = node('details', 'kp-detail');
+  det.appendChild(node('summary', '', 'Lihat detail lengkap (angka, tabel perubahan, sumber data)'));
+  box.appendChild(det);
+  box = det;
   const kpi = node('div', 'kp-kpi');
   [['Produk Shopee', ins.snap.length], ['Toko', new Set(ins.snap.map((r) => r.nama_toko)).size], ['Iklan TikTok', ins.tk.length],
     ['Harga turun', perub.filter((x) => x.jenis === 'harga turun').length], ['Produk baru', perub.filter((x) => x.jenis === 'produk baru').length], ['Iklan baru', baru.length]]
@@ -426,9 +473,8 @@ function kpLaporan(box) {
   const kosong = Object.entries(ins.belum).filter(([, v]) => v).map(([k, v]) => `${k} (${v})`);
   if (kosong.length) ul.appendChild(node('li', '', `Kolom iklan TikTok yang belum diisi: ${kosong.join(', ')}.`));
   if (dup) ul.appendChild(node('li', '', `${dup} iklan TikTok tercatat dua kali (link & tanggal sama). Ditandai, tidak dihapus.`));
-  ['Shopee menolak browser otomatis, jadi data Shopee diisi manual oleh admin.',
-    'TikTok Creative Center tanpa login hanya menampilkan sedikit iklan, dan untuk keyword wallpaper/dinding saat dicek kosong.',
-    'TikTok Ad Library terutama berisi iklan Eropa. Karena itu laporan ini bertumpu pada data yang diisi admin.'].forEach((x) => ul.appendChild(node('li', '', x)));
+  ['Data diambil dari halaman pencarian Shopee & TikTok pada hari pengambilan (otomatis dengan akun riset, atau diisi admin). Angka terjual dan harga bisa berubah setelahnya.',
+    'Produk/iklan yang tidak muncul di halaman pencarian tidak ikut terhitung.'].forEach((x) => ul.appendChild(node('li', '', x)));
   box.appendChild(ul);
 }
 
