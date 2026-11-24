@@ -1366,3 +1366,30 @@ body.mode-dok header.top .actions > :not(#btnTim):not(#btnTema) { display: none 
 .kp-detail { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; display: flex; flex-direction: column; gap: 10px; }
 .kp-detail > summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--accent-btn); padding: 8px 0; min-height: 36px; }
 .kp-detail[open] { display: flex; flex-direction: column; gap: 10px; }
+
+/* ---------- Rapat Rabu ---------- */
+body[data-view="rapat"] .rapat { display: flex; }
+body:not([data-view="rapat"]) .rapat { display: none; }
+body[data-view="rapat"] .grid, body[data-view="rapat"] .office, body[data-view="rapat"] .office-bar,
+body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-view="rapat"] #filtersJenis, body[data-view="rapat"] #filters { display: none; }
+.rp-bagian { display: flex; flex-direction: column; gap: 8px; }
+.rp-sub { margin: 8px 0 0; font-size: 13px; }
+.rp-tabel { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.rp-tabel table { width: 100%; }
+.rp-claude { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; background: var(--panel); font-size: 13.5px; line-height: 1.55; }
+.rp-claude h4 { margin: 10px 0 4px; font-size: 13.5px; }
+.rp-claude h4:first-child { margin-top: 0; }
+.rp-claude p { margin: 4px 0; }
+.rp-claude ul { margin: 2px 0 6px; padding-left: 20px; }
+.rp-form { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.rp-form textarea { font: inherit; font-size: 13px; resize: vertical; }
+.rp-peserta { border: 1px solid var(--line); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 8px 12px; font-size: 13px; }
+.rp-tugas { display: flex; flex-direction: column; gap: 6px; }
+.rp-baris { display: grid; grid-template-columns: minmax(160px, 2fr) minmax(140px, 2fr) minmax(110px, 1fr) 140px auto auto; gap: 6px; align-items: center; }
+.rp-terkirim { font-size: 11.5px; font-weight: 700; color: #0d8a6b; border: 1px solid rgba(16,163,127,.4); border-radius: 5px; padding: 1px 7px; }
+@media (max-width: 760px) { .rp-baris { grid-template-columns: 1fr 1fr; } }
+.rapat .kp-kpi { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); }
+.rapat .kp-kpi b { font-size: 18px; white-space: nowrap; }
+.rp-tabel th, .rp-tabel td { padding: 6px 10px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--line); }
+.rp-tabel tr:last-child td { border-bottom: 0; }
+.rp-tabel th { color: var(--muted); font-weight: 600; font-size: 12px; }

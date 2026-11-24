@@ -133,6 +133,8 @@ function pwKumpul() {
   if (typeof kpInfoSaya === 'function') kpInfoSaya().forEach((i) => items.push({ ...i, go: () => pwBuka('kompetitor', i.claude ? 'claude' : 'laporan') }));
   // 6. Masalah data Gudang/Keuangan (retur tanpa batch, kekurangan stok, dll.) untuk yang memegang modulnya
   if (typeof mdMasalahSaya === 'function') mdMasalahSaya().forEach((i) => items.push(i));
+  // 7. Tugas dari rapat Rabu / Dasbor CEO yang tenggatnya dekat atau lewat
+  if (typeof rpTugasSaya === 'function') rpTugasSaya().forEach((i) => items.push(i));
   const urut = { telat: 0, sekarang: 1, hariini: 2 };
   return items.sort((a, b) => urut[a.lvl] - urut[b.lvl]);
 }

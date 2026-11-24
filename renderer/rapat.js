@@ -1,0 +1,310 @@
+/* ---------- Rapat Rabu (Owner/Ketua) ----------
+   1. Bahan rapat: angka 7 hari terakhir dibanding minggu sebelumnya (oa_rapat_angka), tindak lanjut rapat lalu,
+      tugas terlambat, keputusan CEO minggu ini, dan catatan Claude (disusun agent terjadwal Rabu pagi).
+   2. Notulen: peserta, agenda, ringkasan pembahasan, keputusan & tugas (PIC + tenggat).
+      "Finalkan & kirim tugas" membuat tugas di ceo_tugas (Tugas Saya di web, pengingat Jumat) dan
+      memberi tahu PIC lewat catatan Olelaa Akun.
+   3. Cetak / simpan PDF lewat jendela cetak Windows (pilih "Microsoft Print to PDF").
+   Staf melihat tugas rapat miliknya di daftar pekerjaan (rpTugasSaya, dipanggil dari peringatan.js). */
+const RP = { tanggal: null, daftar: [], angka: null, rapat: null, muat: false, err: '', tugasSaya: [], tugasAt: 0 };
+const RP_AGENDA = [
+  '1. Review angka minggu lalu: penjualan, laba, iklan',
+  '2. Tindak lanjut tugas rapat sebelumnya',
+  '3. Stok & gudang: stok kritis, retur, kekurangan',
+  '4. Marketing & konten: kompetitor, konten minggu ini',
+  '5. Keputusan & pembagian tugas minggu ini'
+].join('\n');
+
+const rpBox = () => $('#rapat');
+const rpRp = (v) => (v == null ? '-' : 'Rp' + Math.round(Number(v)).toLocaleString('id-ID'));
+const rpTglPanjang = (t) => new Date(t + 'T12:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const rpTglPendek = (t) => (t ? new Date(t + 'T12:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-');
+function rpRabuIni() {
+  const d = new Date(Date.now() + 7 * 3600e3);           // tanggal WIB
+  const hari = d.getUTCDay();                             // 0 Minggu .. 6 Sabtu
+  d.setUTCDate(d.getUTCDate() - ((hari + 6) % 7) + 2);    // Senin minggu ini + 2
+  return d.toISOString().slice(0, 10);
+}
+function rpPersen(ini, lalu) {
+  if (!lalu || ini == null) return '';
+  const p = Math.round(((ini - lalu) / Math.abs(lalu)) * 100);
+  return `${p > 0 ? '+' : ''}${p}% vs minggu lalu`;
+}
+
+function rpAkses() {
+  const btn = $('#viewRapat');
+  const boleh = Team.connected && Team.isManager;
+  if (btn) btn.hidden = !boleh;
+  if (!boleh && document.body.dataset.view === 'rapat') applyView('harian');
+  if (boleh && document.body.dataset.view === 'rapat') rpLoad();
+}
+
+async function rpLoad(tanggal) {
+  if (!Team.connected || !Team.isManager) return;
+  RP.tanggal = tanggal || RP.tanggal || rpRabuIni();
+  RP.muat = true; RP.err = ''; rpRender();
+  const [d, a, r] = await Promise.all([
+    Team.from('oa_rapat').select('tanggal, status').order('tanggal', { ascending: false }).limit(26),
+    Team.rpc('oa_rapat_angka', { _tanggal: RP.tanggal }),
+    Team.from('oa_rapat').select('*').eq('tanggal', RP.tanggal).maybeSingle()
+  ]);
+  RP.muat = false;
+  if (d.error || a.error || r.error) {
+    const e = d.error || a.error || r.error;
+    RP.err = /oa_rapat|does not exist|schema cache/i.test(e.message || '') ? 'Tabel rapat belum ada di Supabase (rapat-rabu.sql).' : Team.friendly(e);
+  }
+  const ada = new Set((d.data || []).map((x) => x.tanggal));
+  RP.daftar = [...new Set([rpRabuIni(), RP.tanggal, ...ada])].sort().reverse();
+  RP.status = Object.fromEntries((d.data || []).map((x) => [x.tanggal, x.status]));
+  RP.angka = a.data || null;
+  RP.rapat = r.data || null;
+  rpRender();
+}
+
+function rpToast(m, ok) {
+  const box = rpBox(); if (!box) return;
+  let t = box.querySelector('.pj-toast');
+  if (!t) { t = node('p', 'pj-toast'); t.setAttribute('role', 'status'); box.prepend(t); }
+  t.className = 'pj-toast ' + (ok ? 'ok' : 'form-err'); t.textContent = m;
+  clearTimeout(rpToast.t); rpToast.t = setTimeout(() => t.remove(), 6000);
+}
+
+function rpTabel(kolom, rows, isi) {
+  const wrap = node('div', 'rp-tabel'), t = node('table', 'kp-tbl');
+  const hr = node('tr'); kolom.forEach((k) => hr.appendChild(node('th', '', k))); t.appendChild(node('thead')).appendChild(hr);
+  const tb = node('tbody');
+  rows.forEach((r) => { const tr = node('tr'); isi(r).forEach((v) => { const td = node('td'); if (v instanceof Node) td.appendChild(v); else td.textContent = v ?? '-'; tr.appendChild(td); }); tb.appendChild(tr); });
+  t.appendChild(tb); wrap.appendChild(t); return wrap;
+}
+
+// teks Claude: "## judul", "- poin", "**tebal**" -> elemen aman (tanpa innerHTML dari data)
+function rpTeks(teks) {
+  const box = node('div', 'rp-claude');
+  let ul = null;
+  String(teks || '').split(/\r?\n/).forEach((baris) => {
+    const b = baris.trim();
+    if (!b) { ul = null; return; }
+    const h = /^#{1,4}\s+(.*)$/.exec(b);
+    if (h) { ul = null; box.appendChild(node('h4', '', h[1])); return; }
+    const li = /^([-*•]|\d+[.)])\s+(.*)$/.exec(b);
+    const isi = li ? li[2] : b;
+    const el = li ? node('li') : node('p');
+    isi.split(/(\*\*[^*]+\*\*)/).forEach((p) => { if (/^\*\*[^*]+\*\*$/.test(p)) el.appendChild(node('b', '', p.slice(2, -2))); else if (p) el.appendChild(document.createTextNode(p)); });
+    if (li) { if (!ul) ul = box.appendChild(node('ul')); ul.appendChild(el); } else { ul = null; box.appendChild(el); }
+  });
+  return box;
+}
+
+function rpBahan(box) {
+  const a = RP.angka;
+  if (!a) return;
+  const per = a.periode || {};
+  const sec = node('section', 'rp-bagian');
+  sec.appendChild(node('h3', 'kp-h', `1. Bahan rapat: ${rpTglPendek(per.dari)} – ${rpTglPendek(per.sampai)}`));
+  const pj = a.penjualan || [];
+  const jum = (k) => pj.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  const omzet = jum('omzet'), laba = jum('laba'), omzetL = jum('omzet_lalu'), labaL = jum('laba_lalu'), trx = jum('trx');
+  const ik = a.iklan || {};
+  const kpi = node('div', 'kp-kpi');
+  [['Omzet', rpRp(omzet), rpPersen(omzet, omzetL)], ['Laba kotor', rpRp(laba), rpPersen(laba, labaL)],
+    ['Margin', omzet ? Math.round((laba / omzet) * 100) + '%' : '-', omzetL ? `minggu lalu ${Math.round((labaL / omzetL) * 100)}%` : ''],
+    ['Transaksi', trx.toLocaleString('id-ID'), ''], ['Biaya iklan', rpRp(ik.biaya), rpPersen(ik.biaya, ik.biaya_lalu)],
+    ['Laba setelah iklan', rpRp(laba - (Number(ik.biaya) || 0)), ''],
+    ['Transaksi laba tipis', String(a.tipis ?? 0), 'laba di bawah 10% omzet'],
+    ['Retur minggu ini', String(a.retur?.minggu_ini ?? 0), `${a.retur?.belum_diproses ?? 0} belum diproses di Keuangan`],
+    ['Stok kritis', String(a.stok?.kritis ?? 0), `${a.stok?.kekurangan ?? 0} kekurangan stok terbuka`],
+    ['Saldo kas terakhir', rpRp(a.kas), '']]
+    .forEach(([k, v, ket]) => { const d = node('div'); d.appendChild(node('small', '', k)); d.appendChild(node('b', '', v)); if (ket) d.appendChild(node('small', '', ket)); kpi.appendChild(d); });
+  sec.appendChild(kpi);
+
+  if (pj.length) {
+    sec.appendChild(node('h4', 'rp-sub', 'Penjualan per platform'));
+    sec.appendChild(rpTabel(['Platform', 'Omzet', 'Laba kotor', 'Transaksi', 'Omzet minggu lalu', 'Perubahan'], pj, (x) =>
+      [x.platform, rpRp(x.omzet), rpRp(x.laba), String(x.trx ?? 0), rpRp(x.omzet_lalu), rpPersen(x.omzet, x.omzet_lalu) || '-']));
+  }
+  if ((a.produk_top || []).length) {
+    sec.appendChild(node('h4', 'rp-sub', '5 produk omzet terbesar'));
+    sec.appendChild(rpTabel(['Produk', 'Qty', 'Omzet', 'Laba kotor'], a.produk_top, (x) => [x.produk, String(x.qty ?? 0), rpRp(x.omzet), rpRp(x.laba)]));
+  }
+  sec.appendChild(node('h4', 'rp-sub', 'Tindak lanjut tugas rapat sebelumnya'));
+  if ((a.tindak_lanjut || []).length) sec.appendChild(rpTabel(['Tugas', 'PIC', 'Tenggat', 'Status', 'Catatan PIC'], a.tindak_lanjut, (x) =>
+    [x.judul, x.pic || '-', rpTglPendek(x.deadline), x.status, x.catatan || '-']));
+  else sec.appendChild(node('p', 'team-sum', 'Belum ada tugas dari rapat sebelumnya.'));
+  if ((a.terlambat || []).length) {
+    sec.appendChild(node('h4', 'rp-sub', `Tugas lewat tenggat (${a.terlambat.length})`));
+    sec.appendChild(rpTabel(['Tugas', 'PIC', 'Tenggat', 'Status'], a.terlambat, (x) => [x.judul, x.pic || '-', rpTglPendek(x.deadline), x.status]));
+  }
+  if ((a.keputusan_ceo || []).length) {
+    sec.appendChild(node('h4', 'rp-sub', 'Usulan keputusan minggu ini (Dasbor CEO)'));
+    sec.appendChild(rpTabel(['Keputusan', 'PIC', 'Perkiraan dampak/minggu', 'Status'], a.keputusan_ceo, (x) => [x.judul, x.pic || '-', rpRp(x.dampak_rp), x.persetujuan || 'menunggu']));
+  }
+  sec.appendChild(node('h4', 'rp-sub', 'Catatan Claude untuk rapat'));
+  if (RP.rapat?.bahan_claude) sec.appendChild(rpTeks(RP.rapat.bahan_claude));
+  else sec.appendChild(node('p', 'team-sum', 'Belum ada. Disusun otomatis tiap Rabu pagi sebelum rapat.'));
+  box.appendChild(sec);
+}
+
+function rpNotulen(box) {
+  const r = RP.rapat || {};
+  const final = r.status === 'final';
+  const f = node('form', 'hj-form kp-form rp-form'); f.noValidate = true;
+  f.appendChild(node('h3', 'kp-h', '2. Notulen rapat' + (final ? ' (sudah final)' : '')));
+  const fld = (label, el) => { const l = node('label', 'kp-f'); l.appendChild(node('span', '', label)); l.appendChild(el); f.appendChild(l); return el; };
+  const judul = fld('Judul rapat', node('input')); judul.name = 'judul'; judul.maxLength = 120; judul.value = r.judul || 'Rapat mingguan';
+
+  const pes = node('fieldset', 'rp-peserta'); pes.appendChild(node('legend', '', 'Peserta hadir'));
+  const sudah = new Set(r.peserta || []);
+  [...Team.staff.values()].filter((s) => s.nama).sort((x, y) => x.nama.localeCompare(y.nama)).forEach((s) => {
+    const l = node('label', 'label inline'); const i = node('input'); i.type = 'checkbox'; i.name = 'peserta'; i.value = s.nama; i.checked = sudah.has(s.nama);
+    l.append(i, s.nama); pes.appendChild(l);
+  });
+  f.appendChild(pes);
+  const agenda = fld('Agenda', node('textarea')); agenda.name = 'agenda'; agenda.rows = 5; agenda.maxLength = 4000; agenda.value = r.agenda || RP_AGENDA;
+  const ring = fld('Ringkasan pembahasan (poin-poin yang dibahas & alasannya)', node('textarea')); ring.name = 'ringkasan'; ring.rows = 8; ring.maxLength = 12000; ring.value = r.ringkasan || '';
+  ring.placeholder = 'mis.\n- Omzet turun 12% karena stok wallfoam 3D kosong 3 hari.\n- Iklan TikTok Bintang ROAS di bawah 3, disepakati dikurangi.';
+
+  f.appendChild(node('b', 'rp-sub', 'Keputusan & tugas'));
+  f.appendChild(node('p', 'team-sum', 'Satu baris = satu tugas dengan satu PIC dan tenggat. Saat difinalkan, tugas masuk ke Tugas Saya PIC dan PIC diberi tahu.'));
+  const daftar = node('div', 'rp-tugas'); f.appendChild(daftar);
+  const staf = [...Team.staff.values()].filter((s) => s.nama).sort((x, y) => x.nama.localeCompare(y.nama));
+  const baris = (t = {}) => {
+    const row = node('div', 'rp-baris'); row.dataset.tugasId = t.tugas_id || '';
+    const j = node('input'); j.placeholder = 'Keputusan / tugas'; j.value = t.judul || ''; j.maxLength = 200; j.setAttribute('aria-label', 'Tugas');
+    const rc = node('input'); rc.placeholder = 'Rincian / ukuran berhasil (opsional)'; rc.value = t.rincian || ''; rc.maxLength = 1000; rc.setAttribute('aria-label', 'Rincian');
+    const pic = node('select'); pic.setAttribute('aria-label', 'PIC'); pic.appendChild(new Option('PIC…', ''));
+    staf.forEach((s) => pic.appendChild(new Option(s.nama, s.user_id))); pic.value = t.staff_id || '';
+    const dl = node('input'); dl.type = 'date'; dl.value = t.deadline || ''; dl.setAttribute('aria-label', 'Tenggat');
+    const hapus = node('button', 'ghost sm', 'Hapus'); hapus.type = 'button';
+    if (t.tugas_id) { pic.disabled = true; hapus.disabled = true; hapus.title = 'Sudah jadi tugas PIC; ubah statusnya di Tugas Saya'; }
+    hapus.onclick = () => row.remove();
+    row.append(j, rc, pic, dl, hapus);
+    if (t.tugas_id) row.appendChild(node('span', 'rp-terkirim', 'terkirim'));
+    daftar.appendChild(row);
+  };
+  (r.tugas && r.tugas.length ? r.tugas : [{}, {}, {}]).forEach(baris);
+  const tambah = node('button', 'ghost sm', '+ Tambah baris'); tambah.type = 'button'; tambah.onclick = () => baris();
+  f.appendChild(tambah);
+  const cat = fld('Catatan lain (opsional)', node('textarea')); cat.name = 'catatan'; cat.rows = 2; cat.maxLength = 4000; cat.value = r.catatan || '';
+
+  const aksi = node('div', 'kp-aksi');
+  const draf = node('button', 'ghost sm', 'Simpan draf'); draf.type = 'button';
+  const fin = node('button', 'primary sm', final ? 'Simpan & kirim tugas baru' : 'Finalkan & kirim tugas'); fin.type = 'button';
+  aksi.append(draf, fin); f.appendChild(aksi);
+
+  const kumpul = () => ({
+    _tanggal: RP.tanggal, _judul: judul.value.trim(), _agenda: agenda.value, _ringkasan: ring.value, _catatan: cat.value,
+    _peserta: [...f.querySelectorAll('input[name=peserta]:checked')].map((i) => i.value),
+    _tugas: [...daftar.querySelectorAll('.rp-baris')].map((row) => {
+      const [j, rc, pic, dl] = row.querySelectorAll('input, select');
+      return { judul: j.value.trim(), rincian: rc.value.trim(), staff_id: pic.value, deadline: dl.value, tugas_id: row.dataset.tugasId };
+    }).filter((t) => t.judul)
+  });
+  const simpan = async (jadiFinal) => {
+    const isi = kumpul();
+    if (jadiFinal) {
+      const tanpa = isi._tugas.filter((t) => !t.tugas_id && !t.staff_id);
+      if (tanpa.length) return rpToast(`${tanpa.length} tugas belum ada PIC-nya. Pilih PIC dulu.`);
+      if (!isi._ringkasan.trim()) return rpToast('Isi ringkasan pembahasan dulu sebelum difinalkan.');
+    }
+    draf.disabled = fin.disabled = true;
+    const { data, error } = await Team.rpc('oa_rapat_simpan', { ...isi, _final: jadiFinal });
+    draf.disabled = fin.disabled = false;
+    if (error) return rpToast(Team.friendly(error));
+    await rpLoad(RP.tanggal);
+    rpToast(jadiFinal ? `Notulen final. ${data?.tugas_dibuat || 0} tugas baru dikirim ke PIC.` : 'Draf notulen tersimpan.', true);
+  };
+  draf.onclick = () => simpan(false);
+  fin.onclick = () => simpan(true);
+  box.appendChild(f);
+}
+
+function rpRender() {
+  const box = rpBox(); if (!box) return;
+  box.innerHTML = '';
+  if (!Team.connected || !Team.isManager) { box.appendChild(node('div', 'empty')).innerHTML = '<b>Khusus Owner / Ketua</b>Notulen rapat dan bahan rapat.'; return; }
+  const head = node('div', 'hj-head'), ht = node('div');
+  ht.appendChild(node('h2', '', 'Rapat Rabu'));
+  ht.appendChild(node('p', 'team-sum', RP.tanggal ? rpTglPanjang(RP.tanggal) + (RP.rapat?.status === 'final' ? ' · notulen final' : RP.rapat ? ' · draf' : ' · belum ada notulen') : ''));
+  head.appendChild(ht);
+  const kanan = node('div', 'kp-aksi');
+  const sel = node('select'); sel.setAttribute('aria-label', 'Pilih tanggal rapat');
+  RP.daftar.forEach((t) => sel.appendChild(new Option(rpTglPendek(t) + (t === rpRabuIni() ? ' (minggu ini)' : '') + (RP.status?.[t] === 'final' ? ' · final' : ''), t)));
+  sel.value = RP.tanggal; sel.onchange = () => rpLoad(sel.value);
+  const cetak = node('button', 'ghost sm', 'Cetak / PDF'); cetak.type = 'button'; cetak.disabled = !RP.angka; cetak.onclick = rpCetak;
+  kanan.append(sel, cetak); head.appendChild(kanan); box.appendChild(head);
+  if (RP.muat) { box.appendChild(node('p', 'team-sum', 'Memuat bahan rapat…')); return; }
+  if (RP.err) { box.appendChild(node('p', 'form-err', RP.err)); return; }
+  rpBahan(box);
+  rpNotulen(box);
+}
+
+/* ---------- Cetak: dokumen notulen rapi (A4) lewat iframe tersembunyi ---------- */
+function rpCetak() {
+  const a = RP.angka || {}, r = RP.rapat || {};
+  const e = (t) => esc(t ?? '');
+  const pj = a.penjualan || [];
+  const jum = (k) => pj.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  const omzet = jum('omzet'), laba = jum('laba'), ik = a.iklan || {};
+  const nama = (id) => Team.staff.get(id)?.nama || '-';
+  const tabel = (kol, rows) => rows.length ? `<table><thead><tr>${kol.map((k) => `<th>${e(k)}</th>`).join('')}</tr></thead><tbody>${rows.map((rw) => `<tr>${rw.map((v) => `<td>${e(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="muted">-</p>';
+  const paragraf = (t) => String(t || '-').split(/\r?\n/).map((b) => `<p>${e(b) || '&nbsp;'}</p>`).join('');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Notulen ${e(rpTglPanjang(RP.tanggal))}</title><style>
+    @page { size: A4; margin: 16mm 14mm; }
+    body { font: 11pt/1.45 "Segoe UI", Arial, sans-serif; color: #111; }
+    h1 { font-size: 17pt; margin: 0; } h2 { font-size: 12.5pt; margin: 18px 0 6px; border-bottom: 1.5px solid #132e56; padding-bottom: 3px; color: #132e56; }
+    .meta { margin: 4px 0 0; color: #444; } .muted { color: #666; }
+    table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; font-size: 10pt; } th, td { border: 1px solid #bbb; padding: 4px 6px; text-align: left; vertical-align: top; }
+    th { background: #eef1f6; } p { margin: 2px 0; } .kpi { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .kpi div { border: 1px solid #ccc; border-radius: 4px; padding: 5px 7px; } .kpi small { display: block; color: #555; font-size: 8.5pt; } .kpi b { font-size: 11.5pt; }
+    .ttd { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 36px; text-align: center; } .ttd p:last-child { margin-top: 56px; border-top: 1px solid #111; padding-top: 3px; }
+  </style></head><body>
+    <h1>${e(r.judul || 'Rapat mingguan')} · Olelaa</h1>
+    <p class="meta">PT Pusat Interior Indonesia · ${e(rpTglPanjang(RP.tanggal))} · Status: ${r.status === 'final' ? 'Final' : 'Draf'}</p>
+    <p class="meta">Peserta: ${e((r.peserta || []).join(', ') || '-')}</p>
+    <h2>Agenda</h2>${paragraf(r.agenda || RP_AGENDA)}
+    <h2>Angka ${e(rpTglPendek(a.periode?.dari))} – ${e(rpTglPendek(a.periode?.sampai))}</h2>
+    <div class="kpi">${[['Omzet', rpRp(omzet), rpPersen(omzet, jum('omzet_lalu'))], ['Laba kotor', rpRp(laba), rpPersen(laba, jum('laba_lalu'))],
+      ['Biaya iklan', rpRp(ik.biaya), rpPersen(ik.biaya, ik.biaya_lalu)], ['Laba setelah iklan', rpRp(laba - (Number(ik.biaya) || 0)), ''],
+      ['Transaksi', jum('trx').toLocaleString('id-ID'), ''], ['Retur minggu ini', String(a.retur?.minggu_ini ?? 0), `${a.retur?.belum_diproses ?? 0} belum diproses`],
+      ['Stok kritis', String(a.stok?.kritis ?? 0), ''], ['Saldo kas', rpRp(a.kas), '']]
+      .map(([k, v, s]) => `<div><small>${e(k)}</small><b>${e(v)}</b>${s ? `<small>${e(s)}</small>` : ''}</div>`).join('')}</div>
+    ${tabel(['Platform', 'Omzet', 'Laba kotor', 'Transaksi', 'Perubahan omzet'], pj.map((x) => [x.platform, rpRp(x.omzet), rpRp(x.laba), String(x.trx ?? 0), rpPersen(x.omzet, x.omzet_lalu) || '-']))}
+    <h2>Tindak lanjut rapat sebelumnya</h2>${tabel(['Tugas', 'PIC', 'Tenggat', 'Status'], (a.tindak_lanjut || []).map((x) => [x.judul, x.pic || '-', rpTglPendek(x.deadline), x.status]))}
+    <h2>Ringkasan pembahasan</h2>${paragraf(r.ringkasan)}
+    <h2>Keputusan & tugas</h2>${tabel(['No', 'Keputusan / tugas', 'Rincian', 'PIC', 'Tenggat'], (r.tugas || []).map((t, i) => [String(i + 1), t.judul, t.rincian || '-', nama(t.staff_id), rpTglPendek(t.deadline)]))}
+    ${r.catatan ? `<h2>Catatan lain</h2>${paragraf(r.catatan)}` : ''}
+    <div class="ttd"><div><p>Notulis,</p><p>&nbsp;</p></div><div><p>Disetujui,</p><p>Owner</p></div></div>
+  </body></html>`;
+  const fr = document.createElement('iframe');
+  fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
+  document.body.appendChild(fr);
+  fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } finally { setTimeout(() => fr.remove(), 60000); } };
+  fr.srcdoc = html;
+}
+
+/* ---------- Tugas rapat/CEO milik saya -> daftar pekerjaan (peringatan.js) ---------- */
+async function rpTugasLoad() {
+  if (!Team.connected || !Team.uid) return;
+  const { data, error } = await Team.from('ceo_tugas').select('id, judul, deadline, status, rapat_id').eq('staff_id', Team.uid).neq('status', 'selesai').limit(50);
+  if (error) return;
+  RP.tugasSaya = data || []; RP.tugasAt = Date.now();
+  if (typeof pwPaint === 'function') pwPaint();
+}
+function rpTugasSaya() {
+  const hari = pjTgl(new Date());
+  return RP.tugasSaya
+    .filter((t) => !t.deadline || t.deadline <= pjTambahHari(hari, 2))
+    .map((t) => ({
+      id: 'rt:' + t.id + ':' + t.status + ':' + (t.deadline < hari ? 'telat' : ''),
+      lvl: t.deadline && t.deadline < hari ? 'telat' : t.deadline === hari ? 'sekarang' : 'hariini',
+      jenis: t.rapat_id ? 'Tugas rapat' : 'Tugas Owner',
+      judul: t.judul,
+      ket: (t.deadline ? `Tenggat ${rpTglPendek(t.deadline)}` : 'Tanpa tenggat') + ` · status ${t.status}. Ubah status di Tugas Saya.`,
+      go: () => mdBuka('gudang', '/tugas-saya')
+    }));
+}
+setTimeout(rpTugasLoad, 20000);
+setInterval(rpTugasLoad, 5 * 60 * 1000);
+window.addEventListener('focus', () => { if (Date.now() - RP.tugasAt > 120000) rpTugasLoad(); });
+
+$('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('[data-v="rapat"]')) rpLoad(); });
