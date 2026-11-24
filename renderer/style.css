@@ -1393,3 +1393,8 @@ body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-v
 .rp-tabel th, .rp-tabel td { padding: 6px 10px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--line); }
 .rp-tabel tr:last-child td { border-bottom: 0; }
 .rp-tabel th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.rp-banding .rp-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-banding th.rp-num small { color: var(--muted); font-weight: 400; }
+.rp-banding td.rp-num small.rp-delta { display: block; font-size: 11px; font-weight: 600; }
+.rp-delta.baik { color: #0d8a6b; }
+.rp-delta.buruk { color: #c2410c; }

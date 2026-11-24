@@ -43,11 +43,27 @@ async function rpLoad(tanggal) {
   if (!Team.connected || !Team.isManager) return;
   RP.tanggal = tanggal || RP.tanggal || rpRabuIni();
   RP.muat = true; RP.err = ''; rpRender();
-  const [d, a, r] = await Promise.all([
-    Team.from('oa_rapat').select('tanggal, status').order('tanggal', { ascending: false }).limit(26),
+  const t1 = pjTambahHari(RP.tanggal, -7), t2 = pjTambahHari(RP.tanggal, -14);
+  const [d, a, r, a1, a2] = await Promise.all([
+    Team.from('oa_rapat').select('id, tanggal, status').order('tanggal', { ascending: false }).limit(26),
     Team.rpc('oa_rapat_angka', { _tanggal: RP.tanggal }),
-    Team.from('oa_rapat').select('*').eq('tanggal', RP.tanggal).maybeSingle()
+    Team.from('oa_rapat').select('*').eq('tanggal', RP.tanggal).maybeSingle(),
+    Team.rpc('oa_rapat_angka', { _tanggal: t1 }),
+    Team.rpc('oa_rapat_angka', { _tanggal: t2 })
   ]);
+  // tugas per rapat (3 Rabu) untuk baris "keputusan rapat selesai"
+  const idRapat = Object.fromEntries((d.data || []).filter((x) => [RP.tanggal, t1, t2].includes(x.tanggal)).map((x) => [x.tanggal, x.id]));
+  RP.tugasRapat = {};
+  const ids = Object.values(idRapat);
+  if (ids.length) {
+    const tg = await Team.from('ceo_tugas').select('rapat_id, status').in('rapat_id', ids);
+    (tg.data || []).forEach((x) => { const k = RP.tugasRapat[x.rapat_id] || (RP.tugasRapat[x.rapat_id] = { n: 0, selesai: 0 }); k.n++; if (x.status === 'selesai') k.selesai++; });
+  }
+  RP.banding = [
+    { tanggal: RP.tanggal, a: a.data || null, rapat: idRapat[RP.tanggal] },
+    { tanggal: t1, a: a1.data || null, rapat: idRapat[t1] },
+    { tanggal: t2, a: a2.data || null, rapat: idRapat[t2] }
+  ];
   RP.muat = false;
   if (d.error || a.error || r.error) {
     const e = d.error || a.error || r.error;
@@ -116,6 +132,7 @@ function rpBahan(box) {
     ['Saldo kas terakhir', rpRp(a.kas), '']]
     .forEach(([k, v, ket]) => { const d = node('div'); d.appendChild(node('small', '', k)); d.appendChild(node('b', '', v)); if (ket) d.appendChild(node('small', '', ket)); kpi.appendChild(d); });
   sec.appendChild(kpi);
+  rpBanding(sec);
 
   if (pj.length) {
     sec.appendChild(node('h4', 'rp-sub', 'Penjualan per platform'));
@@ -142,6 +159,63 @@ function rpBahan(box) {
   if (RP.rapat?.bahan_claude) sec.appendChild(rpTeks(RP.rapat.bahan_claude));
   else sec.appendChild(node('p', 'team-sum', 'Belum ada. Disusun otomatis tiap Rabu pagi sebelum rapat.'));
   box.appendChild(sec);
+}
+
+// Perbandingan 3 Rabu: minggu ini, Rabu sebelumnya, dan sebelumnya lagi
+function rpRingkasAngka(a) {
+  if (!a) return null;
+  const pj = a.penjualan || [];
+  const j = (k) => pj.reduce((s, x) => s + (Number(x[k]) || 0), 0);
+  const omzet = j('omzet'), laba = j('laba'), ik = a.iklan || {}, biaya = Number(ik.biaya) || 0;
+  const plat = Object.fromEntries(pj.map((x) => [x.platform, Number(x.omzet) || 0]));
+  return { omzet, laba, margin: omzet ? (laba / omzet) * 100 : null, trx: j('trx'), biaya, setelah: laba - biaya,
+    roas: biaya ? (Number(ik.omzet_iklan) || 0) / biaya : null, retur: a.retur?.minggu_ini ?? null, tipis: a.tipis ?? null, plat };
+}
+function rpBanding(sec) {
+  const kol = (RP.banding || []).map((b) => ({ ...b, n: rpRingkasAngka(b.a) }));
+  if (kol.filter((k) => k.n).length < 2) return;
+  sec.appendChild(node('h4', 'rp-sub', 'Perbandingan 3 Rabu terakhir'));
+  sec.appendChild(node('p', 'team-sum', 'Tiap kolom = 7 hari sebelum Rabu itu (Rabu s.d. Selasa). Panah membandingkan dengan kolom di kanannya. Hijau = membaik, merah = memburuk.'));
+  const wrap = node('div', 'rp-tabel'), t = node('table', 'kp-tbl rp-banding');
+  const hr = node('tr'); hr.appendChild(node('th', '', 'Angka'));
+  kol.forEach((k, i) => { const th = node('th', 'rp-num'); th.appendChild(node('span', '', i === 0 ? 'Rabu ini' : i === 1 ? 'Rabu lalu' : '2 Rabu lalu')); th.appendChild(node('small', '', ` ${rpTglPendek(k.tanggal)}`)); hr.appendChild(th); });
+  t.appendChild(node('thead')).appendChild(hr);
+  const tb = node('tbody');
+  const fmt = { rp: rpRp, pct: (v) => (v == null ? '-' : Math.round(v) + '%'), x: (v) => (v == null ? '-' : v.toFixed(1).replace('.', ',') + 'x'), n: (v) => (v == null ? '-' : Number(v).toLocaleString('id-ID')) };
+  const baris = (label, ambil, f, naikBaik = true) => {
+    const tr = node('tr'); tr.appendChild(node('td', '', label));
+    kol.forEach((k, i) => {
+      const td = node('td', 'rp-num'); const v = k.n ? ambil(k.n) : null;
+      td.appendChild(document.createTextNode(k.n ? fmt[f](v) : '-'));
+      const lalu = kol[i + 1]?.n ? ambil(kol[i + 1].n) : null;
+      if (v != null && lalu != null && v !== lalu && !(f === 'pct' && Math.round(v) === Math.round(lalu)) && !(f === 'x' && v.toFixed(1) === lalu.toFixed(1))) {
+        const naik = v > lalu;
+        const beda = f === 'pct' ? `${naik ? '+' : ''}${Math.round(v - lalu)} poin`
+          : f === 'x' ? `${naik ? '+' : ''}${(v - lalu).toFixed(1).replace('.', ',')}`
+          : lalu ? `${naik ? '+' : ''}${Math.round(((v - lalu) / Math.abs(lalu)) * 100)}%` : '';
+        if (beda) { const s = node('small', 'rp-delta ' + (naik === naikBaik ? 'baik' : 'buruk'), `${naik ? '▲' : '▼'} ${beda}`); td.appendChild(s); }
+      }
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  };
+  baris('Omzet', (n) => n.omzet, 'rp');
+  baris('Laba kotor', (n) => n.laba, 'rp');
+  baris('Margin', (n) => n.margin, 'pct');
+  baris('Transaksi', (n) => n.trx, 'n');
+  baris('Biaya iklan', (n) => n.biaya, 'rp', false);
+  baris('ROAS iklan', (n) => n.roas, 'x');
+  baris('Laba setelah iklan', (n) => n.setelah, 'rp');
+  baris('Transaksi laba tipis', (n) => n.tipis, 'n', false);
+  baris('Retur', (n) => n.retur, 'n', false);
+  const plat = [...new Set(kol.flatMap((k) => Object.keys(k.n?.plat || {})))].sort();
+  plat.forEach((p) => baris(`Omzet ${p}`, (n) => n.plat[p] ?? 0, 'rp'));
+  // keputusan rapat yang sudah selesai dikerjakan
+  const tr = node('tr'); tr.appendChild(node('td', '', 'Tugas rapat selesai'));
+  kol.forEach((k) => { const x = RP.tugasRapat?.[k.rapat]; tr.appendChild(node('td', 'rp-num', !k.rapat ? 'belum ada notulen' : x ? `${x.selesai} dari ${x.n}` : 'tidak ada tugas')); });
+  tb.appendChild(tr);
+  t.appendChild(tb); wrap.appendChild(t); sec.appendChild(wrap);
+  sec.appendChild(node('p', 'team-sum', 'Stok kritis, kekurangan stok, dan saldo kas hanya ada angka hari ini, jadi tidak dibandingkan.'));
 }
 
 function rpNotulen(box) {
@@ -269,6 +343,12 @@ function rpCetak() {
       ['Stok kritis', String(a.stok?.kritis ?? 0), ''], ['Saldo kas', rpRp(a.kas), '']]
       .map(([k, v, s]) => `<div><small>${e(k)}</small><b>${e(v)}</b>${s ? `<small>${e(s)}</small>` : ''}</div>`).join('')}</div>
     ${tabel(['Platform', 'Omzet', 'Laba kotor', 'Transaksi', 'Perubahan omzet'], pj.map((x) => [x.platform, rpRp(x.omzet), rpRp(x.laba), String(x.trx ?? 0), rpPersen(x.omzet, x.omzet_lalu) || '-']))}
+    ${(() => { const k = (RP.banding || []).map((b) => ({ t: b.tanggal, n: rpRingkasAngka(b.a) })); if (k.filter((x) => x.n).length < 2) return '';
+      const r = (l, f) => [l, ...k.map((x) => (x.n ? f(x.n) : '-'))];
+      return `<h2>Perbandingan 3 Rabu</h2>` + tabel(['Angka', ...k.map((x, i) => (i === 0 ? 'Rabu ini ' : i === 1 ? 'Rabu lalu ' : '2 Rabu lalu ') + rpTglPendek(x.t))],
+        [r('Omzet', (n) => rpRp(n.omzet)), r('Laba kotor', (n) => rpRp(n.laba)), r('Margin', (n) => (n.margin == null ? '-' : Math.round(n.margin) + '%')),
+         r('Transaksi', (n) => String(n.trx)), r('Biaya iklan', (n) => rpRp(n.biaya)), r('ROAS', (n) => (n.roas == null ? '-' : n.roas.toFixed(1) + 'x')),
+         r('Laba setelah iklan', (n) => rpRp(n.setelah)), r('Retur', (n) => String(n.retur ?? '-'))]); })()}
     <h2>Tindak lanjut rapat sebelumnya</h2>${tabel(['Tugas', 'PIC', 'Tenggat', 'Status'], (a.tindak_lanjut || []).map((x) => [x.judul, x.pic || '-', rpTglPendek(x.deadline), x.status]))}
     <h2>Ringkasan pembahasan</h2>${paragraf(r.ringkasan)}
     <h2>Keputusan & tugas</h2>${tabel(['No', 'Keputusan / tugas', 'Rincian', 'PIC', 'Tenggat'], (r.tugas || []).map((t, i) => [String(i + 1), t.judul, t.rincian || '-', nama(t.staff_id), rpTglPendek(t.deadline)]))}
