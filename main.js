@@ -994,7 +994,7 @@ ipcMain.handle('link:open', (e, url) => {
 });
 // OlelaaKeuangan / OlelaaGudang (Lovable) dibuka di jendela Olelaa Akun sendiri; login tersimpan per aplikasi
 const webWins = new Map(), webSesi = new Set();
-const WEB_JUDUL = { keuangan: 'OlelaaKeuangan', gudang: 'OlelaaGudang', drive: 'Google Drive' };
+const WEB_JUDUL = { keuangan: 'OlelaaKeuangan', gudang: 'OlelaaGudang', drive: 'Google Drive', marketing: 'OlelaaMarketing' };
 const googleHost = (h) => /(^|\.)(google\.com|googleusercontent\.com|gstatic\.com)$/.test(h);
 function bukaWeb(jenis, url, pindah = false) {
   let u; try { u = new URL(url); } catch { return false; }
@@ -1059,7 +1059,7 @@ function bukaWeb(jenis, url, pindah = false) {
 }
 ipcMain.handle('keu:open', (e, url) => bukaWeb('keuangan', url));
 ipcMain.handle('app:versi', () => app.getVersion());
-ipcMain.handle('web:open', (e, jenis, url, pindah) => bukaWeb(jenis === 'gudang' ? 'gudang' : 'keuangan', url, pindah === true));
+ipcMain.handle('web:open', (e, jenis, url, pindah) => bukaWeb(['gudang', 'marketing'].includes(jenis) ? jenis : 'keuangan', url, pindah === true));
 // Cetak lewat aplikasi PDF Windows: PDF disimpan sementara lalu dibuka di aplikasi PDF bawaan (sama seperti unduh lalu cetak)
 ipcMain.handle('dok:buka-pdf', async (e, data, nama) => {
   if (!dokWin || e.sender !== dokWin.webContents) return 'ditolak';

@@ -43,6 +43,13 @@ function paintTimButton() {
   }
   $('#btnKeu').hidden = !(Team.connected && Team.canKeuangan);
   $('#btnGudang').hidden = !(Team.connected && Team.canGudang);
+  // Marketing: izin modul dari Master Data web (Owner/Admin selalu boleh)
+  $('#btnMarketing').hidden = true;
+  if (Team.connected && Team.uid) {
+    if (Team.isManager) $('#btnMarketing').hidden = false;
+    else Team.rpc('has_module', { _user_id: Team.uid, _module: 'marketing' })
+      .then(({ data }) => { $('#btnMarketing').hidden = !(data === true && Team.connected); }).catch(() => {});
+  }
   if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }
 

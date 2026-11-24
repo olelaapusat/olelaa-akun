@@ -651,6 +651,12 @@ async function bukaWebTombol(jenis) {
   b.onclick = () => bukaWebTombol(j);
   b.oncontextmenu = (e) => { e.preventDefault(); if (Team.isOwner || !Team.connected) keuDialog(j); };
 });
+// Marketing = aplikasi web yang sama dengan Gudang (satu sistem), langsung ke halaman /marketing
+$('#btnMarketing').onclick = async () => {
+  let asal = WEB_ASAL;
+  try { const u = await webUrl('gudang'); if (u) asal = new URL(u).origin; } catch {}
+  window.api.openWeb('marketing', await masukOtomatis(asal + '/marketing'), true);
+};
 $('#keuBatal').onclick = () => $('#dlgKeu').close();
 $('#formKeu').onsubmit = async (e) => {
   e.preventDefault();
