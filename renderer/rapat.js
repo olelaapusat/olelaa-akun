@@ -43,13 +43,14 @@ async function rpLoad(tanggal) {
   if (!Team.connected || !Team.isManager) return;
   RP.tanggal = tanggal || RP.tanggal || rpRabuIni();
   RP.muat = true; RP.err = ''; rpRender();
-  const t1 = pjTambahHari(RP.tanggal, -7), t2 = pjTambahHari(RP.tanggal, -14);
-  const [d, a, r, a1, a2] = await Promise.all([
+  // 6 Rabu: minggu ini + 5 sebelumnya (untuk tren & rata-rata 4 minggu)
+  const tgl = Array.from({ length: 6 }, (_, i) => pjTambahHari(RP.tanggal, -7 * i));
+  const [t1, t2] = [tgl[1], tgl[2]];
+  const [d, a, r, ...lalu] = await Promise.all([
     Team.from('oa_rapat').select('id, tanggal, status').order('tanggal', { ascending: false }).limit(26),
     Team.rpc('oa_rapat_angka', { _tanggal: RP.tanggal }),
     Team.from('oa_rapat').select('*').eq('tanggal', RP.tanggal).maybeSingle(),
-    Team.rpc('oa_rapat_angka', { _tanggal: t1 }),
-    Team.rpc('oa_rapat_angka', { _tanggal: t2 })
+    ...tgl.slice(1).map((t) => Team.rpc('oa_rapat_angka', { _tanggal: t }))
   ]);
   // tugas per rapat (3 Rabu) untuk baris "keputusan rapat selesai"
   const idRapat = Object.fromEntries((d.data || []).filter((x) => [RP.tanggal, t1, t2].includes(x.tanggal)).map((x) => [x.tanggal, x.id]));
@@ -59,11 +60,7 @@ async function rpLoad(tanggal) {
     const tg = await Team.from('ceo_tugas').select('rapat_id, status').in('rapat_id', ids);
     (tg.data || []).forEach((x) => { const k = RP.tugasRapat[x.rapat_id] || (RP.tugasRapat[x.rapat_id] = { n: 0, selesai: 0 }); k.n++; if (x.status === 'selesai') k.selesai++; });
   }
-  RP.banding = [
-    { tanggal: RP.tanggal, a: a.data || null, rapat: idRapat[RP.tanggal] },
-    { tanggal: t1, a: a1.data || null, rapat: idRapat[t1] },
-    { tanggal: t2, a: a2.data || null, rapat: idRapat[t2] }
-  ];
+  RP.banding = tgl.map((t, i) => ({ tanggal: t, a: (i === 0 ? a : lalu[i - 1])?.data || null, rapat: idRapat[t] }));
   RP.muat = false;
   if (d.error || a.error || r.error) {
     const e = d.error || a.error || r.error;
@@ -173,50 +170,161 @@ function rpRingkasAngka(a) {
   return { omzet, laba, margin: omzet ? (laba / omzet) * 100 : null, trx: j('trx'), biaya, setelah: laba - biaya,
     roas: biaya ? (Number(ik.omzet_iklan) || 0) / biaya : null, retur: a.retur?.minggu_ini ?? null, tipis: a.tipis ?? null, plat };
 }
+// Analisa perbandingan: temuan otomatis, tabel 3 Rabu + rata-rata 4 minggu + tren 6 minggu, dan sumber perubahan omzet.
+const RP_FMT = {
+  rp: rpRp,
+  pct: (v) => (v == null ? '-' : Math.round(v) + '%'),
+  x: (v) => (v == null ? '-' : v.toFixed(1).replace('.', ',') + 'x'),
+  n: (v) => (v == null ? '-' : Math.round(Number(v)).toLocaleString('id-ID'))
+};
+const RP_METRIK = [
+  ['Omzet', (n) => n.omzet, 'rp', true],
+  ['Laba kotor', (n) => n.laba, 'rp', true],
+  ['Margin', (n) => n.margin, 'pct', true],
+  ['Transaksi', (n) => n.trx, 'n', true],
+  ['Rata-rata per transaksi', (n) => (n.trx ? n.omzet / n.trx : null), 'rp', true],
+  ['Biaya iklan', (n) => n.biaya, 'rp', false],
+  ['ROAS iklan', (n) => n.roas, 'x', true],
+  ['Biaya iklan per omzet', (n) => (n.omzet ? (n.biaya / n.omzet) * 100 : null), 'pct', false],
+  ['Laba setelah iklan', (n) => n.setelah, 'rp', true],
+  ['Transaksi laba tipis', (n) => n.tipis, 'n', false],
+  ['Retur', (n) => n.retur, 'n', false]
+];
+function rpBeda(v, lalu, f) {
+  if (v == null || lalu == null) return null;
+  if (f === 'pct') { const d = Math.round(v - lalu); return d ? { naik: d > 0, teks: `${d > 0 ? '+' : ''}${d} poin` } : null; }
+  if (f === 'x') { const d = Math.round((v - lalu) * 10) / 10; return d ? { naik: d > 0, teks: `${d > 0 ? '+' : ''}${d.toFixed(1).replace('.', ',')}` } : null; }
+  if (!lalu || v === lalu) return null;
+  const p = Math.round(((v - lalu) / Math.abs(lalu)) * 100);
+  return p ? { naik: v > lalu, teks: `${p > 0 ? '+' : ''}${p}%` } : null;
+}
+function rpRata(kol, ambil) {
+  const v = kol.slice(1, 5).map((k) => (k.n ? ambil(k.n) : null)).filter((x) => x != null);
+  return v.length >= 2 ? v.reduce((s, x) => s + x, 0) / v.length : null;
+}
+function rpSpark(nilai, naikBaik) {
+  const ada = nilai.filter((v) => v != null);
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 28'); svg.setAttribute('class', 'rp-spark'); svg.setAttribute('aria-hidden', 'true');
+  if (ada.length < 2) return svg;
+  const min = Math.min(...ada), max = Math.max(...ada), rentang = max - min || 1;
+  const titik = nilai.map((v, i) => (v == null ? null : [4 + (i * 92) / (nilai.length - 1), 24 - ((v - min) / rentang) * 20]));
+  const d = titik.filter(Boolean).map((t, i) => `${i ? 'L' : 'M'}${t[0].toFixed(1)},${t[1].toFixed(1)}`).join(' ');
+  const garis = document.createElementNS(svgNS, 'path');
+  garis.setAttribute('d', d);
+  const akhir = ada[ada.length - 1], awal = ada[ada.length - 2];
+  garis.setAttribute('class', akhir === awal ? '' : (akhir > awal) === naikBaik ? 'baik' : 'buruk');
+  svg.appendChild(garis);
+  const t = titik.filter(Boolean).pop();
+  const c = document.createElementNS(svgNS, 'circle'); c.setAttribute('cx', t[0]); c.setAttribute('cy', t[1]); c.setAttribute('r', '2.4');
+  svg.appendChild(c);
+  return svg;
+}
+// Kalimat temuan otomatis, hanya dari angka yang ada
+function rpTemuan(kol) {
+  const [ini, lalu] = [kol[0]?.n, kol[1]?.n];
+  if (!ini || !lalu) return [];
+  const out = [];
+  const pct = (v, l) => (l ? Math.round(((v - l) / Math.abs(l)) * 100) : 0);
+  const dOm = ini.omzet - lalu.omzet;
+  const plat = [...new Set([...Object.keys(ini.plat), ...Object.keys(lalu.plat)])]
+    .map((p) => ({ p, d: (ini.plat[p] || 0) - (lalu.plat[p] || 0) })).sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+  const utama = plat[0];
+  out.push(`Omzet ${dOm >= 0 ? 'naik' : 'turun'} ${rpRp(Math.abs(dOm))} (${pct(ini.omzet, lalu.omzet) > 0 ? '+' : ''}${pct(ini.omzet, lalu.omzet)}%) dibanding minggu lalu` +
+    (utama && utama.d ? `; penyumbang terbesar ${utama.p} (${utama.d > 0 ? '+' : '−'}${rpRp(Math.abs(utama.d))}).` : '.'));
+  const dLaba = ini.setelah - lalu.setelah, dKotor = ini.laba - lalu.laba, dIklan = ini.biaya - lalu.biaya;
+  out.push(`Laba setelah iklan ${dLaba >= 0 ? 'naik' : 'turun'} ${rpRp(Math.abs(dLaba))}: laba kotor ${dKotor >= 0 ? '+' : '−'}${rpRp(Math.abs(dKotor))}, biaya iklan ${dIklan >= 0 ? '+' : '−'}${rpRp(Math.abs(dIklan))}.`);
+  if (ini.margin != null && lalu.margin != null && Math.round(ini.margin) !== Math.round(lalu.margin))
+    out.push(`Margin ${ini.margin > lalu.margin ? 'membaik' : 'menurun'} ${Math.abs(Math.round(ini.margin - lalu.margin))} poin (${Math.round(lalu.margin)}% → ${Math.round(ini.margin)}%).`);
+  if (ini.roas != null && lalu.roas != null && ini.roas.toFixed(1) !== lalu.roas.toFixed(1))
+    out.push(`ROAS iklan ${ini.roas > lalu.roas ? 'membaik' : 'menurun'} dari ${RP_FMT.x(lalu.roas)} ke ${RP_FMT.x(ini.roas)}: tiap Rp1 iklan menghasilkan omzet ${rpRp(ini.roas)}.`);
+  const rOm = rpRata(kol, (n) => n.omzet);
+  if (rOm) { const p = pct(ini.omzet, rOm); out.push(`Dibanding rata-rata 4 minggu (${rpRp(rOm)}), omzet minggu ini ${p >= 0 ? 'di atas' : 'di bawah'} ${Math.abs(p)}%.`); }
+  if (ini.tipis != null && lalu.tipis != null && ini.tipis !== lalu.tipis)
+    out.push(`Transaksi laba tipis (laba < 10% omzet) ${ini.tipis < lalu.tipis ? 'berkurang' : 'bertambah'} dari ${lalu.tipis} ke ${ini.tipis}.`);
+  return out;
+}
 function rpBanding(sec) {
   const kol = (RP.banding || []).map((b) => ({ ...b, n: rpRingkasAngka(b.a) }));
   if (kol.filter((k) => k.n).length < 2) return;
-  sec.appendChild(node('h4', 'rp-sub', 'Perbandingan 3 Rabu terakhir'));
-  sec.appendChild(node('p', 'team-sum', 'Tiap kolom = 7 hari sebelum Rabu itu (Rabu s.d. Selasa). Panah membandingkan dengan kolom di kanannya. Hijau = membaik, merah = memburuk.'));
+  const tiga = kol.slice(0, 3);
+  sec.appendChild(node('h4', 'rp-sub', 'Analisa perbandingan'));
+
+  const temuan = rpTemuan(kol);
+  if (temuan.length) {
+    const box = node('div', 'rp-temuan');
+    box.appendChild(node('b', '', 'Temuan utama'));
+    const ul = node('ul'); temuan.forEach((t) => ul.appendChild(node('li', '', t))); box.appendChild(ul);
+    sec.appendChild(box);
+  }
+
+  sec.appendChild(node('p', 'team-sum', 'Tiap kolom = 7 hari sebelum Rabu itu (Rabu s.d. Selasa). Panah membandingkan dengan kolom di kanannya; "vs rata-rata" membandingkan minggu ini dengan rata-rata 4 minggu sebelumnya. Hijau = membaik, merah = memburuk.'));
   const wrap = node('div', 'rp-tabel'), t = node('table', 'kp-tbl rp-banding');
   const hr = node('tr'); hr.appendChild(node('th', '', 'Angka'));
-  kol.forEach((k, i) => { const th = node('th', 'rp-num'); th.appendChild(node('span', '', i === 0 ? 'Rabu ini' : i === 1 ? 'Rabu lalu' : '2 Rabu lalu')); th.appendChild(node('small', '', ` ${rpTglPendek(k.tanggal)}`)); hr.appendChild(th); });
+  tiga.forEach((k, i) => { const th = node('th', 'rp-num'); th.appendChild(node('span', '', i === 0 ? 'Rabu ini' : i === 1 ? 'Rabu lalu' : '2 Rabu lalu')); th.appendChild(node('small', '', ` ${rpTglPendek(k.tanggal)}`)); hr.appendChild(th); });
+  ['Rata-rata 4 mgg', 'vs rata-rata', 'Tren 6 mgg'].forEach((x, i) => hr.appendChild(node('th', i === 2 ? 'rp-tren' : 'rp-num', x)));
   t.appendChild(node('thead')).appendChild(hr);
   const tb = node('tbody');
-  const fmt = { rp: rpRp, pct: (v) => (v == null ? '-' : Math.round(v) + '%'), x: (v) => (v == null ? '-' : v.toFixed(1).replace('.', ',') + 'x'), n: (v) => (v == null ? '-' : Number(v).toLocaleString('id-ID')) };
-  const baris = (label, ambil, f, naikBaik = true) => {
-    const tr = node('tr'); tr.appendChild(node('td', '', label));
-    kol.forEach((k, i) => {
+  const baris = (label, ambil, f, naikBaik = true, kelas = '') => {
+    const tr = node('tr', kelas); tr.appendChild(node('td', '', label));
+    tiga.forEach((k, i) => {
       const td = node('td', 'rp-num'); const v = k.n ? ambil(k.n) : null;
-      td.appendChild(document.createTextNode(k.n ? fmt[f](v) : '-'));
-      const lalu = kol[i + 1]?.n ? ambil(kol[i + 1].n) : null;
-      if (v != null && lalu != null && v !== lalu && !(f === 'pct' && Math.round(v) === Math.round(lalu)) && !(f === 'x' && v.toFixed(1) === lalu.toFixed(1))) {
-        const naik = v > lalu;
-        const beda = f === 'pct' ? `${naik ? '+' : ''}${Math.round(v - lalu)} poin`
-          : f === 'x' ? `${naik ? '+' : ''}${(v - lalu).toFixed(1).replace('.', ',')}`
-          : lalu ? `${naik ? '+' : ''}${Math.round(((v - lalu) / Math.abs(lalu)) * 100)}%` : '';
-        if (beda) { const s = node('small', 'rp-delta ' + (naik === naikBaik ? 'baik' : 'buruk'), `${naik ? '▲' : '▼'} ${beda}`); td.appendChild(s); }
-      }
+      td.appendChild(document.createTextNode(k.n ? RP_FMT[f](v) : '-'));
+      const b = rpBeda(v, kol[i + 1]?.n ? ambil(kol[i + 1].n) : null, f);
+      if (b) td.appendChild(node('small', 'rp-delta ' + (b.naik === naikBaik ? 'baik' : 'buruk'), `${b.naik ? '▲' : '▼'} ${b.teks}`));
       tr.appendChild(td);
     });
+    const rata = rpRata(kol, ambil);
+    tr.appendChild(node('td', 'rp-num rp-rata', rata == null ? '-' : RP_FMT[f](rata)));
+    const vs = rpBeda(kol[0].n ? ambil(kol[0].n) : null, rata, f);
+    const tdVs = node('td', 'rp-num');
+    if (vs) tdVs.appendChild(node('span', 'rp-delta ' + (vs.naik === naikBaik ? 'baik' : 'buruk'), `${vs.naik ? '▲' : '▼'} ${vs.teks}`)); else tdVs.textContent = '-';
+    tr.appendChild(tdVs);
+    const tdT = node('td', 'rp-tren');
+    tdT.appendChild(rpSpark(kol.slice().reverse().map((k) => (k.n ? ambil(k.n) : null)), naikBaik));
+    tr.appendChild(tdT);
     tb.appendChild(tr);
   };
-  baris('Omzet', (n) => n.omzet, 'rp');
-  baris('Laba kotor', (n) => n.laba, 'rp');
-  baris('Margin', (n) => n.margin, 'pct');
-  baris('Transaksi', (n) => n.trx, 'n');
-  baris('Biaya iklan', (n) => n.biaya, 'rp', false);
-  baris('ROAS iklan', (n) => n.roas, 'x');
-  baris('Laba setelah iklan', (n) => n.setelah, 'rp');
-  baris('Transaksi laba tipis', (n) => n.tipis, 'n', false);
-  baris('Retur', (n) => n.retur, 'n', false);
+  RP_METRIK.forEach(([l, f, fm, nb]) => baris(l, f, fm, nb, l === 'Laba setelah iklan' ? 'rp-utama' : ''));
   const plat = [...new Set(kol.flatMap((k) => Object.keys(k.n?.plat || {})))].sort();
   plat.forEach((p) => baris(`Omzet ${p}`, (n) => n.plat[p] ?? 0, 'rp'));
-  // keputusan rapat yang sudah selesai dikerjakan
   const tr = node('tr'); tr.appendChild(node('td', '', 'Tugas rapat selesai'));
-  kol.forEach((k) => { const x = RP.tugasRapat?.[k.rapat]; tr.appendChild(node('td', 'rp-num', !k.rapat ? 'belum ada notulen' : x ? `${x.selesai} dari ${x.n}` : 'tidak ada tugas')); });
+  tiga.forEach((k) => { const x = RP.tugasRapat?.[k.rapat]; tr.appendChild(node('td', 'rp-num', !k.rapat ? 'belum ada notulen' : x ? `${x.selesai} dari ${x.n}` : 'tidak ada tugas')); });
+  ['', '', ''].forEach(() => tr.appendChild(node('td', 'rp-num', '')));
   tb.appendChild(tr);
   t.appendChild(tb); wrap.appendChild(t); sec.appendChild(wrap);
+
+  // Sumber perubahan omzet per platform (minggu ini vs minggu lalu)
+  const [ini, lalu] = [kol[0].n, kol[1].n];
+  if (ini && lalu) {
+    const dTot = ini.omzet - lalu.omzet;
+    const rows = [...new Set([...Object.keys(ini.plat), ...Object.keys(lalu.plat)])]
+      .map((p) => ({ p, l: lalu.plat[p] || 0, i: ini.plat[p] || 0 })).map((x) => ({ ...x, d: x.i - x.l }))
+      .sort((x, y) => Math.abs(y.d) - Math.abs(x.d));
+    const maks = Math.max(1, ...rows.map((x) => Math.abs(x.d)));
+    sec.appendChild(node('h4', 'rp-sub', 'Dari mana perubahan omzet?'));
+    const w = node('div', 'rp-tabel'), tt = node('table', 'kp-tbl rp-sumber');
+    const h = node('tr'); ['Platform', 'Minggu lalu', 'Minggu ini', 'Selisih', 'Porsi perubahan', ''].forEach((x, i) => h.appendChild(node('th', i && i < 5 ? 'rp-num' : '', x)));
+    tt.appendChild(node('thead')).appendChild(h);
+    const b = node('tbody');
+    rows.forEach((x) => {
+      const r = node('tr');
+      r.appendChild(node('td', '', x.p));
+      r.appendChild(node('td', 'rp-num', rpRp(x.l)));
+      r.appendChild(node('td', 'rp-num', rpRp(x.i)));
+      r.appendChild(node('td', 'rp-num ' + (x.d >= 0 ? 'rp-pos' : 'rp-neg'), `${x.d >= 0 ? '+' : '−'}${rpRp(Math.abs(x.d))}`));
+      r.appendChild(node('td', 'rp-num', dTot ? `${Math.round((x.d / dTot) * 100)}%` : '-'));
+      const tdB = node('td', 'rp-batang-sel'); const bar = node('span', 'rp-batang ' + (x.d >= 0 ? 'rp-pos' : 'rp-neg'));
+      bar.style.width = `${Math.max(2, (Math.abs(x.d) / maks) * 100)}%`; tdB.appendChild(bar); r.appendChild(tdB);
+      b.appendChild(r);
+    });
+    const tot = node('tr', 'rp-utama');
+    [['Total', ''], [rpRp(lalu.omzet), 'rp-num'], [rpRp(ini.omzet), 'rp-num'], [`${dTot >= 0 ? '+' : '−'}${rpRp(Math.abs(dTot))}`, 'rp-num ' + (dTot >= 0 ? 'rp-pos' : 'rp-neg')], ['100%', 'rp-num'], ['', '']]
+      .forEach(([v, c]) => tot.appendChild(node('td', c, v)));
+    b.appendChild(tot);
+    tt.appendChild(b); w.appendChild(tt); sec.appendChild(w);
+  }
   sec.appendChild(node('p', 'team-sum', 'Stok kritis, kekurangan stok, dan saldo kas hanya ada angka hari ini, jadi tidak dibandingkan.'));
 }
 
@@ -349,12 +457,13 @@ function rpCetak() {
       ['Stok kritis', String(a.stok?.kritis ?? 0), ''], ['Saldo kas', rpRp(a.kas), '']]
       .map(([k, v, s]) => `<div><small>${e(k)}</small><b>${e(v)}</b>${s ? `<small>${e(s)}</small>` : ''}</div>`).join('')}</div>
     ${tabel(['Platform', 'Omzet', 'Laba kotor', 'Transaksi', 'Perubahan omzet'], pj.map((x) => [x.platform, rpRp(x.omzet), rpRp(x.laba), String(x.trx ?? 0), rpPersen(x.omzet, x.omzet_lalu) || '-']))}
-    ${(() => { const k = (RP.banding || []).map((b) => ({ t: b.tanggal, n: rpRingkasAngka(b.a) })); if (k.filter((x) => x.n).length < 2) return '';
-      const r = (l, f) => [l, ...k.map((x) => (x.n ? f(x.n) : '-'))];
-      return `<h2>Perbandingan 3 Rabu</h2>` + tabel(['Angka', ...k.map((x, i) => (i === 0 ? 'Rabu ini ' : i === 1 ? 'Rabu lalu ' : '2 Rabu lalu ') + rpTglPendek(x.t))],
-        [r('Omzet', (n) => rpRp(n.omzet)), r('Laba kotor', (n) => rpRp(n.laba)), r('Margin', (n) => (n.margin == null ? '-' : Math.round(n.margin) + '%')),
-         r('Transaksi', (n) => String(n.trx)), r('Biaya iklan', (n) => rpRp(n.biaya)), r('ROAS', (n) => (n.roas == null ? '-' : n.roas.toFixed(1) + 'x')),
-         r('Laba setelah iklan', (n) => rpRp(n.setelah)), r('Retur', (n) => String(n.retur ?? '-'))]); })()}
+    ${(() => { const semua = (RP.banding || []).map((b) => ({ t: b.tanggal, n: rpRingkasAngka(b.a) })); const k = semua.slice(0, 3);
+      if (k.filter((x) => x.n).length < 2) return '';
+      const temuan = rpTemuan(semua);
+      const r = (l, ambil, f) => { const rata = rpRata(semua, ambil); return [l, ...k.map((x) => (x.n ? RP_FMT[f](ambil(x.n)) : '-')), rata == null ? '-' : RP_FMT[f](rata)]; };
+      return `<h2>Analisa perbandingan</h2>` + (temuan.length ? `<ul>${temuan.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '') +
+        tabel(['Angka', ...k.map((x, i) => (i === 0 ? 'Rabu ini ' : i === 1 ? 'Rabu lalu ' : '2 Rabu lalu ') + rpTglPendek(x.t)), 'Rata-rata 4 mgg'],
+          RP_METRIK.map(([l, f, fm]) => r(l, f, fm))); })()}
     <h2>Tindak lanjut rapat sebelumnya</h2>${tabel(['Tugas', 'PIC', 'Tenggat', 'Status'], (a.tindak_lanjut || []).map((x) => [x.judul, x.pic || '-', rpTglPendek(x.deadline), x.status]))}
     <h2>Ringkasan pembahasan</h2>${paragraf(r.ringkasan)}
     <h2>Keputusan & tugas</h2>${tabel(['No', 'Keputusan / tugas', 'Rincian', 'PIC', 'Tenggat'], (r.tugas || []).map((t, i) => [String(i + 1), t.judul, t.rincian || '-', nama(t.staff_id), rpTglPendek(t.deadline)]))}
