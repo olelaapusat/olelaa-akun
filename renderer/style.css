@@ -1398,3 +1398,4 @@ body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-v
 .rp-banding td.rp-num small.rp-delta { display: block; font-size: 11px; font-weight: 600; }
 .rp-delta.baik { color: #0d8a6b; }
 .rp-delta.buruk { color: #c2410c; }
+.login-id { margin: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }

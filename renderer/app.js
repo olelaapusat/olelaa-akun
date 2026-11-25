@@ -302,6 +302,10 @@ function buildCard(a) {
   $('.ph b', el).textContent = (a.name[0] || '?').toUpperCase();
   $('h3', el).textContent = a.name;
   $('.note', el).textContent = a.note || '';
+  const li = $('.login-id', el);
+  li.hidden = !a.login;
+  li.textContent = a.login ? `Login: ${a.login}` : '';
+  li.title = 'Email / nomor HP untuk login ulang kalau PC ganti. Password disimpan di password manager, bukan di sini.';
   const jn = $('.jenis', el);
   jn.textContent = a.jenis === 'pribadi' ? 'Pribadi' : 'Brand';
   jn.classList.add(a.jenis);
@@ -552,6 +556,7 @@ function openForm(a, preset) {
   form.platform.value = a?.platform || 'tiktokshop';
   form.url.value = a?.url || platforms[form.platform.value].url;
   form.note.value = a?.note || '';
+  form.login.value = a?.login || '';
   form.jenis.value = a?.jenis || 'brand';
   form.shortcuts.value = scToText(a?.shortcuts || defShortcuts(form.platform.value));
   dlg.showModal();
@@ -563,6 +568,7 @@ form.addEventListener('input', () => akunErr(''));
 form.addEventListener('submit', (e) => {
   const data = {
     name: form.name.value.trim(), platform: form.platform.value, url: form.url.value.trim(), note: form.note.value.trim(),
+    login: form.login.value.trim().slice(0, 120),
     jenis: form.jenis.value, shortcuts: textToSc(form.shortcuts.value)
   };
   let acc;

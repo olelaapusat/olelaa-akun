@@ -310,6 +310,9 @@
     <label>Tombol pintasan <small>satu per baris: Nama | alamat</small>
       <textarea name="shortcuts" rows="4" spellcheck="false"></textarea>
     </label>
+    <label>Email / nomor HP untuk login <small>opsional · jangan isi password</small>
+      <input name="login" autocomplete="off" maxlength="120" placeholder="mis. olelaa.toko1@gmail.com atau 0812xxxx">
+    </label>
     <label>Catatan <small>opsional</small>
       <input name="note" placeholder="Siapa yang pegang akun ini">
     </label>
@@ -662,6 +665,7 @@
         </ol>
       </div>
       <h3></h3>
+      <p class="login-id" hidden></p>
       <p class="note"></p>
       <div class="sc"></div>
       <ul class="mini"></ul>
