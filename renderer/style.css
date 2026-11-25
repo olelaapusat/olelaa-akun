@@ -1399,3 +1399,7 @@ body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-v
 .rp-delta.baik { color: #0d8a6b; }
 .rp-delta.buruk { color: #c2410c; }
 .login-id { margin: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+/* Rapat: ikut lebar jendela */
+.harian.rapat { max-width: none; }
+.rapat .rp-banding th, .rapat .rp-banding td { width: auto; }
+.rapat .kp-kpi { grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); }

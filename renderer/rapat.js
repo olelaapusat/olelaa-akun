@@ -70,7 +70,9 @@ async function rpLoad(tanggal) {
     RP.err = /oa_rapat|does not exist|schema cache/i.test(e.message || '') ? 'Tabel rapat belum ada di Supabase (rapat-rabu.sql).' : Team.friendly(e);
   }
   const ada = new Set((d.data || []).map((x) => x.tanggal));
-  RP.daftar = [...new Set([rpRabuIni(), RP.tanggal, ...ada])].sort().reverse();
+  // 12 Rabu terakhir selalu bisa dipilih (bahan rapatnya dihitung ulang dari data), plus Rabu yang punya notulen
+  const rabu = Array.from({ length: 12 }, (_, i) => pjTambahHari(rpRabuIni(), -7 * i));
+  RP.daftar = [...new Set([...rabu, RP.tanggal, ...ada])].sort().reverse();
   RP.status = Object.fromEntries((d.data || []).map((x) => [x.tanggal, x.status]));
   RP.angka = a.data || null;
   RP.rapat = r.data || null;
@@ -302,7 +304,11 @@ function rpRender() {
   head.appendChild(ht);
   const kanan = node('div', 'kp-aksi');
   const sel = node('select'); sel.setAttribute('aria-label', 'Pilih tanggal rapat');
-  RP.daftar.forEach((t) => sel.appendChild(new Option(rpTglPendek(t) + (t === rpRabuIni() ? ' (minggu ini)' : '') + (RP.status?.[t] === 'final' ? ' · final' : ''), t)));
+  RP.daftar.forEach((t) => {
+    const beda = Math.round((new Date(rpRabuIni()) - new Date(t)) / (7 * 864e5));
+    const ket = beda === 0 ? ' (minggu ini)' : beda === 1 ? ' (minggu lalu)' : beda > 1 ? ` (${beda} minggu lalu)` : '';
+    sel.appendChild(new Option(rpTglPendek(t) + ket + (RP.status?.[t] === 'final' ? ' · final' : RP.status?.[t] ? ' · draf' : ''), t));
+  });
   sel.value = RP.tanggal; sel.onchange = () => rpLoad(sel.value);
   const cetak = node('button', 'ghost sm', 'Cetak / PDF'); cetak.type = 'button'; cetak.disabled = !RP.angka; cetak.onclick = rpCetak;
   kanan.append(sel, cetak); head.appendChild(kanan); box.appendChild(head);
