@@ -16,7 +16,7 @@ const RP_AGENDA = [
 ].join('\n');
 
 const rpBox = () => $('#rapat');
-const rpRp = (v) => (v == null ? '-' : 'Rp' + Math.round(Number(v)).toLocaleString('id-ID'));
+const rpRp = (v) => (v == null ? '-' : (Number(v) < 0 ? '−Rp' : 'Rp') + Math.abs(Math.round(Number(v))).toLocaleString('id-ID'));
 const rpTglPanjang = (t) => new Date(t + 'T12:00:00').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const rpTglPendek = (t) => (t ? new Date(t + 'T12:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '-');
 function rpRabuIni() {
@@ -61,6 +61,7 @@ async function rpLoad(tanggal) {
     (tg.data || []).forEach((x) => { const k = RP.tugasRapat[x.rapat_id] || (RP.tugasRapat[x.rapat_id] = { n: 0, selesai: 0 }); k.n++; if (x.status === 'selesai') k.selesai++; });
   }
   RP.banding = tgl.map((t, i) => ({ tanggal: t, a: (i === 0 ? a : lalu[i - 1])?.data || null, rapat: idRapat[t] }));
+  try { const k = await Team.rpc('oa_rapat_kas', { _tanggal: RP.tanggal }); RP.kas = k.error ? null : k.data; } catch { RP.kas = null; }
   RP.muat = false;
   if (d.error || a.error || r.error) {
     const e = d.error || a.error || r.error;
@@ -132,6 +133,7 @@ function rpBahan(box) {
     .forEach(([k, v, ket]) => { const d = node('div'); d.appendChild(node('small', '', k)); d.appendChild(node('b', '', v)); if (ket) d.appendChild(node('small', '', ket)); kpi.appendChild(d); });
   sec.appendChild(kpi);
   rpBanding(sec);
+  rpKas(sec);
 
   if (pj.length) {
     sec.appendChild(node('h4', 'rp-sub', 'Penjualan per platform'));
@@ -328,6 +330,65 @@ function rpBanding(sec) {
   sec.appendChild(node('p', 'team-sum', 'Stok kritis, kekurangan stok, dan saldo kas hanya ada angka hari ini, jadi tidak dibandingkan.'));
 }
 
+// Kas & kewajiban: laba setelah iklan dikurangi perkiraan gaji & operasional, dibanding cicilan utang.
+function rpHitungKas() {
+  const k = RP.kas, n = rpRingkasAngka(RP.angka);
+  if (!k || !n) return null;
+  const gaji = (k.gaji_minggu || 0) + (k.lembur || 0) - (k.potongan || 0);
+  const bersih = n.setelah - gaji - (k.opex_minggu || 0);
+  const cicilanMinggu = Math.round((k.cicilan_bulanan || 0) / 4.33);
+  return { k, n, gaji, bersih, cicilanMinggu, sisa: bersih - cicilanMinggu };
+}
+function rpKas(sec) {
+  const h = rpHitungKas();
+  if (!h) return;
+  const { k, n, gaji, bersih, cicilanMinggu, sisa } = h;
+  sec.appendChild(node('h4', 'rp-sub', 'Kas & kewajiban'));
+  const kpi = node('div', 'kp-kpi');
+  [['Laba bersih minggu ini (perkiraan)', rpRp(bersih), 'setelah iklan, gaji & operasional', bersih < 0],
+    ['Cicilan utang per minggu', rpRp(cicilanMinggu), `${rpRp(k.cicilan_bulanan)} per bulan`],
+    ['Sisa setelah cicilan', rpRp(sisa), sisa >= 0 ? 'laba cukup menutup cicilan' : 'laba BELUM cukup menutup cicilan', sisa < 0],
+    ['Jatuh tempo 14 hari ke depan', rpRp(k.cicilan_14hari), `${(k.utang || []).filter((u) => u.lewat).length ? 'ada yang lewat tempo' : 'tidak ada yang lewat tempo'}`, (k.utang || []).some((u) => u.lewat)],
+    ['Sisa utang', rpRp(k.sisa_utang), `${(k.utang || []).length} utang berjalan`],
+    ['Saldo kas terakhir', k.kas == null ? 'belum diisi' : rpRp(k.kas), k.kas_tanggal ? `per ${rpTglPendek(k.kas_tanggal)}` : 'isi di Keuangan > Saldo Kas']]
+    .forEach(([l, v, ket, buruk]) => { const d = node('div', buruk ? 'rp-kas-buruk' : ''); d.appendChild(node('small', '', l)); d.appendChild(node('b', '', v)); d.appendChild(node('small', '', ket)); kpi.appendChild(d); });
+  sec.appendChild(kpi);
+
+  const w = node('div', 'rp-tabel'), t = node('table', 'kp-tbl rp-sumber');
+  const hr = node('tr'); ['Hitungan minggu ini', 'Rupiah', 'Dasar hitungan'].forEach((x, i) => hr.appendChild(node('th', i === 1 ? 'rp-num' : '', x)));
+  t.appendChild(node('thead')).appendChild(hr);
+  const tb = node('tbody');
+  const brs = (label, v, dasar, kelas = '') => { const r = node('tr', kelas); r.appendChild(node('td', '', label)); r.appendChild(node('td', 'rp-num', v)); r.appendChild(node('td', 'rp-dasar', dasar)); tb.appendChild(r); };
+  brs('Laba setelah iklan', rpRp(n.setelah), 'laba kotor − biaya iklan 7 hari');
+  brs('− Gaji (perkiraan 1 minggu)', rpRp(k.gaji_minggu), k.gaji_bulan ? `gaji ${rpRp(k.gaji_bulan)}/bulan (kartu Gaji ${rpTglPendek(k.gaji_periode).replace(/^\d+ /, '')}) × 7/30` : 'kartu Gaji belum diisi');
+  brs('− Lembur minggu ini', rpRp(k.lembur), 'dari fingerprint');
+  brs('+ Potongan telat/kurang jam', rpRp(k.potongan), 'dari fingerprint');
+  brs('− Operasional (perkiraan 1 minggu)', rpRp(k.opex_minggu), k.opex_bulan ? `rata-rata ${rpRp(k.opex_bulan)}/bulan, 3 bulan terakhir (tanpa iklan & cicilan)` : 'belum ada data biaya');
+  brs('= Laba bersih (perkiraan)', rpRp(bersih), '', 'rp-utama');
+  brs('− Cicilan utang (per minggu)', rpRp(cicilanMinggu), `total cicilan ${rpRp(k.cicilan_bulanan)}/bulan ÷ 4,33`);
+  brs('= Sisa setelah cicilan', rpRp(sisa), sisa >= 0 ? 'aman' : 'perlu dibahas: laba belum cukup', 'rp-utama');
+  t.appendChild(tb); w.appendChild(t); sec.appendChild(w);
+
+  if ((k.utang || []).length) {
+    const w2 = node('div', 'rp-tabel'), t2 = node('table', 'kp-tbl rp-sumber');
+    const h2 = node('tr'); ['Utang', 'Cicilan', 'Jatuh tempo berikut', 'Cicilan ke', 'Sisa utang'].forEach((x, i) => h2.appendChild(node('th', i === 1 || i === 4 ? 'rp-num' : '', x)));
+    t2.appendChild(node('thead')).appendChild(h2);
+    const b2 = node('tbody');
+    k.utang.forEach((u) => {
+      const r = node('tr');
+      r.appendChild(node('td', '', `${u.pihak} · ${u.kategori}`));
+      r.appendChild(node('td', 'rp-num', rpRp(u.cicilan)));
+      const tdT = node('td', u.lewat ? 'rp-neg' : '', rpTglPanjang(u.jatuh_tempo) + (u.lewat ? ' · LEWAT TEMPO' : ''));
+      r.appendChild(tdT);
+      r.appendChild(node('td', '', `${Math.min(u.ke, u.dari)} dari ${u.dari} (${u.interval})`));
+      r.appendChild(node('td', 'rp-num', rpRp(u.sisa)));
+      b2.appendChild(r);
+    });
+    t2.appendChild(b2); w2.appendChild(t2); sec.appendChild(w2);
+  }
+  sec.appendChild(node('p', 'team-sum', 'Laba bersih dan cicilan per minggu adalah perkiraan untuk membandingkan, bukan laporan resmi. Utang tidak mengurangi laba; yang dibandingkan adalah apakah laba cukup untuk membayar cicilan.'));
+}
+
 function rpNotulen(box) {
   const r = RP.rapat || {};
   const final = r.status === 'final';
@@ -464,6 +525,12 @@ function rpCetak() {
       return `<h2>Analisa perbandingan</h2>` + (temuan.length ? `<ul>${temuan.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '') +
         tabel(['Angka', ...k.map((x, i) => (i === 0 ? 'Rabu ini ' : i === 1 ? 'Rabu lalu ' : '2 Rabu lalu ') + rpTglPendek(x.t)), 'Rata-rata 4 mgg'],
           RP_METRIK.map(([l, f, fm]) => r(l, f, fm))); })()}
+    ${(() => { const h = rpHitungKas(); if (!h) return ''; const { k, n, bersih, cicilanMinggu, sisa } = h;
+      return `<h2>Kas & kewajiban</h2>` + tabel(['Hitungan minggu ini', 'Rupiah'], [
+        ['Laba setelah iklan', rpRp(n.setelah)], ['− Gaji (perkiraan 1 minggu) + lembur − potongan', rpRp(h.gaji)],
+        ['− Operasional (perkiraan 1 minggu)', rpRp(k.opex_minggu)], ['= Laba bersih (perkiraan)', rpRp(bersih)],
+        ['− Cicilan utang per minggu', rpRp(cicilanMinggu)], ['= Sisa setelah cicilan', rpRp(sisa)]]) +
+        tabel(['Utang', 'Cicilan', 'Jatuh tempo berikut', 'Sisa utang'], (k.utang || []).map((u) => [u.pihak, rpRp(u.cicilan), rpTglPendek(u.jatuh_tempo) + (u.lewat ? ' (lewat)' : ''), rpRp(u.sisa)])); })()}
     <h2>Tindak lanjut rapat sebelumnya</h2>${tabel(['Tugas', 'PIC', 'Tenggat', 'Status'], (a.tindak_lanjut || []).map((x) => [x.judul, x.pic || '-', rpTglPendek(x.deadline), x.status]))}
     <h2>Ringkasan pembahasan</h2>${paragraf(r.ringkasan)}
     <h2>Keputusan & tugas</h2>${tabel(['No', 'Keputusan / tugas', 'Rincian', 'PIC', 'Tenggat'], (r.tugas || []).map((t, i) => [String(i + 1), t.judul, t.rincian || '-', nama(t.staff_id), rpTglPendek(t.deadline)]))}

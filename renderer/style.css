@@ -1421,3 +1421,6 @@ body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-v
 .rp-batang.rp-pos { background: #10a37f; }
 .rp-batang.rp-neg { background: #e2572b; }
 .rp-sumber .rp-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-kas-buruk b { color: #e2572b; }
+.rp-sumber td.rp-dasar { color: var(--muted); font-size: 12px; }
+.rp-sumber td.rp-neg { color: #e2572b; font-weight: 600; }
