@@ -61,7 +61,10 @@ async function rpLoad(tanggal) {
     (tg.data || []).forEach((x) => { const k = RP.tugasRapat[x.rapat_id] || (RP.tugasRapat[x.rapat_id] = { n: 0, selesai: 0 }); k.n++; if (x.status === 'selesai') k.selesai++; });
   }
   RP.banding = tgl.map((t, i) => ({ tanggal: t, a: (i === 0 ? a : lalu[i - 1])?.data || null, rapat: idRapat[t] }));
-  try { const k = await Team.rpc('oa_rapat_kas', { _tanggal: RP.tanggal }); RP.kas = k.error ? null : k.data; } catch { RP.kas = null; }
+  try {
+    const [k, kt] = await Promise.all([Team.rpc('oa_rapat_kas', { _tanggal: RP.tanggal }), Team.rpc('oa_rapat_konten', { _tanggal: RP.tanggal })]);
+    RP.kas = k.error ? null : k.data; RP.konten = kt.error ? null : kt.data;
+  } catch { RP.kas = null; RP.konten = null; }
   RP.muat = false;
   if (d.error || a.error || r.error) {
     const e = d.error || a.error || r.error;
@@ -133,6 +136,7 @@ function rpBahan(box) {
     .forEach(([k, v, ket]) => { const d = node('div'); d.appendChild(node('small', '', k)); d.appendChild(node('b', '', v)); if (ket) d.appendChild(node('small', '', ket)); kpi.appendChild(d); });
   sec.appendChild(kpi);
   rpBanding(sec);
+  rpKonten(sec);
   rpKas(sec);
 
   if (pj.length) {
@@ -330,6 +334,80 @@ function rpBanding(sec) {
   sec.appendChild(node('p', 'team-sum', 'Stok kritis, kekurangan stok, dan saldo kas hanya ada angka hari ini, jadi tidak dibandingkan.'));
 }
 
+// Konten: unggahan vs target Kalender posting, 3 minggu, plus hasil di TikTok
+function rpKontenTemuan(m) {
+  const [ini, lalu] = m;
+  if (!ini || !lalu) return [];
+  const out = [];
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  out.push(`Unggahan ${ini.unggahan} dari target ${ini.target} (${pct(ini.unggahan, ini.target)}%), minggu lalu ${lalu.unggahan} (${pct(lalu.unggahan, lalu.target)}%).`);
+  out.push(`${ini.akun_tercapai} dari ${ini.akun_jadwal} akun memenuhi target (minggu lalu ${lalu.akun_tercapai}); ${ini.hari_kosong} hari-akun tanpa unggahan (minggu lalu ${lalu.hari_kosong}).`);
+  if (lalu.omzet_tiktok) {
+    const d = ini.omzet_tiktok - lalu.omzet_tiktok;
+    out.push(`Omzet TikTok ${d >= 0 ? 'naik' : 'turun'} ${rpRp(Math.abs(d))} (${pct(ini.omzet_tiktok, lalu.omzet_tiktok) - 100 >= 0 ? '+' : ''}${pct(ini.omzet_tiktok, lalu.omzet_tiktok) - 100}%) saat unggahan ${ini.unggahan >= lalu.unggahan ? 'bertambah' : 'berkurang'} ${Math.abs(ini.unggahan - lalu.unggahan)}.`);
+  }
+  return out;
+}
+function rpKonten(sec) {
+  const k = RP.konten;
+  if (!k || !(k.minggu || []).length) return;
+  const m = k.minggu;
+  sec.appendChild(node('h4', 'rp-sub', 'Konten: unggahan vs target'));
+  const temuan = rpKontenTemuan(m);
+  const nol = (k.akun || []).filter((a) => a.jadi === 0);
+  if (nol.length) temuan.push(`Tidak ada unggahan sama sekali minggu ini: ${nol.map((a) => `${a.akun} (${a.platform})`).join(', ')}. Cek apakah akunnya masih dipakai atau jadwalnya perlu dihapus.`);
+  if (temuan.length) {
+    const box = node('div', 'rp-temuan'); box.appendChild(node('b', '', 'Temuan konten'));
+    const ul = node('ul'); temuan.forEach((t) => ul.appendChild(node('li', '', t))); box.appendChild(ul); sec.appendChild(box);
+  }
+  const w = node('div', 'rp-tabel'), t = node('table', 'kp-tbl rp-banding');
+  const hr = node('tr'); hr.appendChild(node('th', '', 'Angka'));
+  m.forEach((x, i) => { const th = node('th', 'rp-num'); th.appendChild(node('span', '', i === 0 ? 'Rabu ini' : i === 1 ? 'Rabu lalu' : '2 Rabu lalu')); th.appendChild(node('small', '', ` ${rpTglPendek(x.dari)}–${rpTglPendek(x.sampai)}`)); hr.appendChild(th); });
+  t.appendChild(node('thead')).appendChild(hr);
+  const tb = node('tbody');
+  const baris = (label, ambil, f, naikBaik = true, kelas = '') => {
+    const tr = node('tr', kelas); tr.appendChild(node('td', '', label));
+    m.forEach((x, i) => {
+      const v = ambil(x); const td = node('td', 'rp-num', RP_FMT[f](v));
+      const b = m[i + 1] ? rpBeda(v, ambil(m[i + 1]), f) : null;
+      if (b) td.appendChild(node('small', 'rp-delta ' + (b.naik === naikBaik ? 'baik' : 'buruk'), `${b.naik ? '▲' : '▼'} ${b.teks}`));
+      tr.appendChild(td);
+    });
+    tb.appendChild(tr);
+  };
+  baris('Unggahan (perkiraan)', (x) => x.unggahan, 'n', true, 'rp-utama');
+  baris('Target Kalender posting', (x) => x.target, 'n');
+  baris('Target tercapai', (x) => (x.target ? (x.unggahan / x.target) * 100 : null), 'pct');
+  baris('Akun memenuhi target', (x) => x.akun_tercapai, 'n');
+  baris('Hari-akun tanpa unggahan', (x) => x.hari_kosong, 'n', false);
+  baris('Naskah baru', (x) => x.naskah_baru, 'n');
+  baris('Omzet TikTok', (x) => x.omzet_tiktok, 'rp');
+  baris('Transaksi TikTok', (x) => x.trx_tiktok, 'n');
+  baris('Omzet TikTok per unggahan', (x) => (x.unggahan ? x.omzet_tiktok / x.unggahan : null), 'rp');
+  t.appendChild(tb); w.appendChild(t); sec.appendChild(w);
+
+  if ((k.akun || []).length) {
+    const w2 = node('div', 'rp-tabel'), t2 = node('table', 'kp-tbl rp-sumber');
+    const h2 = node('tr'); ['Akun', 'Platform', 'Minggu ini', 'Target', 'Minggu lalu', 'Perubahan', 'Hari kosong'].forEach((x, i) => h2.appendChild(node('th', i >= 2 ? 'rp-num' : '', x)));
+    t2.appendChild(node('thead')).appendChild(h2);
+    const b2 = node('tbody');
+    k.akun.forEach((a) => {
+      const r = node('tr');
+      r.appendChild(node('td', '', a.akun));
+      r.appendChild(node('td', '', a.platform === 'tiktok' ? 'TikTok' : a.platform === 'facebook' ? 'Facebook' : a.platform));
+      r.appendChild(node('td', 'rp-num ' + (a.jadi >= a.target ? 'rp-pos' : 'rp-neg'), String(a.jadi)));
+      r.appendChild(node('td', 'rp-num', String(a.target)));
+      r.appendChild(node('td', 'rp-num', String(a.jadi_lalu)));
+      const d = a.jadi - a.jadi_lalu;
+      r.appendChild(node('td', 'rp-num ' + (d > 0 ? 'rp-pos' : d < 0 ? 'rp-neg' : ''), d ? `${d > 0 ? '+' : '−'}${Math.abs(d)}` : '0'));
+      r.appendChild(node('td', 'rp-num' + (a.hari_kosong > 1 ? ' rp-neg' : ''), String(a.hari_kosong)));
+      b2.appendChild(r);
+    });
+    t2.appendChild(b2); w2.appendChild(t2); sec.appendChild(w2);
+  }
+  sec.appendChild(node('p', 'team-sum', 'Unggahan dihitung dari tombol Post di Olelaa Akun dan "Sudah posting" (dari HP); klik beruntun kurang dari 30 detik di akun yang sama dihitung satu unggahan, jadi angkanya perkiraan. Target dari Kalender posting di tab Konten. Views/likes belum tersedia karena belum tersambung ke TikTok.'));
+}
+
 // Kas & kewajiban: laba setelah iklan dikurangi perkiraan gaji & operasional, dibanding cicilan utang.
 function rpHitungKas() {
   const k = RP.kas, n = rpRingkasAngka(RP.angka);
@@ -525,6 +603,12 @@ function rpCetak() {
       return `<h2>Analisa perbandingan</h2>` + (temuan.length ? `<ul>${temuan.map((x) => `<li>${e(x)}</li>`).join('')}</ul>` : '') +
         tabel(['Angka', ...k.map((x, i) => (i === 0 ? 'Rabu ini ' : i === 1 ? 'Rabu lalu ' : '2 Rabu lalu ') + rpTglPendek(x.t)), 'Rata-rata 4 mgg'],
           RP_METRIK.map(([l, f, fm]) => r(l, f, fm))); })()}
+    ${(() => { const k = RP.konten; if (!k || !(k.minggu || []).length) return ''; const m = k.minggu;
+      const r = (l, f) => [l, ...m.map(f)];
+      return `<h2>Konten</h2><ul>${rpKontenTemuan(m).map((x) => `<li>${e(x)}</li>`).join('')}</ul>` +
+        tabel(['Angka', ...m.map((x, i) => (i === 0 ? 'Rabu ini ' : i === 1 ? 'Rabu lalu ' : '2 Rabu lalu ') + rpTglPendek(x.dari) + '–' + rpTglPendek(x.sampai))],
+          [r('Unggahan', (x) => String(x.unggahan)), r('Target', (x) => String(x.target)), r('Akun capai target', (x) => `${x.akun_tercapai}/${x.akun_jadwal}`),
+           r('Hari-akun kosong', (x) => String(x.hari_kosong)), r('Omzet TikTok', (x) => rpRp(x.omzet_tiktok))]); })()}
     ${(() => { const h = rpHitungKas(); if (!h) return ''; const { k, n, bersih, cicilanMinggu, sisa } = h;
       return `<h2>Kas & kewajiban</h2>` + tabel(['Hitungan minggu ini', 'Rupiah'], [
         ['Laba setelah iklan', rpRp(n.setelah)], ['− Gaji (perkiraan 1 minggu) + lembur − potongan', rpRp(h.gaji)],
