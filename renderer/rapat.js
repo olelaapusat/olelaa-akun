@@ -360,7 +360,7 @@ function rpKas(sec) {
   const tb = node('tbody');
   const brs = (label, v, dasar, kelas = '') => { const r = node('tr', kelas); r.appendChild(node('td', '', label)); r.appendChild(node('td', 'rp-num', v)); r.appendChild(node('td', 'rp-dasar', dasar)); tb.appendChild(r); };
   brs('Laba setelah iklan', rpRp(n.setelah), 'laba kotor − biaya iklan 7 hari');
-  brs('− Gaji (perkiraan 1 minggu)', rpRp(k.gaji_minggu), k.gaji_bulan ? `gaji ${rpRp(k.gaji_bulan)}/bulan (kartu Gaji ${rpTglPendek(k.gaji_periode).replace(/^\d+ /, '')}) × 7/30` : 'kartu Gaji belum diisi');
+  brs('− Gaji (perkiraan 1 minggu)', rpRp(k.gaji_minggu), !k.gaji_bulan ? 'gaji pokok belum diisi (Keuangan > Lembur & Potongan)' : k.gaji_periode ? `gaji ${rpRp(k.gaji_bulan)}/bulan (kartu Gaji ${rpTglPendek(k.gaji_periode).replace(/^\d+ /, '')}) × 7/30` : `total gaji pokok ${rpRp(k.gaji_bulan)}/bulan × 7/30`);
   brs('− Lembur minggu ini', rpRp(k.lembur), 'dari fingerprint');
   brs('+ Potongan telat/kurang jam', rpRp(k.potongan), 'dari fingerprint');
   brs('− Operasional (perkiraan 1 minggu)', rpRp(k.opex_minggu), k.opex_bulan ? `rata-rata ${rpRp(k.opex_bulan)}/bulan, 3 bulan terakhir (tanpa iklan & cicilan)` : 'belum ada data biaya');

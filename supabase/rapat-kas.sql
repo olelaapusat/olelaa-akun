@@ -8,10 +8,14 @@ declare d1 date := _tanggal - 7; d2 date := _tanggal - 1; hasil jsonb;
 begin
   if not public.is_manager(auth.uid()) then raise exception 'Hanya Owner/Admin'; end if;
 
-  -- gaji pokok: kartu Gaji bulan terakhir yang terisi (Laporan Bulanan)
-  select period, sum(amount) into gaji_periode, gaji_bln from fin_distributions
-   where kind = 'gaji' and period = (select max(period) from fin_distributions where kind = 'gaji' and period <= _tanggal)
-   group by period;
+  -- gaji pokok per staf (Keuangan > Lembur & Potongan); kalau belum diisi, kartu Gaji bulan terakhir
+  select sum(gaji_pokok) into gaji_bln from hrd_gaji_pokok where gaji_pokok > 0;
+  if coalesce(gaji_bln, 0) > 0 then gaji_periode := null;
+  else
+    select period, sum(amount) into gaji_periode, gaji_bln from fin_distributions
+     where kind = 'gaji' and label <> 'Gaji (otomatis)' and period = (select max(period) from fin_distributions where kind = 'gaji' and label <> 'Gaji (otomatis)' and period <= _tanggal)
+     group by period;
+  end if;
   -- operasional: rata-rata 3 bulan terakhir, tanpa iklan & tanpa cicilan utang (dihitung terpisah)
   select avg(t) into opex_bln from (
     select e.period, sum(e.amount) t from fin_expenses e join fin_expense_items i on i.id = e.item_id
