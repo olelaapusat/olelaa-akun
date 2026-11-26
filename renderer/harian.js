@@ -6,6 +6,19 @@
 */
 const HJ = { tab: 'saya', data: null, loading: false, div: null, edit: null, openSteps: new Set(), at: 0 };
 const HJ_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+// Staf yang memakai login ini (mis. Diyan lewat akun Arsyil): tugasnya tetap terpisah, dipilih lewat "Petugas".
+function hjPetugasList() {
+  if (!Team.profile) return [];
+  const ikut = new Map((HJ.ikut || []).map((s) => [s.user_id, s]));
+  [...(Team.staff?.values() || [])].forEach((s) => { if (s.pakai_akun === Team.uid && s.user_id !== Team.uid) ikut.set(s.user_id, s); });
+  return [Team.profile, ...ikut.values()];
+}
+function HJ_PETUGAS() {
+  const list = hjPetugasList();
+  let id = null; try { id = localStorage.getItem('hj-petugas'); } catch { /* */ }
+  return list.some((s) => s.user_id === id) ? id : Team.uid;
+}
+const hjPetugasProfil = () => hjPetugasList().find((s) => s.user_id === HJ_PETUGAS()) || Team.profile;
 const hjTgl = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const hjHariKe = (tgl) => new Date(tgl + 'T00:00').getDay() || 7;
 const hjRp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
@@ -93,13 +106,15 @@ async function hjLoad(force) {
   HJ.loading = true;
   const now = new Date(), awal = new Date(now.getFullYear(), now.getMonth(), 1);
   try {
-    const [sop, cek, tg, ab, ak] = await Promise.all([
+    const [sop, cek, tg, ab, ak, ik] = await Promise.all([
       Team.from('oa_sop').select('*').limit(2000),
       Team.from('oa_sop_cek').select('*').gte('tanggal', hjTgl(awal)).limit(20000),
       Team.from('oa_target').select('*'),
       Team.from('oa_absen').select('staff_id,tanggal,status,fp_masuk').gte('tanggal', hjTgl(awal)).limit(5000),
-      Team.from('oa_aktivitas').select('staff_id,aksi,created_at').eq('pos', 'kirim').gte('created_at', awal.toISOString()).limit(50000)
+      Team.from('oa_aktivitas').select('staff_id,aksi,created_at').eq('pos', 'kirim').gte('created_at', awal.toISOString()).limit(50000),
+      Team.from('oa_staff').select('*').eq('pakai_akun', Team.uid)
     ]);
+    HJ.ikut = ik.error ? [] : (ik.data || []).filter((x) => x.user_id !== Team.uid);
     const err = sop.error || cek.error;
     if (err) throw new Error(/oa_sop|does not exist|schema cache/i.test(err.message || '')
       ? 'Tabel tugas harian belum ada. Owner perlu menjalankan ulang mode-tim.sql terbaru di Supabase.' : Team.friendly(err));
@@ -110,6 +125,7 @@ async function hjLoad(force) {
   }
   HJ.loading = false; HJ.at = Date.now();
   hjRender();
+  if (typeof etLoad === 'function') etLoad(force);
 }
 
 /* ---------- Hitung target bulan ini ---------- */
@@ -173,7 +189,7 @@ function hjRender() {
   if (!HJ.data) { box.appendChild(node('p', 'team-sum', 'Memuat tugas harian...')); return; }
   if (HJ.data.error) { const e = node('div', 'empty'); e.appendChild(node('b', '', 'Tugas harian belum bisa dimuat')); e.append(HJ.data.error); box.appendChild(e); return; }
   const tabs = [['saya', 'Tugas saya'], ['nilai', 'Tabel nilai']];
-  if (Team.isManager) tabs.push(['rekap', 'Rekap tim'], ['sop', 'Atur SOP divisi']);
+  if (Team.isManager) tabs.push(['rekap', 'Rekap tim'], ['sop', 'Atur SOP divisi'], ['etalase', 'Tugas etalase']);
   if (Team.isOwner) tabs.push(['target', 'Target & bonus']);
   if (!tabs.some(([k]) => k === HJ.tab)) HJ.tab = 'saya';
   if (tabs.length > 1) {
@@ -186,16 +202,18 @@ function hjRender() {
     });
     box.appendChild(seg);
   }
-  ({ saya: hjSaya, nilai: nlTab, rekap: hjRekap, sop: hjSop, target: hjTarget })[HJ.tab](box);
+  ({ saya: hjSaya, nilai: nlTab, rekap: hjRekap, sop: hjSop, target: hjTarget, etalase: etTabKelola })[HJ.tab](box);
 }
 
 function hjBadge() {
   const b = $('#hBadge'); if (!b) return;
   if (!Team.connected || !HJ.data || HJ.data.error || !Team.profile) { b.hidden = true; return; }
   const today = hjTgl(new Date());
-  const list = hjSopFor(Team.profile, hjHariKe(today));
-  const done = new Set(HJ.data.cek.filter((c) => c.staff_id === Team.uid && c.tanggal === today && c.selesai).map((c) => c.sop_id));
-  const n = list.filter((s) => !done.has(s.id)).length;
+  let n = 0;
+  hjPetugasList().forEach((p) => {
+    const done = new Set(HJ.data.cek.filter((c) => c.staff_id === p.user_id && c.tanggal === today && c.selesai).map((c) => c.sop_id));
+    n += hjSopFor(p, hjHariKe(today)).filter((s) => !done.has(s.id)).length;
+  });
   b.hidden = !n; b.textContent = n;
 }
 
@@ -208,14 +226,26 @@ function hjBar(pct, cls) {
 
 // --- Tugas saya ---
 function hjSaya(box) {
-  const me = Team.profile, today = hjTgl(new Date());
+  const me = hjPetugasProfil(), uid = me.user_id, today = hjTgl(new Date());
   const list = hjSopFor(me, hjHariKe(today));
-  const cekOf = new Map(HJ.data.cek.filter((c) => c.staff_id === Team.uid && c.tanggal === today).map((c) => [c.sop_id, c]));
+  const cekOf = new Map(HJ.data.cek.filter((c) => c.staff_id === uid && c.tanggal === today).map((c) => [c.sop_id, c]));
+  const petugas = hjPetugasList();
+  if (petugas.length > 1) {
+    const seg = node('div', 'seg hj-petugas'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-label', 'Petugas');
+    seg.appendChild(node('span', 'hj-petugas-l', 'Petugas:'));
+    petugas.forEach((p) => {
+      const b = node('button', p.user_id === uid ? 'on' : '', p.nama); b.type = 'button';
+      b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', p.user_id === uid);
+      b.onclick = () => { try { localStorage.setItem('hj-petugas', p.user_id); } catch { /* */ } hjRender(); };
+      seg.appendChild(b);
+    });
+    box.appendChild(seg);
+  }
   const done = list.filter((s) => cekOf.get(s.id)?.selesai).length;
 
   const head = node('div', 'hj-head');
   const ht = node('div');
-  ht.appendChild(node('h2', '', 'Tugas harian kamu'));
+  ht.appendChild(node('h2', '', uid === Team.uid ? 'Tugas harian kamu' : `Tugas harian ${me.nama}`));
   ht.appendChild(node('p', 'team-sum', `${new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' })} · Divisi ${hjDiv(me)}`));
   head.appendChild(ht);
   const prog = node('div', 'hj-prog');
@@ -271,14 +301,16 @@ function hjSaya(box) {
     });
     box.appendChild(ul);
   }
-  hjTargetSaya(box, me);
+  if (typeof etPanelPetugas === 'function') etPanelPetugas(box, uid);
+  if (uid === Team.uid) hjTargetSaya(box, me);
 }
 
 async function hjCentang(s, selesai, catatan, cb) {
-  const row = { sop_id: s.id, staff_id: Team.uid, tanggal: hjTgl(new Date()), selesai, catatan };
+  const uid = HJ_PETUGAS();
+  const row = { sop_id: s.id, staff_id: uid, tanggal: hjTgl(new Date()), selesai, catatan };
   const { data, error } = await Team.from('oa_sop_cek').upsert(row, { onConflict: 'sop_id,staff_id,tanggal' }).select().single();
   if (error) { if (cb) cb.checked = !selesai; hjToast(/hari ini/.test(error.message || '') ? 'Centang tugas hanya untuk hari ini.' : Team.friendly(error)); return; }
-  const list = HJ.data.cek, i = list.findIndex((c) => c.sop_id === s.id && c.staff_id === Team.uid && c.tanggal === row.tanggal);
+  const list = HJ.data.cek, i = list.findIndex((c) => c.sop_id === s.id && c.staff_id === uid && c.tanggal === row.tanggal);
   const baru = data || { ...row, selesai_at: new Date().toISOString() };
   if (i >= 0) list[i] = { ...list[i], ...baru }; else list.push(baru);
   hjRender();

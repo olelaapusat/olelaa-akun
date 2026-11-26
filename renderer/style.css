@@ -1424,3 +1424,17 @@ body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-v
 .rp-kas-buruk b { color: #e2572b; }
 .rp-sumber td.rp-dasar { color: var(--muted); font-size: 12px; }
 .rp-sumber td.rp-neg { color: #e2572b; font-weight: 600; }
+
+/* Petugas (login dipakai bersama) & tugas etalase */
+.hj-petugas { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 10px; }
+.hj-petugas-l { font-size: 12.5px; color: var(--muted); padding: 0 6px; }
+.et-sec { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+.et-gbr { display: flex; flex-wrap: wrap; gap: 6px; margin-left: 34px; }
+.et-thumb { width: 92px; height: 92px; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: zoom-in; font-size: 11px; color: var(--muted); }
+.et-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.et-besar { max-width: 100%; max-height: 70vh; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); margin-left: 34px; }
+.et-cat { margin: 0 0 0 34px; font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+.et-form { margin-bottom: 16px; }
+button.danger { color: #e2572b; }
+.hj-petugas button.on { background: var(--accent-btn); color: var(--on-accent); }
+.et-form textarea { font: inherit; font-size: 13px; }

@@ -428,6 +428,7 @@ function rpKas(sec) {
     ['Sisa setelah cicilan', rpRp(sisa), sisa >= 0 ? 'laba cukup menutup cicilan' : 'laba BELUM cukup menutup cicilan', sisa < 0],
     ['Jatuh tempo 14 hari ke depan', rpRp(k.cicilan_14hari), `${(k.utang || []).filter((u) => u.lewat).length ? 'ada yang lewat tempo' : 'tidak ada yang lewat tempo'}`, (k.utang || []).some((u) => u.lewat)],
     ['Sisa utang', rpRp(k.sisa_utang), `${(k.utang || []).length} utang berjalan`],
+    ['Utang supplier (dibayar dari omzet)', rpRp(k.supplier_sisa || 0), k.supplier_14hari ? `${rpRp(k.supplier_14hari)} jatuh tempo 14 hari` : 'tidak memotong laba'],
     ['Saldo kas terakhir', k.kas == null ? 'belum diisi' : rpRp(k.kas), k.kas_tanggal ? `per ${rpTglPendek(k.kas_tanggal)}` : 'isi di Keuangan > Saldo Kas']]
     .forEach(([l, v, ket, buruk]) => { const d = node('div', buruk ? 'rp-kas-buruk' : ''); d.appendChild(node('small', '', l)); d.appendChild(node('b', '', v)); d.appendChild(node('small', '', ket)); kpi.appendChild(d); });
   sec.appendChild(kpi);
@@ -443,18 +444,19 @@ function rpKas(sec) {
   brs('+ Potongan telat/kurang jam', rpRp(k.potongan), 'dari fingerprint');
   brs('− Operasional (perkiraan 1 minggu)', rpRp(k.opex_minggu), k.opex_bulan ? `rata-rata ${rpRp(k.opex_bulan)}/bulan, 3 bulan terakhir (tanpa iklan & cicilan)` : 'belum ada data biaya');
   brs('= Laba bersih (perkiraan)', rpRp(bersih), '', 'rp-utama');
-  brs('− Cicilan utang (per minggu)', rpRp(cicilanMinggu), `total cicilan ${rpRp(k.cicilan_bulanan)}/bulan ÷ 4,33`);
+  brs('− Cicilan utang (per minggu)', rpRp(cicilanMinggu), `cicilan pinjaman ${rpRp(k.cicilan_bulanan)}/bulan ÷ 4,33 (utang supplier tidak termasuk: dibayar dari omzet)`);
   brs('= Sisa setelah cicilan', rpRp(sisa), sisa >= 0 ? 'aman' : 'perlu dibahas: laba belum cukup', 'rp-utama');
   t.appendChild(tb); w.appendChild(t); sec.appendChild(w);
 
   if ((k.utang || []).length) {
     const w2 = node('div', 'rp-tabel'), t2 = node('table', 'kp-tbl rp-sumber');
-    const h2 = node('tr'); ['Utang', 'Cicilan', 'Jatuh tempo berikut', 'Cicilan ke', 'Sisa utang'].forEach((x, i) => h2.appendChild(node('th', i === 1 || i === 4 ? 'rp-num' : '', x)));
+    const h2 = node('tr'); ['Utang', 'Dibayar dari', 'Cicilan', 'Jatuh tempo berikut', 'Cicilan ke', 'Sisa utang'].forEach((x, i) => h2.appendChild(node('th', i === 2 || i === 5 ? 'rp-num' : '', x)));
     t2.appendChild(node('thead')).appendChild(h2);
     const b2 = node('tbody');
     k.utang.forEach((u) => {
       const r = node('tr');
       r.appendChild(node('td', '', `${u.pihak} · ${u.kategori}`));
+      r.appendChild(node('td', 'rp-dasar', u.kategori === 'supplier' ? 'omzet (harga barang)' : 'laba kotor'));
       r.appendChild(node('td', 'rp-num', rpRp(u.cicilan)));
       const tdT = node('td', u.lewat ? 'rp-neg' : '', rpTglPanjang(u.jatuh_tempo) + (u.lewat ? ' · LEWAT TEMPO' : ''));
       r.appendChild(tdT);

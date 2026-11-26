@@ -50,8 +50,11 @@ begin
         'cicilan', round(least(cicilan, sisa)), 'ke', ke + 1, 'dari', n, 'interval', iv, 'jatuh_tempo', berikut,
         'lewat', berikut < _tanggal, 'bayar_akhir', bayar_akhir) order by berikut) from j), '[]'),
     'sisa_utang', coalesce((select round(sum(sisa)) from j), 0),
-    'cicilan_14hari', coalesce((select round(sum(least(cicilan, sisa))) from j where berikut <= _tanggal + 14), 0),
-    'cicilan_bulanan', coalesce((select round(sum(case when iv = 'mingguan' then least(cicilan, sisa) * 4.33 else least(cicilan, sisa) end)) from j), 0),
+    -- pinjaman & utang lain dibayar dari laba kotor; utang supplier (barang stok) dibayar dari omzet
+    'cicilan_14hari', coalesce((select round(sum(least(cicilan, sisa))) from j where berikut <= _tanggal + 14 and kategori <> 'supplier'), 0),
+    'cicilan_bulanan', coalesce((select round(sum(case when iv = 'mingguan' then least(cicilan, sisa) * 4.33 else least(cicilan, sisa) end)) from j where kategori <> 'supplier'), 0),
+    'supplier_sisa', coalesce((select round(sum(sisa)) from j where kategori = 'supplier'), 0),
+    'supplier_14hari', coalesce((select round(sum(least(cicilan, sisa))) from j where berikut <= _tanggal + 14 and kategori = 'supplier'), 0),
     'kas', (select nilai from fin_saldo_kas order by tanggal desc, created_at desc limit 1),
     'kas_tanggal', (select tanggal from fin_saldo_kas order by tanggal desc, created_at desc limit 1)
   ) into hasil;
