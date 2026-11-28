@@ -8,6 +8,7 @@ const MD = { items: [], at: 0, kenal: new Map(), muat: false };
 
 function mdBuka(app, jalur) {
   return (async () => {
+    try { if (await window.api.pindahWeb?.(app, jalur)) return; } catch {}
     let asal = WEB_ASAL;
     try { const u = await webUrl(app); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
     await window.api.openWeb(app, await masukOtomatis(asal + jalur), true);

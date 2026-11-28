@@ -1094,6 +1094,26 @@ function bukaWeb(jenis, url, pindah = false) {
 }
 ipcMain.handle('keu:open', (e, url) => bukaWeb('keuangan', url));
 ipcMain.handle('app:versi', () => app.getVersion());
+/* Jendela Gudang/Keuangan yang sudah terbuka & sudah login: pindah halaman di dalam aplikasinya (tanpa memuat ulang
+   dan tanpa login ulang lewat tiket). Jauh lebih cepat daripada membuka /masuk lagi. false = belum bisa, pakai cara biasa. */
+ipcMain.handle('web:pindah', async (e, jenis, jalur) => {
+  const w = webWins.get(jenis);
+  if (!w || w.isDestroyed() || w.webContents.isLoading()) return false;
+  if (typeof jalur !== 'string' || !/^\/[A-Za-z0-9/_\-?=&.%]*$/.test(jalur) || jalur.length > 200) return false;
+  let kini; try { kini = new URL(w.webContents.getURL()); } catch { return false; }
+  if (kini.protocol !== 'https:' || /^\/(masuk|auth|login)\b/.test(kini.pathname)) return false;
+  try {
+    const ok = await w.webContents.executeJavaScript(`(() => {
+      const s = history.state || {};
+      history.pushState({ ...s, __TSR_index: (Number(s.__TSR_index) || 0) + 1, key: Math.random().toString(36).slice(2) }, '', ${JSON.stringify(jalur)});
+      return location.pathname + location.search;
+    })()`);
+    if (typeof ok !== 'string') return false;
+  } catch { return false; }
+  if (w.isMinimized()) w.restore();
+  w.show(); w.focus();
+  return true;
+});
 ipcMain.handle('web:open', (e, jenis, url, pindah) => bukaWeb(['gudang', 'marketing'].includes(jenis) ? jenis : 'keuangan', url, pindah === true));
 // Cetak lewat aplikasi PDF Windows: PDF disimpan sementara lalu dibuka di aplikasi PDF bawaan (sama seperti unduh lalu cetak)
 ipcMain.handle('dok:buka-pdf', async (e, data, nama) => {

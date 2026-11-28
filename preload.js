@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   openLink: (url) => ipcRenderer.invoke('link:open', url),
   openKeuangan: (url) => ipcRenderer.invoke('keu:open', url),
   openWeb: (jenis, url, pindah) => ipcRenderer.invoke('web:open', jenis, url, !!pindah),
+  pindahWeb: (jenis, jalur) => ipcRenderer.invoke('web:pindah', jenis, jalur),
   versi: () => ipcRenderer.invoke('app:versi'),
   hematGet: () => ipcRenderer.invoke('hemat:get'),
   hematSet: (mode) => ipcRenderer.invoke('hemat:set', mode),

@@ -85,6 +85,8 @@ function hjTombolWeb(s) {
       if (p) { kState.nId = p.id; $('#nFilter').value = ''; $('#nCari').value = ''; paintNaskahTab(); }
       return;
     }
+    // jendela Gudang/Keuangan sudah terbuka: langsung pindah halaman, tanpa muat ulang & login ulang
+    try { if (await window.api.pindahWeb?.(w.app, w.jalur)) return; } catch {}
     b.disabled = true;
     try {
       let asal = WEB_ASAL;
