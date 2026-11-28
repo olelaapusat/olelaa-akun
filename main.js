@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell, dialog, safeStorage, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, dialog, safeStorage, clipboard, Menu } = require('electron');
 const APP_ICON = require('path').join(__dirname, 'renderer', 'assets', 'icon.png');
 const path = require('path');
 const fs = require('fs');
@@ -461,6 +461,39 @@ function bukaDiChrome(acc, url, cadangan) {
   }
 }
 
+/* Jendela akun tidak punya menu/tombol browser, jadi navigasi disediakan lewat:
+   - keyboard: F5 / Ctrl+R muat ulang, Ctrl+Shift+R / Ctrl+F5 muat ulang total, Alt+← kembali, Alt+→ maju
+   - klik kanan: Kembali, Maju, Muat ulang, Muat ulang total, plus Salin/Tempel */
+function navigasiJendela(wc) {
+  const riwayat = () => wc.navigationHistory;
+  const muat = (total) => (total ? wc.reloadIgnoringCache() : wc.reload());
+  wc.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown') return;
+    const k = (i.key || '').toLowerCase();
+    if (k === 'f5' || ((i.control || i.meta) && k === 'r')) { e.preventDefault(); muat(i.shift || i.control && k === 'f5'); return; }
+    if (i.alt && k === 'arrowleft' && riwayat()?.canGoBack()) { e.preventDefault(); riwayat().goBack(); return; }
+    if (i.alt && k === 'arrowright' && riwayat()?.canGoForward()) { e.preventDefault(); riwayat().goForward(); }
+  });
+  wc.on('context-menu', (e, p) => {
+    const item = [];
+    if (p.isEditable) {
+      item.push({ label: 'Potong', role: 'cut', enabled: p.editFlags.canCut }, { label: 'Salin', role: 'copy', enabled: p.editFlags.canCopy },
+        { label: 'Tempel', role: 'paste', enabled: p.editFlags.canPaste }, { label: 'Pilih semua', role: 'selectAll' }, { type: 'separator' });
+    } else if (p.selectionText && p.selectionText.trim()) {
+      item.push({ label: 'Salin', role: 'copy' }, { type: 'separator' });
+    }
+    if (p.linkURL && webBiasa(p.linkURL)) item.push({ label: 'Salin alamat link', click: () => clipboard.writeText(p.linkURL) }, { type: 'separator' });
+    item.push(
+      { label: 'Kembali', accelerator: 'Alt+Left', enabled: Boolean(riwayat()?.canGoBack()), click: () => riwayat().goBack() },
+      { label: 'Maju', accelerator: 'Alt+Right', enabled: Boolean(riwayat()?.canGoForward()), click: () => riwayat().goForward() },
+      { label: 'Muat ulang', accelerator: 'F5', click: () => muat(false) },
+      { label: 'Muat ulang total (kalau halaman macet)', accelerator: 'Ctrl+Shift+R', click: () => muat(true) },
+    );
+    const w = BrowserWindow.fromWebContents(wc);
+    Menu.buildFromTemplate(item).popup(w ? { window: w } : {});
+  });
+}
+
 function openAccount(acc) {
   if (akunGoogle(acc)) return bukaDiChrome(acc, acc.url);
   const existing = wins.get(acc.id);
@@ -524,7 +557,9 @@ function openAccount(acc) {
   });
   wc.on('will-navigate', (e, url) => { if (!webBiasa(url)) e.preventDefault(); });
   wc.on('will-frame-navigate', (e) => { if (!webBiasa(e.url)) e.preventDefault(); });
+  navigasiJendela(wc);
   wc.on('did-create-window', (child) => {
+    navigasiJendela(child.webContents);
     child.webContents.on('will-navigate', (e, url) => { if (!webBiasa(url)) e.preventDefault(); });
     child.webContents.setWindowOpenHandler(({ url }) => webBiasa(url) ? { action: 'allow', overrideBrowserWindowOptions: { webPreferences } } : { action: 'deny' });
   });
