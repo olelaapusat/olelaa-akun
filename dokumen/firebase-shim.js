@@ -99,8 +99,8 @@
     // Logo disimpan langsung di database (Firestore) sebagai gambar kecil terkompres,
     // jadi TIDAK butuh Firebase Storage (yang sekarang mewajibkan paket berbayar Blaze).
     const claudeAssets = {
-      async upload(file){
-        const dataUrl = await shrinkImage(file, 240);
+      async upload(file, maxSide){
+        const dataUrl = await shrinkImage(file, maxSide || 240);
         return { id: 'inline', url: dataUrl };
       }
     };

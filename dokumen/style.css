@@ -219,6 +219,7 @@ td.chev{ width:24px; color:var(--muted); }
 .margin-grid label{ font-size:11px; color:var(--muted); display:flex; flex-direction:column; gap:3px; }
 .margin-grid input, .margin-grid select{ background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:6px 7px; color:var(--text); }
 .logo-preview{ min-height:40px; display:flex; align-items:center; margin-bottom:6px; }
+.ttd-preview img{ height:56px; background:#fff; border:1px dashed var(--border); padding:2px; }
 .logo-preview img{ height:40px; object-fit:contain; border-radius:6px; }
 
 /* ---------- uji cetak ---------- */

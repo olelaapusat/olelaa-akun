@@ -176,6 +176,13 @@ function openPenerbitModal(existingId){
     <div class="field"><label>Email</label><input type="text" id="m_pen_email" value="${esc(existing?.email||'')}" placeholder="Opsional"></div>
     <div class="field"><label>Kota (untuk tanggal surat)</label><input type="text" id="m_pen_kota" value="${esc(existing?.kota||'')}" placeholder="Contoh: Pasuruan"></div>
     <div class="field field-full"><label>Nama penanda tangan (di bawah &quot;Hormat kami&quot;, untuk Penawaran, Invoice &amp; Surat Jalan)</label><input type="text" id="m_pen_ttd" value="${esc(existing?.penandatangan||'')}" placeholder="Contoh: Irfan Hidayatulloh"></div>
+    <div class="field field-full">
+      <label>Gambar tanda tangan / stempel (opsional)</label>
+      <input type="hidden" id="m_pen_ttdUrl" value="${esc(existing?.ttdUrl||'')}">
+      <div id="m_pen_ttdPreview" class="logo-preview ttd-preview">${existing?.ttdUrl ? `<img src="${existing.ttdUrl}" alt="Tanda tangan">` : '<span class="muted-text small">Belum ada gambar tanda tangan</span>'}</div>
+      <input type="file" id="m_pen_ttdFile" accept="image/png,image/jpeg,image/webp">
+      <p class="muted-text small">Foto/scan tanda tangan di kertas putih (paling bagus PNG latar transparan). Ditempel di atas nama pada kolom &quot;Hormat kami&quot; di semua cetak.${existing?.ttdUrl ? ' <button class="btn btn-ghost btn-sm" data-action="hapus-ttd" type="button">Hapus gambar</button>' : ''}</p>
+    </div>
     <div class="field field-full"><label>Teks Footer Cetak (opsional)</label><input type="text" id="m_pen_footer" value="${esc(existing?.footer||'')}"></div>
     <div class="field field-full">
       <label>Logo (opsional)</label>
@@ -189,6 +196,48 @@ function openPenerbitModal(existingId){
       <button class="btn btn-primary" data-action="save-penerbit" data-id="${existing?existing.id:''}" type="button">Simpan</button>
     </div>
   `);
+}
+
+async function handleTtdFileChange(fileInput){
+  if(!App.claudeAssets){ D.showToast('Upload tanda tangan tidak tersedia di tampilan ini.', 'err'); return; }
+  const file = fileInput.files && fileInput.files[0];
+  if(!file) return;
+  const preview = document.getElementById('m_pen_ttdPreview');
+  if(preview) preview.innerHTML = '<span class="muted-text small">Mengunggah...</span>';
+  try{
+    const res = await App.claudeAssets.upload(file, 420);
+    const hiddenUrl = document.getElementById('m_pen_ttdUrl');
+    if(hiddenUrl) hiddenUrl.value = res.url;
+    if(preview) preview.innerHTML = `<img src="${res.url}" alt="Tanda tangan">`;
+  }catch(e){
+    console.error(e);
+    if(preview) preview.innerHTML = '<span class="muted-text small">Gagal mengunggah tanda tangan.</span>';
+    D.showToast('Gagal mengunggah tanda tangan.', 'err');
+  }
+}
+
+function hapusTtdDiModal(){
+  const hiddenUrl = document.getElementById('m_pen_ttdUrl');
+  if(hiddenUrl) hiddenUrl.value = '';
+  const preview = document.getElementById('m_pen_ttdPreview');
+  if(preview) preview.innerHTML = '<span class="muted-text small">Gambar dihapus (klik Simpan).</span>';
+}
+
+/* Gambar tanda tangan untuk cetak: dari snapshot dokumen, atau profil penerbit terbaru (dokumen lama). */
+async function muatTtd(p){
+  if(App.settings.tampilkanTtd === false) return null;
+  const kini = (App.penerbitList||[]).find(x => x.id === (p && p.id)) || {};
+  const url = (p && p.ttdUrl) || kini.ttdUrl || null;
+  if(!url) return null;
+  try{ return await assetUrlToDataUrl(url); }catch(e){ return null; }
+}
+
+/* Tempel gambar tanda tangan berdiri di atas garis (bottomY), kotak maks maxW x maxH mm, rasio asli. */
+function gambarTtd(pdf, data, cx, bottomY, maxW, maxH){
+  if(!data) return;
+  let w = maxW, h = maxH;
+  try{ const pr = pdf.getImageProperties(data); const r = pr.width / pr.height; h = maxH; w = h*r; if(w > maxW){ w = maxW; h = w / r; } }catch(e){}
+  try{ pdf.addImage(data, cx - w/2, bottomY - h, w, h); }catch(e){ /* gambar tidak bisa dipakai, lewati */ }
 }
 
 async function handleLogoFileChange(fileInput){
@@ -217,7 +266,7 @@ async function savePenerbit(id){
   if(!nama){ D.showToast('Nama usaha wajib diisi.', 'err'); return; }
   const body = {
     nama, alamat:val('m_pen_alamat'), telepon:val('m_pen_telepon'), rekening:val('m_pen_rekening'),
-    footer:val('m_pen_footer'), tagline:val('m_pen_tagline').trim(), email:val('m_pen_email').trim(), kota:val('m_pen_kota').trim(), penandatangan:val('m_pen_ttd').trim(), logoAssetId: val('m_pen_logoAssetId') || null, logoUrl: val('m_pen_logoUrl') || null, aktif:true,
+    footer:val('m_pen_footer'), tagline:val('m_pen_tagline').trim(), email:val('m_pen_email').trim(), kota:val('m_pen_kota').trim(), penandatangan:val('m_pen_ttd').trim(), ttdUrl: val('m_pen_ttdUrl') || null, logoAssetId: val('m_pen_logoAssetId') || null, logoUrl: val('m_pen_logoUrl') || null, aktif:true,
   };
   try{
     if(id){ await App.claudeDb.collection('penerbit').doc(id).update(body); }
@@ -285,6 +334,7 @@ function renderPengaturanModule(){
         ${marginBlock('suratjalan','Surat Jalan')}
       </div>
       <label class="chk"><input type="checkbox" id="s_tampilkanLogo" ${s.tampilkanLogo?'checked':''}> Tampilkan logo penerbit pada cetak/PDF</label>
+      <label class="chk"><input type="checkbox" id="s_tampilkanTtd" ${s.tampilkanTtd!==false?'checked':''}> Tampilkan gambar tanda tangan pada cetak/PDF (gambar diatur di Profil Penerbit)</label>
 
       <h3 class="section-title">Syarat &amp; Ketentuan Default (Penawaran Harga)</h3>
       <div class="field field-full"><textarea id="s_sk" rows="5">${esc(s.skDefault)}</textarea></div>
@@ -317,6 +367,7 @@ async function saveSettings(){
     },
     masaBerlakuHariDefault: toNum(val('s_masaBerlakuHariDefault')) || 7,
     tampilkanLogo: chk('s_tampilkanLogo'),
+    tampilkanTtd: chk('s_tampilkanTtd'),
     skDefault: val('s_sk'),
     margin: {
       penawaran: {top:toNum(val('s_margin_penawaran_top'))||15, bottom:toNum(val('s_margin_penawaran_bottom'))||15, left:toNum(val('s_margin_penawaran_left'))||15, right:toNum(val('s_margin_penawaran_right'))||15, ukuran: val('s_margin_penawaran_ukuran')||'a4'},
@@ -607,10 +658,12 @@ async function generateDocPdf(typeKey, id){
   pdf.setFontSize(9); pdf.setFont('helvetica','normal');
   const sigCols = typeKey==='suratjalan' ? ['Pengirim','Pembawa / Sopir','Penerima'] : ['Hormat kami,', (typeKey==='penawaran'?'Menyetujui,':'Pelanggan,')];
   const colW = contentW / sigCols.length;
+  const ttdData = typeKey==='suratjalan' ? null : await muatTtd(penerbit);
   sigCols.forEach((lab,i)=>{
     const cx = left + colW*i + colW/2;
     pdf.text(lab, cx, sigY, {align:'center'});
     if(i===0 && penerbit.nama && typeKey!=='suratjalan') pdf.text(penerbit.nama, cx, sigY+4.5, {align:'center'});
+    if(i===0) gambarTtd(pdf, ttdData, cx, sigY+17.5, 40, 12);
     pdf.line(cx-20, sigY+18, cx+20, sigY+18);
     const nm = (i===0 && typeKey!=='suratjalan') ? penerbit.penandatangan : '';
     if(nm){ pdf.setFont('helvetica','bold'); pdf.text(nm, cx, sigY+22, {align:'center'}); pdf.setFont('helvetica','normal'); }
@@ -738,6 +791,7 @@ async function generateSuratJalanPdf(d){
   };
   garis(d.penerima || '', kiriX);
   garis(d.namaSopir || '', tengahX);
+  gambarTtd(pdf, await muatTtd(p), kananX, ttdY - 4.5, 42, 18);
   garis(p.penandatangan || '', kananX);
 
   if(p.footer){
@@ -817,7 +871,7 @@ function sjInfoBox(g, x, y, w, judul, rows){
 }
 
 // Kolom tanda tangan sama lebar: label, ruang tanda tangan, garis, nama di bawah garis
-function sjTtd(g, y, cols){
+function sjTtd(g, y, cols, ttdData){
   const { pdf, L, CW, H, B, T, s } = g;
   if(y + 34 > H - B){ pdf.addPage(); y = T + 6; }
   const cw = CW / cols.length;
@@ -826,6 +880,7 @@ function sjTtd(g, y, cols){
     const cx = L + cw*i + cw/2;
     pdf.setFont('helvetica','normal'); pdf.text(label, cx, y, {align:'center'});
     const gy = y + 22;
+    if(ttdData && label === 'Hormat kami,') gambarTtd(pdf, ttdData, cx, gy - 0.5, 42, 16);
     pdf.line(cx - 22, gy, cx + 22, gy);
     if(nama){ pdf.setFont('helvetica','bold'); pdf.text(nama, cx, gy + 4.5, {align:'center'}); }
   });
@@ -873,7 +928,7 @@ async function generateFakturMenyusulPdf(d, menyusul = true){
   pdf.setFontSize(8*s);
   pdf.text(menyusul ? 'NB: Barang diterima dalam keadaan baik dan cukup. Faktur/tagihan menyusul.' : 'NB: Mohon diperiksa, barang diterima dalam keadaan baik dan cukup.', L, y);
   y += 9;
-  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']]);
+  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p));
   await sjSave(pdf, d, 'Surat Jalan');
 }
 
@@ -916,7 +971,7 @@ async function generateNotaJualPdf(d){
   pdf.setFontSize(8*s);
   pdf.text('NB: Retur barang maksimal 3 hari setelah barang diterima.', L, y);
   y += 9;
-  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']]);
+  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p));
   await sjSave(pdf, d, 'Invoice');
 }
 
@@ -996,7 +1051,7 @@ async function generateKotakPdf(typeKey, d){
     const sk = pdf.splitTextToSize(d.sk, CW); pdf.text(sk, L, y); y += sk.length*3.8 + 2;
   }
   y += 7;
-  sjTtd(g, y, inv ? [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']] : [['Menyetujui,', ''], ['Hormat kami,', p.penandatangan || '']]);
+  sjTtd(g, y, inv ? [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']] : [['Menyetujui,', ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p));
   if(p.footer){
     const n = pdf.internal.getNumberOfPages();
     for(let i = 1; i <= n; i++){ pdf.setPage(i); pdf.setFont('helvetica','normal'); pdf.setFontSize(8); pdf.text(p.footer, L, H - B + 8); }
@@ -1095,6 +1150,7 @@ function handleModalClick(e){
     case 'confirm-payment': D.confirmPayment(type, id); break;
     case 'save-pelanggan': savePelanggan(id || null, el.getAttribute('data-quick')==='1'); break;
     case 'save-penerbit': savePenerbit(id || null); break;
+    case 'hapus-ttd': hapusTtdDiModal(); break;
     default: if(D.handleExportAction) D.handleExportAction(action, el); break;
   }
 }
@@ -1177,6 +1233,9 @@ function handleRootChange(e){
 function handleModalChange(e){
   if(e.target.id === 'm_pen_logoFile'){
     handleLogoFileChange(e.target);
+  }
+  if(e.target.id === 'm_pen_ttdFile'){
+    handleTtdFileChange(e.target);
   }
 }
 

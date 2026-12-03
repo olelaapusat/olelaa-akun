@@ -190,6 +190,7 @@ function defaultSettings(){
       suratjalan:{top:15,right:15,bottom:15,left:15,ukuran:'a4'},
     },
     tampilkanLogo:true,
+    tampilkanTtd:true,
   };
 }
 
@@ -374,7 +375,7 @@ function computeTotals(items, diskonTotal, ongkir, ppnAktif, ppnPersen){
 
 function snapshotPenerbit(p){
   if(!p) return null;
-  return {id:p.id, nama:p.nama||'', alamat:p.alamat||'', telepon:p.telepon||'', rekening:p.rekening||'', footer:p.footer||'', tagline:p.tagline||'', email:p.email||'', kota:p.kota||'', penandatangan:p.penandatangan||'', logoAssetId: App.settings.tampilkanLogo ? (p.logoAssetId||null) : null, logoUrl: App.settings.tampilkanLogo ? (p.logoUrl||null) : null};
+  return {id:p.id, nama:p.nama||'', alamat:p.alamat||'', telepon:p.telepon||'', rekening:p.rekening||'', footer:p.footer||'', tagline:p.tagline||'', email:p.email||'', kota:p.kota||'', penandatangan:p.penandatangan||'', ttdUrl:p.ttdUrl||null, logoAssetId: App.settings.tampilkanLogo ? (p.logoAssetId||null) : null, logoUrl: App.settings.tampilkanLogo ? (p.logoUrl||null) : null};
 }
 // Profil penerbit untuk dicetak/ditampilkan: selalu memakai isi Profil Penerbit TERBARU,
 // jadi perubahan di Profil Penerbit langsung berlaku di Penawaran, Invoice, dan Surat Jalan (lama maupun baru).
