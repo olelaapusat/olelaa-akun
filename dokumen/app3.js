@@ -661,21 +661,22 @@ async function generateDocPdf(typeKey, id){
     noteY += 4 + sLines.length*4 + 3;
   }
 
+  const ttdData = typeKey==='suratjalan' ? null : await muatTtd(penerbit, typeKey);
+  const ex = ttdData ? 7 : 0; // ruang tambahan untuk gambar tanda tangan yang besar
   let sigY = noteY + 14;
-  if(sigY + 26 > pageH - bottom){ pdf.addPage(); sigY = top + 12; }
+  if(sigY + 26 + ex > pageH - bottom){ pdf.addPage(); sigY = top + 12; }
   pdf.setFontSize(9); pdf.setFont('helvetica','normal');
   const sigCols = typeKey==='suratjalan' ? ['Pengirim','Pembawa / Sopir','Penerima'] : ['Hormat kami,', (typeKey==='penawaran'?'Menyetujui,':'Pelanggan,')];
   const colW = contentW / sigCols.length;
-  const ttdData = typeKey==='suratjalan' ? null : await muatTtd(penerbit, typeKey);
   sigCols.forEach((lab,i)=>{
     const cx = left + colW*i + colW/2;
     pdf.text(lab, cx, sigY, {align:'center'});
     if(i===0 && penerbit.nama && typeKey!=='suratjalan') pdf.text(penerbit.nama, cx, sigY+4.5, {align:'center'});
-    if(i===0) gambarTtd(pdf, ttdData, cx, sigY+17.5, 40, 12);
-    pdf.line(cx-20, sigY+18, cx+20, sigY+18);
+    if(i===0) gambarTtd(pdf, ttdData, cx, sigY+17.5+ex, 62, 19);
+    pdf.line(cx-20, sigY+18+ex, cx+20, sigY+18+ex);
     const nm = (i===0 && typeKey!=='suratjalan') ? penerbit.penandatangan : '';
-    if(nm){ pdf.setFont('helvetica','bold'); pdf.text(nm, cx, sigY+22, {align:'center'}); pdf.setFont('helvetica','normal'); }
-    else pdf.text('( ........................ )', cx, sigY+22, {align:'center'});
+    if(nm){ pdf.setFont('helvetica','bold'); pdf.text(nm, cx, sigY+22+ex, {align:'center'}); pdf.setFont('helvetica','normal'); }
+    else pdf.text('( ........................ )', cx, sigY+22+ex, {align:'center'});
   });
 
   const totalPages = pdf.internal.getNumberOfPages();
@@ -784,7 +785,9 @@ async function generateSuratJalanPdf(d){
   pdf.setFontSize(fs(11));
   pdf.text('Mohon diperiksa kembali keadaan barang dan diterima.', left, y);
   y += 14;
-  if(y + 40 > pageH - bottom){ pdf.addPage(); y = top + 10; }
+  const ttdSj = await muatTtd(p, 'suratjalan');
+  const exSj = ttdSj ? 7 : 0; // ruang tambahan untuk gambar tanda tangan yang besar
+  if(y + 40 + exSj > pageH - bottom){ pdf.addPage(); y = top + 10; }
 
   // --- Tanda tangan: Penerima, Supir, Hormat kami (sama seperti faktur menyusul) ---
   const kiriX = left + contentW*(1/6), tengahX = left + contentW/2, kananX = left + contentW*(5/6);
@@ -792,14 +795,14 @@ async function generateSuratJalanPdf(d){
   pdf.text('Supir,', tengahX, y + 6, {align:'center'});
   pdf.text('Hormat kami,', kananX, y, {align:'center'});
   pdf.text(p.nama || '', kananX, y + 6, {align:'center'});
-  const ttdY = y + 34;
+  const ttdY = y + 34 + exSj;
   const garis = (txt, x) => {
     if(txt){ pdf.text(txt, x, ttdY, {align:'center'}); const w = pdf.getTextWidth(txt); pdf.setLineWidth(0.25); pdf.line(x-w/2, ttdY+0.9, x+w/2, ttdY+0.9); }
     else pdf.text('( ........................ )', x, ttdY, {align:'center'});
   };
   garis(d.penerima || '', kiriX);
   garis(d.namaSopir || '', tengahX);
-  gambarTtd(pdf, await muatTtd(p, 'suratjalan'), kananX, ttdY - 4.5, 42, 18);
+  gambarTtd(pdf, ttdSj, kananX, ttdY - 4.5, Math.min(62, contentW/3 - 4), 26);
   garis(p.penandatangan || '', kananX);
 
   if(p.footer){
@@ -881,18 +884,19 @@ function sjInfoBox(g, x, y, w, judul, rows){
 // Kolom tanda tangan sama lebar: label, ruang tanda tangan, garis, nama di bawah garis
 function sjTtd(g, y, cols, ttdData){
   const { pdf, L, CW, H, B, T, s } = g;
-  if(y + 34 > H - B){ pdf.addPage(); y = T + 6; }
+  const ex = ttdData ? 7 : 0; // ruang tambahan untuk gambar tanda tangan yang besar
+  if(y + 34 + ex > H - B){ pdf.addPage(); y = T + 6; }
   const cw = CW / cols.length;
   pdf.setFontSize(9.5*s); pdf.setLineWidth(0.25);
   cols.forEach(([label, nama], i) => {
     const cx = L + cw*i + cw/2;
     pdf.setFont('helvetica','normal'); pdf.text(label, cx, y, {align:'center'});
-    const gy = y + 22;
-    if(ttdData && label === 'Hormat kami,') gambarTtd(pdf, ttdData, cx, gy - 0.5, 42, 16);
+    const gy = y + 22 + ex;
+    if(ttdData && label === 'Hormat kami,') gambarTtd(pdf, ttdData, cx, gy - 0.5, Math.min(62, cw - 4), 24);
     pdf.line(cx - 22, gy, cx + 22, gy);
     if(nama){ pdf.setFont('helvetica','bold'); pdf.text(nama, cx, gy + 4.5, {align:'center'}); }
   });
-  return y + 30;
+  return y + 30 + ex;
 }
 
 function sjTabel(g, y, head, body, colStyles, minRows){
