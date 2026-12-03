@@ -224,8 +224,9 @@ function hapusTtdDiModal(){
 }
 
 /* Gambar tanda tangan untuk cetak: dari snapshot dokumen, atau profil penerbit terbaru (dokumen lama). */
-async function muatTtd(p){
+async function muatTtd(p, jenis){
   if(App.settings.tampilkanTtd === false) return null;
+  if(jenis && (App.settings.ttdPer||{})[jenis] === false) return null;
   const kini = (App.penerbitList||[]).find(x => x.id === (p && p.id)) || {};
   const url = (p && p.ttdUrl) || kini.ttdUrl || null;
   if(!url) return null;
@@ -334,7 +335,13 @@ function renderPengaturanModule(){
         ${marginBlock('suratjalan','Surat Jalan')}
       </div>
       <label class="chk"><input type="checkbox" id="s_tampilkanLogo" ${s.tampilkanLogo?'checked':''}> Tampilkan logo penerbit pada cetak/PDF</label>
-      <label class="chk"><input type="checkbox" id="s_tampilkanTtd" ${s.tampilkanTtd!==false?'checked':''}> Tampilkan gambar tanda tangan pada cetak/PDF (gambar diatur di Profil Penerbit)</label>
+      <div class="field field-full"><label>Gambar tanda tangan / stempel pada cetak (gambar diatur di Profil Penerbit)</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px 18px">
+          <label class="chk"><input type="checkbox" id="s_ttd_penawaran" ${s.tampilkanTtd!==false && (s.ttdPer||{}).penawaran!==false?'checked':''}> Penawaran Harga</label>
+          <label class="chk"><input type="checkbox" id="s_ttd_invoice" ${s.tampilkanTtd!==false && (s.ttdPer||{}).invoice!==false?'checked':''}> Invoice</label>
+          <label class="chk"><input type="checkbox" id="s_ttd_suratjalan" ${s.tampilkanTtd!==false && (s.ttdPer||{}).suratjalan!==false?'checked':''}> Surat Jalan</label>
+        </div>
+      </div>
 
       <h3 class="section-title">Syarat &amp; Ketentuan Default (Penawaran Harga)</h3>
       <div class="field field-full"><textarea id="s_sk" rows="5">${esc(s.skDefault)}</textarea></div>
@@ -367,7 +374,8 @@ async function saveSettings(){
     },
     masaBerlakuHariDefault: toNum(val('s_masaBerlakuHariDefault')) || 7,
     tampilkanLogo: chk('s_tampilkanLogo'),
-    tampilkanTtd: chk('s_tampilkanTtd'),
+    tampilkanTtd: true,
+    ttdPer: { penawaran: chk('s_ttd_penawaran'), invoice: chk('s_ttd_invoice'), suratjalan: chk('s_ttd_suratjalan') },
     skDefault: val('s_sk'),
     margin: {
       penawaran: {top:toNum(val('s_margin_penawaran_top'))||15, bottom:toNum(val('s_margin_penawaran_bottom'))||15, left:toNum(val('s_margin_penawaran_left'))||15, right:toNum(val('s_margin_penawaran_right'))||15, ukuran: val('s_margin_penawaran_ukuran')||'a4'},
@@ -658,7 +666,7 @@ async function generateDocPdf(typeKey, id){
   pdf.setFontSize(9); pdf.setFont('helvetica','normal');
   const sigCols = typeKey==='suratjalan' ? ['Pengirim','Pembawa / Sopir','Penerima'] : ['Hormat kami,', (typeKey==='penawaran'?'Menyetujui,':'Pelanggan,')];
   const colW = contentW / sigCols.length;
-  const ttdData = typeKey==='suratjalan' ? null : await muatTtd(penerbit);
+  const ttdData = typeKey==='suratjalan' ? null : await muatTtd(penerbit, typeKey);
   sigCols.forEach((lab,i)=>{
     const cx = left + colW*i + colW/2;
     pdf.text(lab, cx, sigY, {align:'center'});
@@ -791,7 +799,7 @@ async function generateSuratJalanPdf(d){
   };
   garis(d.penerima || '', kiriX);
   garis(d.namaSopir || '', tengahX);
-  gambarTtd(pdf, await muatTtd(p), kananX, ttdY - 4.5, 42, 18);
+  gambarTtd(pdf, await muatTtd(p, 'suratjalan'), kananX, ttdY - 4.5, 42, 18);
   garis(p.penandatangan || '', kananX);
 
   if(p.footer){
@@ -928,7 +936,7 @@ async function generateFakturMenyusulPdf(d, menyusul = true){
   pdf.setFontSize(8*s);
   pdf.text(menyusul ? 'NB: Barang diterima dalam keadaan baik dan cukup. Faktur/tagihan menyusul.' : 'NB: Mohon diperiksa, barang diterima dalam keadaan baik dan cukup.', L, y);
   y += 9;
-  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p));
+  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p, 'suratjalan'));
   await sjSave(pdf, d, 'Surat Jalan');
 }
 
@@ -971,7 +979,7 @@ async function generateNotaJualPdf(d){
   pdf.setFontSize(8*s);
   pdf.text('NB: Retur barang maksimal 3 hari setelah barang diterima.', L, y);
   y += 9;
-  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p));
+  sjTtd(g, y, [['Penerima,', ''], ['Sopir,', d.namaSopir || ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p, 'suratjalan'));
   await sjSave(pdf, d, 'Invoice');
 }
 
@@ -1051,7 +1059,7 @@ async function generateKotakPdf(typeKey, d){
     const sk = pdf.splitTextToSize(d.sk, CW); pdf.text(sk, L, y); y += sk.length*3.8 + 2;
   }
   y += 7;
-  sjTtd(g, y, inv ? [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']] : [['Menyetujui,', ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p));
+  sjTtd(g, y, inv ? [['Penerima,', ''], ['Hormat kami,', p.penandatangan || '']] : [['Menyetujui,', ''], ['Hormat kami,', p.penandatangan || '']], await muatTtd(p, typeKey));
   if(p.footer){
     const n = pdf.internal.getNumberOfPages();
     for(let i = 1; i <= n; i++){ pdf.setPage(i); pdf.setFont('helvetica','normal'); pdf.setFontSize(8); pdf.text(p.footer, L, H - B + 8); }

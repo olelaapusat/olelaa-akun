@@ -191,6 +191,7 @@ function defaultSettings(){
     },
     tampilkanLogo:true,
     tampilkanTtd:true,
+    ttdPer:{penawaran:true, invoice:true, suratjalan:true},
   };
 }
 
