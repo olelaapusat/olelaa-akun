@@ -50,6 +50,13 @@ function paintTimButton() {
     else Team.rpc('has_module', { _user_id: Team.uid, _module: 'marketing' })
       .then(({ data }) => { $('#btnMarketing').hidden = !(data === true && Team.connected); }).catch(() => {});
   }
+  // Pusat Kendali: hanya akun Owner di aplikasi web (Olela Pusat & Syahril)
+  $('#btnKendali').hidden = true;
+  if (Team.connected && Team.uid) {
+    if (Team.isOwner) $('#btnKendali').hidden = false;
+    else Team.rpc('is_owner', { _user_id: Team.uid })
+      .then(({ data }) => { $('#btnKendali').hidden = !(data === true && Team.connected); }).catch(() => {});
+  }
   if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }
 

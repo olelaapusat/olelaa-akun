@@ -663,6 +663,12 @@ $('#btnMarketing').onclick = async () => {
   try { const u = await webUrl('gudang'); if (u) asal = new URL(u).origin; } catch {}
   window.api.openWeb('marketing', await masukOtomatis(asal + '/marketing'), true);
 };
+// Pusat Kendali (khusus Owner) = aplikasi web yang sama, langsung ke halaman /kendali
+$('#btnKendali').onclick = async () => {
+  let asal = WEB_ASAL;
+  try { const u = await webUrl('gudang'); if (u) asal = new URL(u).origin; } catch {}
+  window.api.openWeb('kendali', await masukOtomatis(asal + '/kendali'), true);
+};
 $('#keuBatal').onclick = () => $('#dlgKeu').close();
 $('#formKeu').onsubmit = async (e) => {
   e.preventDefault();
