@@ -52,10 +52,11 @@ function paintTimButton() {
   }
   // Pusat Kendali: hanya akun Owner di aplikasi web (Olela Pusat & Syahril)
   $('#btnKendali').hidden = true;
+  window.olelaaWebOwner = false;
   if (Team.connected && Team.uid) {
-    if (Team.isOwner) $('#btnKendali').hidden = false;
+    if (Team.isOwner) { $('#btnKendali').hidden = false; window.olelaaWebOwner = true; }
     else Team.rpc('is_owner', { _user_id: Team.uid })
-      .then(({ data }) => { $('#btnKendali').hidden = !(data === true && Team.connected); }).catch(() => {});
+      .then(({ data }) => { window.olelaaWebOwner = data === true; $('#btnKendali').hidden = !(data === true && Team.connected); }).catch(() => {});
   }
   if (typeof window.pjGantiOrang === 'function') window.pjGantiOrang();
 }

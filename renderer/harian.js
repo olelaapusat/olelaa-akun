@@ -31,10 +31,13 @@ const hjBox = () => $('#harian');
 const HJ_WEB = [
   { cocok: /ajukan belanja|usulan belanja/i, label: 'Buka Saran Belanja Stok', app: 'gudang', jalur: '/belanja' },
   { cocok: /notifikasi harga/i, label: 'Buka notifikasi harga', app: 'keuangan', jalur: '/notifikasi' },
-  { cocok: /iklan|roas/i, label: 'Upload file iklan', app: 'keuangan', jalur: '/keuangan/biaya-iklan' },
-  { cocok: /penghasilan|income|dana masuk/i, label: 'Import penghasilan', app: 'keuangan', jalur: '/keuangan/penghasilan' },
-  { cocok: /harga minimal|cek harga/i, label: 'Buka Harga minimal', app: 'keuangan', jalur: '/keuangan' },
-  { cocok: /yang minus|laba setelah iklan/i, label: 'Buka Laba setelah iklan', app: 'keuangan', jalur: '/keuangan' },
+  { cocok: /iklan|roas/i, label: 'Buka Biaya Iklan', app: 'kendali', jalur: '/kendali/biaya-iklan' },
+  { cocok: /penghasilan|income|dana masuk/i, label: 'Import penghasilan', app: 'kendali', jalur: '/kendali/penghasilan' },
+  { cocok: /harga minimal|cek harga|anti minus/i, label: 'Buka Laba setelah iklan', app: 'kendali', jalur: '/kendali' },
+  { cocok: /yang minus|laba setelah iklan/i, label: 'Buka Laba setelah iklan', app: 'kendali', jalur: '/kendali' },
+  { cocok: /data trust|data bisa dipercaya/i, label: 'Buka Data Trust', app: 'kendali', jalur: '/data-trust' },
+  { cocok: /okr|prioritas minggu|growth/i, label: 'Buka Growth & Execution', app: 'kendali', jalur: '/growth' },
+  { cocok: /dasbor ceo|keputusan/i, label: 'Buka Dasbor CEO', app: 'kendali', jalur: '/ceo' },
   { cocok: /pengeluaran|kas harian/i, label: 'Catat biaya', app: 'keuangan', jalur: '/keuangan/biaya' },
   { cocok: /laporan harian keuangan|cocokkan laporan/i, label: 'Buka Laporan Harian', app: 'keuangan', jalur: '/keuangan/harian' },
   { cocok: /omzet & laba|keuangan mingguan/i, label: 'Buka Laporan Bulanan', app: 'keuangan', jalur: '/keuangan/bulanan' },
@@ -54,14 +57,17 @@ const HJ_WEB = [
   { cocok: /barang datang|stok masuk/i, label: 'Scan stok masuk', app: 'gudang', jalur: '/scan' },
   { cocok: /stok tipis|barang keluar|stock opname|stok opname|cek stok/i, label: 'Lihat stok motif', app: 'gudang', jalur: '/motif' }
 ];
-function hjTombolWeb(s) {
-  const w = HJ_WEB.find((x) => x.cocok.test(s.judul || ''));
-  if (!w || typeof masukOtomatis !== 'function') return null;
-  const boleh = w.lokal === 'kompetitor' ? (typeof KP === 'object' && KP.boleh) : w.lokal === 'absen' ? Team.canAbsen
+function hjBolehWeb(w) {
+  return w.lokal === 'kompetitor' ? (typeof KP === 'object' && KP.boleh) : w.lokal === 'absen' ? Team.canAbsen
     : w.lokal === 'dokumen' ? Team.canDokumen
     : w.lokal === 'panduan' ? Team.connected
+    : w.app === 'kendali' ? (Team.isOwner || window.olelaaWebOwner === true)
     : w.app === 'gudang' ? Team.canGudang : Team.canKeuangan;
-  if (!boleh) return null;
+}
+function hjTombolWeb(s) {
+  // tugas yang halamannya tidak boleh dibuka orang ini dilewati (mis. Pusat Kendali khusus Owner)
+  const w = HJ_WEB.find((x) => x.cocok.test(s.judul || '') && hjBolehWeb(x));
+  if (!w || typeof masukOtomatis !== 'function') return null;
   const b = node('button', 'primary sm', w.label); b.type = 'button';
   if (w.lokal === 'absen') {
     const box = node('span', 'hj-btns');
@@ -71,7 +77,7 @@ function hjTombolWeb(s) {
     box.append(b, c);
     return box;
   }
-  b.title = w.lokal ? 'Buka langsung dari sini' : `Buka halaman ini di aplikasi ${w.app === 'gudang' ? 'Gudang' : 'Keuangan'}`;
+  b.title = w.lokal ? 'Buka langsung dari sini' : `Buka halaman ini di ${w.app === 'gudang' ? 'aplikasi Gudang' : w.app === 'kendali' ? 'Pusat Kendali' : 'aplikasi Keuangan'}`;
   b.onclick = async () => {
     if (w.lokal === 'absen') return fpPilihFile();
     if (w.lokal === 'kompetitor') { KP.tab = /tiktok/i.test(s.judul) ? 'tiktok' : 'shopee'; applyView('kompetitor'); return kpLoad(true); }
@@ -90,7 +96,7 @@ function hjTombolWeb(s) {
     b.disabled = true;
     try {
       let asal = WEB_ASAL;
-      try { const u = await webUrl(w.app); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
+      try { const u = await webUrl(w.app === 'kendali' ? 'gudang' : w.app); if (u && !/lovable/i.test(u)) asal = new URL(u).origin; } catch {}
       await window.api.openWeb(w.app, await masukOtomatis(asal + w.jalur), true);
     } finally { b.disabled = false; }
   };
