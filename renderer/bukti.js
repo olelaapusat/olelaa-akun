@@ -37,12 +37,12 @@ async function bkUpload(file, meta) {
   if (file.size > BK_MAX) throw new Error('Gambar lebih dari 10 MB. Kirim ulang screenshot-nya dari HP dengan ukuran biasa.');
   const ext = (file.name.match(/\.(png|jpe?g|webp|heic|gif)$/i)?.[1] || 'jpg').toLowerCase();
   const path = `bukti/${Team.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-  const up = await Team.storage('oa-bahan').upload(path, file, { contentType: file.type, upsert: false });
+  const up = await Team.unggahTahan('oa-bahan', path, file);
   if (up.error) {
     const m = String(up.error.message || '');
     throw new Error(/Bucket not found/i.test(m) ? 'Tempat penyimpanan belum dibuat. Owner perlu menjalankan ulang mode-tim.sql.' : /row-level|policy|Unauthorized/i.test(m) ? 'Akses ditolak.' : 'Screenshot gagal diunggah. Cek internet lalu coba lagi.');
   }
-  const row = { staff_id: Team.uid, path, jobdesk_id: meta.jobdesk_id || null, akun_nama: meta.akun_nama || null, platform: meta.platform || null };
+  const row = { staff_id: Team.uid, path: up.data?.path || path, jobdesk_id: meta.jobdesk_id || null, akun_nama: meta.akun_nama || null, platform: meta.platform || null };
   const { data, error } = await Team.from('oa_bukti').insert(row).select().single();
   if (error) {
     throw new Error(/oa_bukti|does not exist|schema cache/i.test(error.message || '') ? 'Fitur screenshot belum aktif. Owner perlu menjalankan ulang mode-tim.sql terbaru.' : Team.friendly(error));

@@ -513,8 +513,12 @@ async function unggahBahan(files) {
     const f = files[i];
     label.firstChild.textContent = `Mengunggah ${i + 1} dari ${files.length}…`;
     const safe = f.name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-80) || 'file';
-    const path = `${Team.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}`;
-    const up = await Team.storage('oa-bahan').upload(path, f, { contentType: f.type, upsert: false });
+    const path0 = `${Team.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}`;
+    // sinyal lemot: unggah per potongan, putus → lanjut sendiri; persen ditampilkan
+    const up = await Team.unggahTahan('oa-bahan', path0, f, (kirim, total) => {
+      label.firstChild.textContent = `Mengunggah ${i + 1} dari ${files.length}… ${Math.floor((kirim / Math.max(1, total)) * 100)}%`;
+    });
+    const path = up.data?.path || path0;
     if (up.error) {
       const m = String(up.error.message || '');
       notes.push(`${f.name}: ${/Bucket not found/i.test(m) ? 'tempat penyimpanan belum dibuat, jalankan ulang mode-tim.sql' : /exceeded|too large|size/i.test(m) ? 'file terlalu besar' : /row-level|policy|Unauthorized/i.test(m) ? 'akses ditolak' : 'gagal diunggah, cek internet'}`);

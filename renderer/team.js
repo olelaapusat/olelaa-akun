@@ -408,6 +408,45 @@ const Team = (() => {
   }
   const accountsOf = (uid) => [...statuses.values()].filter((r) => r.staff_id === uid);
 
+
+  // Unggah tahan WiFi lemot: file dipotong 6 MB; kalau sinyal putus, lanjut dari potongan terakhir
+  // (bukan dari nol) dan dicoba ulang otomatis. Kalau aplikasi ditutup di tengah jalan, file yang sama
+  // dilanjutkan saat diunggah lagi. Hasil: { data: { path }, error } — pakai path dari hasil ini.
+  async function unggahTahan(bucket, path, file, onProgress) {
+    let token = null;
+    try { token = (await sb.auth.getSession()).data?.session?.access_token || null; } catch { /* */ }
+    if (!window.tus || !token || !cfg?.url) return sb.storage.from(bucket).upload(path, file, { contentType: file.type, upsert: false });
+    const endpoint = `${String(cfg.url).replace(/\/+$/, '')}/storage/v1/upload/resumable`;
+    return new Promise((resolve) => {
+      const up = new window.tus.Upload(file, {
+        endpoint,
+        chunkSize: 6 * 1024 * 1024,
+        retryDelays: [0, 2000, 5000, 10000, 20000, 30000, 45000, 60000, 60000, 60000, 60000, 60000],
+        headers: { authorization: `Bearer ${token}`, 'x-upsert': 'false' },
+        uploadDataDuringCreation: true,
+        removeFingerprintOnSuccess: true,
+        metadata: { bucketName: bucket, objectName: path, contentType: file.type || 'application/octet-stream', cacheControl: '3600' },
+        onShouldRetry: (e) => { const st = e?.originalResponse?.getStatus?.(); return !st || st >= 500 || st === 423 || st === 429 || st === 408; },
+        onBeforeRequest: async (req) => {
+          // sesi bisa diperbarui saat unggah lama
+          try { const t = (await sb.auth.getSession()).data?.session?.access_token; if (t) req.setHeader('authorization', `Bearer ${t}`); } catch { /* */ }
+        },
+        onProgress: (kirim, total) => { if (onProgress) onProgress(kirim, total); },
+        onSuccess: () => resolve({ data: { path: up.options.metadata.objectName }, error: null }),
+        onError: (e) => {
+          const st = e?.originalResponse?.getStatus?.();
+          const isi = String(e?.originalResponse?.getBody?.() || e?.message || e || '');
+          resolve({ data: null, error: { message: st === 413 || /too large|exceeded/i.test(isi) ? 'file too large' : st === 403 || st === 401 ? 'Unauthorized' : isi || 'Gagal mengunggah' } });
+        }
+      });
+      up.findPreviousUploads().then((lama) => {
+        const sama = lama.find((x) => x.metadata?.bucketName === bucket);
+        if (sama) { up.options.metadata = { ...up.options.metadata, objectName: sama.metadata.objectName }; up.resumeFromPreviousUpload(sama); }
+        up.start();
+      }).catch(() => up.start());
+    });
+  }
+
   return {
     init, login, register, logout, tiket, get tiketAlasan() { return tiketAlasan; }, sendStatus, sendAction, removeAccount, syncAll, staffStatus, accountsOf, friendly,
     addTugas, deactivateTugas, setPeran, setDivisi, setKarakter, setAksesDokumen, setAksesWeb, setIdFingerprint, saveBank, kirimOf, postOf,
@@ -422,6 +461,7 @@ const Team = (() => {
     // akses tabel untuk Studio Konten; aturan RLS di Supabase tetap berlaku
     from: (t) => sb.from(t),
     storage: (b) => sb.storage.from(b),
+    unggahTahan,
     rpc: (fn, args) => sb.rpc(fn, args),
     get connected() { return !!profile; },
     get needsProfile() { return !!user && !profile; },

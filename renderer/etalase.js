@@ -167,8 +167,9 @@ function etTabKelola(box) {
     const gambar = [];
     for (const x of files) {
       const safe = x.name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-80) || 'gambar';
-      const path = `etalase/${Team.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}`;
-      const up = await Team.storage('oa-bahan').upload(path, x, { contentType: x.type, upsert: false });
+      const path0 = `etalase/${Team.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safe}`;
+      const up = await Team.unggahTahan('oa-bahan', path0, x);
+      const path = up.data?.path || path0;
       if (up.error) { simpan.disabled = false; simpan.textContent = 'Kirim tugas'; err.textContent = `${x.name}: gagal diunggah, cek internet lalu coba lagi.`; err.hidden = false; if (gambar.length) await Team.storage('oa-bahan').remove(gambar.map((g) => g.path)); return; }
       gambar.push({ path, nama: x.name.slice(0, 120) });
     }
