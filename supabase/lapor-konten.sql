@@ -55,3 +55,12 @@ do $$ begin
     alter publication supabase_realtime add table public.oa_lapor_konten;
   end if;
 end $$;
+
+-- versi 1.87: jenis 'referensi' (contoh konten dari Owner ke tim; hanya Owner & Ketua), kolom untuk
+alter table public.oa_lapor_konten drop constraint if exists oa_lapor_konten_jenis_check;
+alter table public.oa_lapor_konten add constraint oa_lapor_konten_jenis_check check (jenis in ('dibuat', 'viral', 'referensi'));
+alter table public.oa_lapor_konten add column if not exists untuk uuid references public.oa_staff(user_id) on delete set null;
+drop policy if exists oa_lk_tulis on public.oa_lapor_konten;
+create policy oa_lk_tulis on public.oa_lapor_konten for insert to authenticated
+  with check (staff_id = auth.uid() and public.oa_is_member() and dicek = false
+              and (jenis <> 'referensi' or public.oa_is_manager()));

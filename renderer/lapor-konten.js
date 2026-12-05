@@ -1,7 +1,9 @@
 /*
   Laporan konten (tab di Konten):
   - Checklist: staff (mis. Cici, Arsyil) melapor konten yang sudah dibuat/diposting + link-nya.
-  - Konten viral: staff (mis. Dillah) melapor video yang views-nya banyak + link + jumlah views.
+  - Video naik: Dillah melapor video yang DIA upload dan views-nya sedang naik (link + views), supaya Owner
+    tidak perlu mengecek satu per satu akun yang dipegang Dillah.
+  - Referensi: Owner mengirim contoh konten (link) untuk ditiru tim, bisa untuk semua atau satu orang.
   - Semua anggota bisa menyalin link (untuk dibagikan / dijadikan iklan). Owner & Ketua menandai "sudah dicek".
   - Ringkasan otomatis dari Claude ada di Kompetitor > Catatan Claude (agen terjadwal membaca tabel ini).
 */
@@ -67,15 +69,15 @@ function paintLapor() {
   // ringkasan hari ini per orang (checklist)
   const hariIni = rows.filter((r) => r.tanggal === hari);
   const perOrang = new Map();
-  hariIni.forEach((r) => {
+  hariIni.filter((r) => r.jenis !== 'referensi').forEach((r) => {
     const x = perOrang.get(r.staff_id) || { dibuat: 0, viral: 0 };
     x[r.jenis] += 1; perOrang.set(r.staff_id, x);
   });
   const sum = node('div', 'ps-sum' + (hariIni.length ? ' beres' : ' ada'));
-  sum.appendChild(node('b', '', hariIni.length ? `Hari ini: ${hariIni.filter((r) => r.jenis === 'dibuat').length} konten dilaporkan, ${hariIni.filter((r) => r.jenis === 'viral').length} konten viral`
+  sum.appendChild(node('b', '', hariIni.length ? `Hari ini: ${hariIni.filter((r) => r.jenis === 'dibuat').length} konten dilaporkan, ${hariIni.filter((r) => r.jenis === 'viral').length} video views naik`
     : 'Hari ini belum ada laporan konten.'));
-  if (perOrang.size) sum.appendChild(node('span', '', [...perOrang].map(([id, x]) => `${namaOrang(id)}: ${x.dibuat} konten${x.viral ? `, ${x.viral} viral` : ''} ✓`).join('  ·  ')));
-  const belumCek = rows.filter((r) => !r.dicek).length;
+  if (perOrang.size) sum.appendChild(node('span', '', [...perOrang].map(([id, x]) => `${namaOrang(id)}: ${x.dibuat} konten${x.viral ? `, ${x.viral} video naik` : ''} ✓`).join('  ·  ')));
+  const belumCek = rows.filter((r) => !r.dicek && r.jenis !== 'referensi').length;
   if (mgr && belumCek) sum.appendChild(node('span', '', `${belumCek} laporan belum kamu cek.`));
   box.appendChild(sum);
 
@@ -83,18 +85,27 @@ function paintLapor() {
   const bar = node('div', 'ps-bar');
   const b1 = node('button', 'primary sm', '+ Lapor konten dibuat'); b1.type = 'button';
   b1.onclick = () => { LK.form = { jenis: 'dibuat' }; paintLapor(); };
-  const b2 = node('button', 'primary sm', '+ Kirim konten viral'); b2.type = 'button';
+  const b2 = node('button', 'primary sm', '+ Video saya views naik'); b2.type = 'button';
+  b2.title = 'Video yang kamu upload dan views-nya sedang naik';
   b2.onclick = () => { LK.form = { jenis: 'viral' }; paintLapor(); };
-  bar.append(b1, b2, node('span', 'grow'));
+  bar.append(b1, b2);
+  if (mgr) {
+    const b3 = node('button', 'ghost sm', '+ Kirim referensi konten'); b3.type = 'button';
+    b3.title = 'Contoh konten dari luar untuk ditiru tim';
+    b3.onclick = () => { LK.form = { jenis: 'referensi' }; paintLapor(); };
+    bar.appendChild(b3);
+  }
+  bar.appendChild(node('span', 'grow'));
   const muat = node('button', 'ghost sm', 'Muat ulang'); muat.type = 'button'; muat.onclick = () => lkLoad(true);
   bar.appendChild(muat);
   box.appendChild(bar);
   if (LK.form) box.appendChild(lkForm(LK.form));
+  box.appendChild(lkReferensi(rows));
 
   // saringan
   const sar = node('div', 'ps-bar');
   sar.appendChild(lkTombolSeg([['hari', 'Hari ini'], ['7', '7 hari'], ['30', '30 hari'], ['semua', '60 hari']], LK.rentang, (v) => { LK.rentang = v; paintLapor(); }, 'Rentang tanggal'));
-  sar.appendChild(lkTombolSeg([['semua', 'Semua'], ['dibuat', 'Konten dibuat'], ['viral', 'Viral']], LK.jenis, (v) => { LK.jenis = v; paintLapor(); }, 'Jenis laporan'));
+  sar.appendChild(lkTombolSeg([['semua', 'Semua'], ['dibuat', 'Konten dibuat'], ['viral', 'Video naik']], LK.jenis, (v) => { LK.jenis = v; paintLapor(); }, 'Jenis laporan'));
   const orang = node('select'); orang.setAttribute('aria-label', 'Saring orang');
   orang.appendChild(new Option('Semua orang', 'semua'));
   [...new Set(rows.map((r) => r.staff_id))].forEach((id) => orang.appendChild(new Option(namaOrang(id), id)));
@@ -102,9 +113,9 @@ function paintLapor() {
   sar.appendChild(orang);
   box.appendChild(sar);
 
-  const tampil = lkSaring(rows);
+  const tampil = lkSaring(rows.filter((r) => r.jenis !== 'referensi'));
   if (!tampil.length) {
-    box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada laporan di rentang ini</b>Klik "+ Lapor konten dibuat" setiap selesai membuat/memposting konten, atau "+ Kirim konten viral" kalau ada video yang views-nya banyak.';
+    box.appendChild(node('div', 'empty')).innerHTML = '<b>Belum ada laporan di rentang ini</b>Klik "+ Lapor konten dibuat" setiap selesai membuat/memposting konten, atau "+ Video saya views naik" kalau video yang kamu upload views-nya sedang naik.';
     return;
   }
   // salin semua link yang tampil (mis. untuk dikirim ke grup WA)
@@ -122,7 +133,7 @@ function paintLapor() {
     const tr = node('tr');
     tr.appendChild(node('td', '', new Date(r.tanggal + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })));
     tr.appendChild(node('td', '', namaOrang(r.staff_id)));
-    tr.appendChild(node('td', '', r.jenis === 'viral' ? 'Viral' : 'Dibuat'));
+    tr.appendChild(node('td', '', r.jenis === 'viral' ? 'Video naik' : 'Dibuat'));
     const tdA = node('td', 'ps-akun'); tdA.appendChild(node('b', '', r.akun_nama || '-')); tdA.appendChild(node('small', '', [r.platform, r.judul].filter(Boolean).join(' · '))); tr.appendChild(tdA);
     const tdL = node('td');
     const a = node('a', '', lkPendek(r.link)); a.href = r.link; a.target = '_blank'; a.rel = 'noopener'; a.title = r.link; tdL.appendChild(a);
@@ -164,12 +175,41 @@ function paintLapor() {
   const wrap = node('div', 'tbl-wrap'); wrap.appendChild(t); box.appendChild(wrap);
 }
 
+// Referensi konten dari Owner (30 hari terakhir): staff melihat yang untuk dia / semua tim
+function lkReferensi(rows) {
+  const ref = rows.filter((r) => r.jenis === 'referensi' && (Team.isManager || !r.untuk || r.untuk === Team.uid));
+  const box = node('div', 'lk-ref');
+  if (!ref.length) return box;
+  box.appendChild(node('b', '', `Referensi konten dari Owner (${ref.length})`));
+  ref.slice(0, 12).forEach((r) => {
+    const row = node('div', 'lk-ref-baris');
+    const kiri = node('div', 'lk-ref-isi');
+    const a = node('a', '', r.judul || lkPendek(r.link)); a.href = r.link; a.target = '_blank'; a.rel = 'noopener'; a.title = r.link;
+    kiri.appendChild(a);
+    kiri.appendChild(node('small', 'muted', [new Date(r.tanggal + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), r.platform,
+      r.untuk ? 'untuk ' + namaOrang(r.untuk) : 'untuk semua', r.views != null ? lkAngka(r.views) + ' views' : null].filter(Boolean).join(' · ')));
+    if (r.catatan) kiri.appendChild(node('span', '', 'Tiru: ' + r.catatan));
+    row.appendChild(kiri);
+    const salin = node('button', 'ghost sm', 'Salin link'); salin.type = 'button'; salin.onclick = () => lkSalin(r.link);
+    row.appendChild(salin);
+    if (Team.isManager) {
+      const h = node('button', 'ghost sm', 'Hapus'); h.type = 'button';
+      h.onclick = async () => { if (!confirm('Hapus referensi ini?')) return; const { error } = await Team.from('oa_lapor_konten').delete().eq('id', r.id); if (error) return lkToast(Team.friendly(error)); lkLoad(true); };
+      row.appendChild(h);
+    }
+    box.appendChild(row);
+  });
+  return box;
+}
+
 function lkForm(f) {
-  const viral = f.jenis === 'viral';
+  const viral = f.jenis === 'viral', ref = f.jenis === 'referensi';
   const card = node('div', 'hj-form ps-form');
-  card.appendChild(node('b', '', f.id ? 'Ubah laporan' : viral ? 'Kirim konten viral' : 'Lapor konten yang sudah dibuat / diposting'));
-  card.appendChild(node('small', 'muted', viral
-    ? 'Tempel link video yang views-nya banyak. Owner bisa menyalin link ini untuk dijadikan iklan (Spark Ads / Promosikan).'
+  card.appendChild(node('b', '', f.id ? 'Ubah' : ref ? 'Kirim referensi konten ke tim' : viral ? 'Video yang saya upload, views-nya naik' : 'Lapor konten yang sudah dibuat / diposting'));
+  card.appendChild(node('small', 'muted', ref
+    ? 'Tempel link contoh konten (dari akun mana saja) dan tulis apa yang perlu ditiru: hook, angle, format, atau musiknya.'
+    : viral
+    ? 'Tempel link video yang KAMU upload dan views-nya sedang naik, isi views sekarang. Kalau views naik lagi, klik Ubah dan perbarui angkanya. Owner memakai daftar ini untuk memilih video yang dijadikan iklan.'
     : 'Tempel link postingan setiap selesai membuat konten. Ini jadi checklist harianmu, Owner mengeceknya di sini.'));
   const grid = node('div', 'lk-grid');
   const field = (label, el) => { const l = node('label'); l.append(label); l.appendChild(el); grid.appendChild(l); return el; };
@@ -182,10 +222,18 @@ function lkForm(f) {
     .sort().forEach((n) => dl.appendChild(new Option(n)));
   akun.setAttribute('list', 'lkAkunList'); card.appendChild(dl);
   const link = field('Link postingan', node('input')); link.type = 'url'; link.value = f.link || ''; link.placeholder = 'https://www.tiktok.com/@akun/video/...';
-  const views = field(viral ? 'Jumlah views' : 'Views (kalau sudah ada)', node('input'));
+  const views = field(viral ? 'Views sekarang' : ref ? 'Views (opsional)' : 'Views (kalau sudah ada)', node('input'));
   views.type = 'number'; views.min = '0'; views.value = f.views ?? ''; views.placeholder = viral ? 'mis. 25000' : 'opsional';
   const judul = field('Judul / hook singkat', node('input')); judul.value = f.judul || ''; judul.maxLength = 200; judul.placeholder = 'opsional';
-  const cat = field('Catatan', node('input')); cat.value = f.catatan || ''; cat.maxLength = 300; cat.placeholder = 'opsional, mis. ada keranjang kuning';
+  const cat = field(ref ? 'Yang perlu ditiru' : 'Catatan', node('input')); cat.value = f.catatan || ''; cat.maxLength = 300;
+  cat.placeholder = ref ? 'mis. hook 3 detik pertama + before-after' : 'opsional, mis. ada keranjang kuning';
+  let untuk = null;
+  if (ref) {
+    untuk = field('Untuk', node('select'));
+    untuk.appendChild(new Option('Semua tim', ''));
+    [...Team.staff.values()].sort((a, b) => a.nama.localeCompare(b.nama)).forEach((x) => untuk.appendChild(new Option(x.nama, x.user_id)));
+    untuk.value = f.untuk || '';
+  }
   card.appendChild(grid);
   const err = node('p', 'form-err'); err.hidden = true; err.setAttribute('role', 'alert'); card.appendChild(err);
   const act = node('div', 'ps-bar');
@@ -200,11 +248,12 @@ function lkForm(f) {
     if (salah) { err.textContent = salah; err.hidden = false; return; }
     simpan.disabled = true;
     const isi = { jenis: f.jenis, platform: plat.value, akun_nama: akun.value.trim() || null, link: u, views: v, judul: judul.value.trim() || null, catatan: cat.value.trim() || null };
+    if (ref) isi.untuk = untuk.value || null;
     const q = f.id ? Team.from('oa_lapor_konten').update(isi).eq('id', f.id) : Team.from('oa_lapor_konten').insert(isi);
     const { error } = await q;
     simpan.disabled = false;
     if (error) { err.textContent = Team.friendly(error); err.hidden = false; return; }
-    LK.form = null; lkToast(viral ? 'Konten viral terkirim. Owner akan melihatnya.' : 'Laporan konten tersimpan.', true);
+    LK.form = null; lkToast(ref ? 'Referensi terkirim ke tim.' : viral ? 'Video terkirim. Owner akan melihatnya.' : 'Laporan konten tersimpan.', true);
     lkLoad(true);
   };
   act.append(simpan, batal); card.appendChild(act);
