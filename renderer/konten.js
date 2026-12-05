@@ -32,7 +32,9 @@ $('#kSeg').addEventListener('click', (e) => {
   $('#kBahan').hidden = k !== 'bahan';
   $('#kJob').hidden = k !== 'jobdesk';
   $('#kPost').hidden = k !== 'posting';
+  $('#kLapor').hidden = k !== 'lapor';
   if (k === 'posting') psLoad(true);
+  if (k === 'lapor') lkLoad(true);
   kontenRender();
 });
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('button')?.dataset.v === 'konten') kontenLoad(); });
@@ -69,6 +71,7 @@ function kontenRender() {
   if (kState.tab === 'bahan') paintBahan();
   if (kState.tab === 'jobdesk') paintJobs();
   if (kState.tab === 'posting') paintPosting();
+  if (kState.tab === 'lapor') paintLapor();
 }
 
 function paintBadge() {

@@ -1438,3 +1438,8 @@ body[data-view="rapat"] .office-away, body[data-view="rapat"] .duty, body[data-v
 button.danger { color: #e2572b; }
 .hj-petugas button.on { background: var(--accent-btn); color: var(--on-accent); }
 .et-form textarea { font: inherit; font-size: 13px; }
+/* Laporan konten */
+.lk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.lk-aksi { display: flex; flex-wrap: wrap; gap: 4px; }
+.lk-aksi .on { color: #0d8a6b; border-color: rgba(16,163,127,.5); }
+td.lk-viral { color: #c0325f; font-weight: 700; }
