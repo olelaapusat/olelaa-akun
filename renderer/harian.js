@@ -35,6 +35,7 @@ const HJ_WEB = [
   { cocok: /penghasilan|income|dana masuk/i, label: 'Import penghasilan', app: 'kendali', jalur: '/kendali/penghasilan' },
   { cocok: /harga minimal|cek harga|anti minus/i, label: 'Buka Laba setelah iklan', app: 'kendali', jalur: '/kendali' },
   { cocok: /yang minus|laba setelah iklan/i, label: 'Buka Laba setelah iklan', app: 'kendali', jalur: '/kendali' },
+  { cocok: /evaluasi lini|pangkas|stok mati|restock/i, label: 'Buka Evaluasi Lini', app: 'kendali', jalur: '/kendali/lini' },
   { cocok: /data trust|data bisa dipercaya/i, label: 'Buka Data Trust', app: 'kendali', jalur: '/data-trust' },
   { cocok: /okr|prioritas minggu|growth/i, label: 'Buka Growth & Execution', app: 'kendali', jalur: '/growth' },
   { cocok: /dasbor ceo|keputusan/i, label: 'Buka Dasbor CEO', app: 'kendali', jalur: '/ceo' },
