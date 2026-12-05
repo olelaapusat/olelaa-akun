@@ -29,6 +29,7 @@ const hjBox = () => $('#harian');
 /* Tugas yang dikerjakan di aplikasi lain dapat tombol langsung ke halamannya (Gudang/Keuangan masuk otomatis).
    Urutan penting: yang pertama cocok yang dipakai. */
 const HJ_WEB = [
+  { cocok: /lapor konten|lapor video|views-nya naik/i, label: 'Buka Laporan konten', lokal: 'lapor' },
   { cocok: /ajukan belanja|usulan belanja/i, label: 'Buka Saran Belanja Stok', app: 'gudang', jalur: '/belanja' },
   { cocok: /notifikasi harga/i, label: 'Buka notifikasi harga', app: 'keuangan', jalur: '/notifikasi' },
   { cocok: /iklan|roas/i, label: 'Buka Biaya Iklan', app: 'kendali', jalur: '/kendali/biaya-iklan' },
@@ -63,6 +64,7 @@ function hjBolehWeb(w) {
   return w.lokal === 'kompetitor' ? (typeof KP === 'object' && KP.boleh) : w.lokal === 'absen' ? Team.canAbsen
     : w.lokal === 'dokumen' ? Team.canDokumen
     : w.lokal === 'panduan' ? Team.connected
+    : w.lokal === 'lapor' ? Team.connected
     : w.app === 'kendali' ? (Team.isOwner || window.olelaaWebOwner === true)
     : w.app === 'gudang' ? Team.canGudang : Team.canKeuangan;
 }
@@ -84,6 +86,7 @@ function hjTombolWeb(s) {
     if (w.lokal === 'absen') return fpPilihFile();
     if (w.lokal === 'kompetitor') { KP.tab = /tiktok/i.test(s.judul) ? 'tiktok' : 'shopee'; applyView('kompetitor'); return kpLoad(true); }
     if (w.lokal === 'dokumen') return $('#btnDokumen').click();
+    if (w.lokal === 'lapor') { applyView('konten'); $('#kSeg button[data-k="lapor"]')?.click(); return; }
     if (w.lokal === 'panduan') {
       // buka Konten > Naskah, langsung di naskah [PANDUAN]
       applyView('konten');
