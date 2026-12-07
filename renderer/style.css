@@ -1474,3 +1474,4 @@ td.lk-viral { color: #c0325f; font-weight: 700; }
 .ls-teks-item { display: flex; gap: 8px; align-items: flex-start; }
 .ls-teks-isi { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--muted);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ls-teks-tombol { display: flex; gap: 6px; flex-wrap: wrap; }

@@ -12,8 +12,30 @@ function lsGabung(teks, link) {
   return /\{link\}/i.test(t) ? t.replace(/\{link\}/gi, link) : (t ? t + '\n' + link : link);
 }
 
+/** 4 teks komentar ajakan klik link, disusun dari nama produk (hanya fakta yang ada di nama). */
+function lsTeksOtomatis(nama) {
+  const n = String(nama || '').replace(/\s+/g, ' ').trim();
+  const k = n.toLowerCase();
+  const ukuran = (n.match(/\d+(?:[.,]\d+)?\s*c?m\s*[xX×]\s*\d+(?:[.,]\d+)?\s*c?m/) || [])[0]?.replace(/\s+/g, '').replace(/[xX×]/, ' x ') || '';
+  const motif = /kayu/.test(k) ? 'motif kayu' : /marmer|marble/.test(k) ? 'motif marmer' : /3d|timbul/.test(k) ? 'motif 3D timbul'
+    : /bata/.test(k) ? 'motif bata' : /bunga|floral/.test(k) ? 'motif bunga' : /polos/.test(k) ? 'polos' : '';
+  const jenis = /foam/.test(k) ? 'wallfoam' : /panel/.test(k) ? 'wall panel' : /linen/.test(k) ? 'linen' : /list|moulding/.test(k) ? 'list dinding'
+    : /stiker|sticker/.test(k) && !/wallpaper/.test(k) ? 'stiker dinding' : 'wallpaper';
+  const produk = [jenis, motif].filter(Boolean).join(' ');
+  const tempel = /adhesive|kupas|stiker|sticker|perekat|lem/.test(k) ? 'tinggal kupas tempel' : 'gampang dipasang';
+  const promo = (n.match(/beli\s*\d+\s*gratis\s*[a-z]+/i) || [])[0] || '';
+  const satuan = /foam|panel/.test(k) ? 'lembar' : 'roll';
+  const tempat = /lemari|meja/.test(k) ? 'dinding, meja, atau lemari' : /kamar/.test(k) ? 'dinding kamar' : 'dinding rumah';
+  return [
+    `Yang nanya link ${produk}-nya, ini kak 👇${ukuran ? ' Ukuran ' + ukuran + ',' : ''} ${tempel}. Cek di sini:`,
+    promo ? `Pilihan lengkapnya di sini ya kak 👇 Lagi ada promo ${promo.toLowerCase()}:` : `Pilihan lengkapnya bisa dilihat di sini ya kak 👇`,
+    `Mau ${tempat} langsung kelihatan beda tanpa repot? Klik link ini, ${tempel}: {link}`,
+    `Link checkout-nya di sini kak, langsung dari toko kami di Shopee 👉 {link}\nBingung butuh berapa ${satuan}? Tulis lebar & tinggi dindingnya di komentar, kami bantu hitung 😊`,
+  ].map((t) => t.replace(/\s+([,.:])/g, '$1').replace(/ {2,}/g, ' ').trim());
+}
+
 /** Kotak isian beberapa teks (caption) untuk satu link. */
-function lsTeksEditor(awal) {
+function lsTeksEditor(awal, ambilNama) {
   const wrap = node('div', 'ls-teks-edit');
   wrap.appendChild(node('small', 'muted', 'Teks siap salin (boleh lebih dari satu). Link otomatis ditaruh di baris paling bawah, atau tulis {link} di tempat yang kamu mau.'));
   const daftar = node('div', 'ls-teks-daftar');
@@ -31,7 +53,16 @@ function lsTeksEditor(awal) {
   (awal && awal.length ? awal : ['']).forEach((t) => tambahKotak(t));
   const plus = node('button', 'ghost sm', '+ Tambah teks'); plus.type = 'button';
   plus.onclick = () => tambahKotak('')?.focus();
-  wrap.appendChild(plus);
+  const oto = node('button', 'ghost sm', 'Buat teks komentar otomatis'); oto.type = 'button';
+  oto.title = 'Isi 4 teks ajakan klik link dari nama produk. Boleh diedit sebelum disimpan.';
+  oto.onclick = () => {
+    const nm = ambilNama ? ambilNama() : '';
+    if (!nm) { oto.textContent = 'Isi nama produk dulu'; setTimeout(() => { oto.textContent = 'Buat teks komentar otomatis'; }, 2500); return; }
+    [...daftar.querySelectorAll('.ls-teks-baris')].forEach((b) => { if (!b.querySelector('textarea').value.trim()) b.remove(); });
+    lsTeksOtomatis(nm).forEach((t) => tambahKotak(t));
+  };
+  const tbl = node('div', 'ls-teks-tombol'); tbl.append(plus, oto);
+  wrap.appendChild(tbl);
   return { el: wrap, ambil: () => [...daftar.querySelectorAll('textarea')].map((t) => t.value.trim()).filter(Boolean), kosongkan: () => { daftar.replaceChildren(); tambahKotak(''); } };
 }
 
@@ -91,7 +122,7 @@ function lsForm() {
   const nama = field('Nama produk (untuk dicari lagi)', node('input')); nama.id = 'lsNama'; nama.maxLength = 120; nama.placeholder = 'terisi otomatis, boleh diubah';
   const toko = field('Toko (opsional)', node('input')); toko.id = 'lsToko'; toko.maxLength = 80; toko.placeholder = 'mis. Olela Interior';
   card.appendChild(grid);
-  const editor = lsTeksEditor([]);
+  const editor = lsTeksEditor([], () => nama.value.trim());
   card.appendChild(editor.el);
   const hasil = node('div', 'ls-hasil'); hasil.hidden = true;
   const teksHasil = node('code', 'ls-link');
@@ -178,7 +209,7 @@ function lsDaftar(daftar) {
       }
       daftar.appendChild(row);
       if (LS.ubah === r.id) {
-        const ed = lsTeksEditor(r.teks || []);
+        const ed = lsTeksEditor(r.teks || [], () => r.nama || '');
         const kotak = node('div', 'ls-teks-kotak'); kotak.appendChild(ed.el);
         const sv = node('button', 'primary sm', 'Simpan teks'); sv.type = 'button';
         sv.onclick = async () => {
