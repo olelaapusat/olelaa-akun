@@ -1463,3 +1463,14 @@ td.lk-viral { color: #c0325f; font-weight: 700; }
   border: 1px solid var(--line-strong); border-radius: 8px; background: var(--panel); }
 .ls-hasil[hidden] { display: none; }
 .ls-link { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: var(--text); }
+
+/* Link Shopee: teks siap salin */
+.ls-teks-edit { display: grid; gap: 6px; margin-top: 8px; }
+.ls-teks-daftar { display: grid; gap: 6px; }
+.ls-teks-baris { display: flex; gap: 6px; align-items: flex-start; }
+.ls-teks-baris textarea { flex: 1; min-width: 0; resize: vertical; font: inherit; }
+.ls-teks-edit > button { justify-self: start; }
+.ls-teks-kotak { display: grid; gap: 6px; margin: -2px 0 10px 12px; padding-left: 10px; border-left: 1px solid var(--line-strong); }
+.ls-teks-item { display: flex; gap: 8px; align-items: flex-start; }
+.ls-teks-isi { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--muted);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

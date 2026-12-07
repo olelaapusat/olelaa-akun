@@ -25,3 +25,8 @@ do $$ begin
     alter publication supabase_realtime add table public.oa_link_toko;
   end if;
 end $$;
+
+-- versi 1.93: beberapa teks (caption) siap salin per link
+alter table public.oa_link_toko add column if not exists teks text[] not null default '{}';
+alter table public.oa_link_toko drop constraint if exists oa_link_toko_teks_check;
+alter table public.oa_link_toko add constraint oa_link_toko_teks_check check (cardinality(teks) <= 20 and length(array_to_string(teks, '')) <= 20000);

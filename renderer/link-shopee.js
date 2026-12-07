@@ -3,7 +3,37 @@
   https://shopee.co.id/product/<id toko>/<id produk>, bisa disalin dan disimpan untuk tim.
   Link pendek dari aplikasi (id.shp.ee / s.shopee.co.id) disimpan apa adanya.
 */
-const LS = { data: null, loading: false, at: 0, cari: '', hasil: null };
+const LS = { data: null, loading: false, at: 0, cari: '', hasil: null, ubah: null };
+const LS_MAKS_TEKS = 20;
+
+/** Teks siap tempel: {link} diganti link-nya; kalau tidak ada {link}, link ditaruh di baris paling bawah. */
+function lsGabung(teks, link) {
+  const t = String(teks || '').trim();
+  return /\{link\}/i.test(t) ? t.replace(/\{link\}/gi, link) : (t ? t + '\n' + link : link);
+}
+
+/** Kotak isian beberapa teks (caption) untuk satu link. */
+function lsTeksEditor(awal) {
+  const wrap = node('div', 'ls-teks-edit');
+  wrap.appendChild(node('small', 'muted', 'Teks siap salin (boleh lebih dari satu). Link otomatis ditaruh di baris paling bawah, atau tulis {link} di tempat yang kamu mau.'));
+  const daftar = node('div', 'ls-teks-daftar');
+  wrap.appendChild(daftar);
+  const tambahKotak = (isi) => {
+    if (daftar.children.length >= LS_MAKS_TEKS) return;
+    const baris = node('div', 'ls-teks-baris');
+    const ta = node('textarea'); ta.rows = 3; ta.maxLength = 2000; ta.value = isi || '';
+    ta.placeholder = `Teks ${daftar.children.length + 1}, mis. "Wallpaper motif kayu, anti air, 10 meter. Cek di sini 👇"`;
+    ta.setAttribute('aria-label', `Teks ${daftar.children.length + 1}`);
+    const x = node('button', 'ghost sm', 'Hapus'); x.type = 'button'; x.onclick = () => baris.remove();
+    baris.append(ta, x); daftar.appendChild(baris);
+    return ta;
+  };
+  (awal && awal.length ? awal : ['']).forEach((t) => tambahKotak(t));
+  const plus = node('button', 'ghost sm', '+ Tambah teks'); plus.type = 'button';
+  plus.onclick = () => tambahKotak('')?.focus();
+  wrap.appendChild(plus);
+  return { el: wrap, ambil: () => [...daftar.querySelectorAll('textarea')].map((t) => t.value.trim()).filter(Boolean), kosongkan: () => { daftar.replaceChildren(); tambahKotak(''); } };
+}
 
 /** Ubah link Shopee panjang jadi pendek. null = bukan link produk Shopee yang dikenali. */
 function lsPendekkan(teks) {
@@ -61,9 +91,11 @@ function lsForm() {
   const nama = field('Nama produk (untuk dicari lagi)', node('input')); nama.id = 'lsNama'; nama.maxLength = 120; nama.placeholder = 'terisi otomatis, boleh diubah';
   const toko = field('Toko (opsional)', node('input')); toko.id = 'lsToko'; toko.maxLength = 80; toko.placeholder = 'mis. Olela Interior';
   card.appendChild(grid);
+  const editor = lsTeksEditor([]);
+  card.appendChild(editor.el);
   const hasil = node('div', 'ls-hasil'); hasil.hidden = true;
   const teksHasil = node('code', 'ls-link');
-  const salin = node('button', 'primary sm', 'Salin'); salin.type = 'button';
+  const salin = node('button', 'primary sm', 'Salin link'); salin.type = 'button';
   const simpan = node('button', 'ghost sm', 'Simpan'); simpan.type = 'button';
   hasil.append(teksHasil, salin, simpan);
   card.appendChild(hasil);
@@ -89,14 +121,14 @@ function lsForm() {
     simpan.disabled = true;
     const { error } = await Team.from('oa_link_toko').insert({
       link_pendek: LS.hasil.pendek, link_asli: LS.hasil.asli.slice(0, 2000),
-      nama: nama.value.trim() || null, toko: toko.value.trim() || null,
+      nama: nama.value.trim() || null, toko: toko.value.trim() || null, teks: editor.ambil(),
     });
     simpan.disabled = false;
     if (error) {
       if (/duplicate|unique/i.test(error.message || '')) { lsToast('Link ini sudah tersimpan sebelumnya.'); LS.cari = LS.hasil.pendek; lsLoad(true); return; }
       lsToast(Team.friendly(error)); return;
     }
-    LS.hasil = null; asli.value = ''; nama.value = ''; delete nama.dataset.diubah; hasil.hidden = true;
+    LS.hasil = null; asli.value = ''; nama.value = ''; delete nama.dataset.diubah; hasil.hidden = true; editor.kosongkan();
     lsToast('Link tersimpan.', true); lsLoad(true);
   };
   return card;
@@ -116,7 +148,7 @@ function lsDaftar(daftar) {
   else if (LS.data.error) daftar.appendChild(node('p', 'muted', LS.data.error));
   else {
     const k = LS.cari.trim().toLowerCase();
-    const rows = LS.data.rows.filter((r) => !k || [r.nama, r.toko, r.link_pendek].join(' ').toLowerCase().includes(k));
+    const rows = LS.data.rows.filter((r) => !k || [r.nama, r.toko, r.link_pendek, ...(r.teks || [])].join(' ').toLowerCase().includes(k));
     if (!rows.length) daftar.appendChild(node('p', 'muted', LS.data.rows.length ? 'Tidak ada yang cocok.' : 'Belum ada link tersimpan.'));
     rows.slice(0, 200).forEach((r) => {
       const row = node('div', 'lk-ref-baris');
@@ -126,9 +158,15 @@ function lsDaftar(daftar) {
       kiri.appendChild(a);
       kiri.appendChild(node('small', 'muted', [r.toko, namaOrang(r.staff_id), new Date(r.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })].filter(Boolean).join(' · ')));
       row.appendChild(kiri);
-      const s = node('button', 'primary sm', 'Salin'); s.type = 'button'; s.onclick = () => lsSalin(r.link_pendek);
+      const s = node('button', 'primary sm', 'Salin link'); s.type = 'button'; s.onclick = () => lsSalin(r.link_pendek);
       row.appendChild(s);
-      if (r.staff_id === Team.uid || Team.isManager) {
+      const boleh = r.staff_id === Team.uid || Team.isManager;
+      if (boleh) {
+        const u = node('button', 'ghost sm', LS.ubah === r.id ? 'Tutup' : (r.teks?.length ? 'Ubah teks' : '+ Teks')); u.type = 'button';
+        u.onclick = () => { LS.ubah = LS.ubah === r.id ? null : r.id; paintLinkShopee(); };
+        row.appendChild(u);
+      }
+      if (boleh) {
         const h = node('button', 'ghost sm', 'Hapus'); h.type = 'button';
         h.onclick = async () => {
           if (!confirm(`Hapus link "${r.nama || r.link_pendek}"?`)) return;
@@ -139,6 +177,31 @@ function lsDaftar(daftar) {
         row.appendChild(h);
       }
       daftar.appendChild(row);
+      if (LS.ubah === r.id) {
+        const ed = lsTeksEditor(r.teks || []);
+        const kotak = node('div', 'ls-teks-kotak'); kotak.appendChild(ed.el);
+        const sv = node('button', 'primary sm', 'Simpan teks'); sv.type = 'button';
+        sv.onclick = async () => {
+          sv.disabled = true;
+          const { error } = await Team.from('oa_link_toko').update({ teks: ed.ambil() }).eq('id', r.id);
+          sv.disabled = false;
+          if (error) return lsToast(Team.friendly(error));
+          LS.ubah = null; lsToast('Teks tersimpan.', true); lsLoad(true);
+        };
+        kotak.appendChild(sv);
+        daftar.appendChild(kotak);
+      } else if (r.teks?.length) {
+        const kotak = node('div', 'ls-teks-kotak');
+        r.teks.forEach((t, i) => {
+          const b = node('div', 'ls-teks-item');
+          const isi = node('p', 'ls-teks-isi', t);
+          const c = node('button', 'primary sm', r.teks.length > 1 ? `Salin teks ${i + 1}` : 'Salin teks + link'); c.type = 'button';
+          c.title = 'Menyalin teks ini beserta link-nya';
+          c.onclick = () => lsSalin(lsGabung(t, r.link_pendek));
+          b.append(isi, c); kotak.appendChild(b);
+        });
+        daftar.appendChild(kotak);
+      }
     });
   }
   if (fokus === 'lsCari') { const c = $('#lsCari'); c.focus(); c.setSelectionRange(c.value.length, c.value.length); }
