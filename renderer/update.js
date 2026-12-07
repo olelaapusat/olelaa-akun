@@ -24,7 +24,7 @@
       tombol.hidden = true; nanti.hidden = true;
       pita.hidden = disembunyikan === kunci;
     } else if (st.tahap === 'siap') {
-      teks.textContent = `Versi baru ${st.versi} siap. Klik Mulai ulang (±10 detik), atau dipasang otomatis saat aplikasi ditutup.`;
+      teks.textContent = `Versi baru ${st.versi} siap. Terpasang sendiri saat komputer tidak dipakai 3 menit atau saat aplikasi ditutup. Mau sekarang? Klik Mulai ulang.`;
       tombol.hidden = false; tombol.disabled = false; tombol.textContent = 'Mulai ulang'; nanti.hidden = false;
       pita.hidden = disembunyikan === kunci;
     } else if (st.tahap === 'portable') {

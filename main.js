@@ -1188,11 +1188,24 @@ function mulaiUpdate() {
   updater.autoInstallOnAppQuit = true;
   updater.on('update-available', (i) => updKirim({ tahap: 'unduh', versi: i.version, persen: 0 }));
   updater.on('download-progress', (p) => updKirim({ ...(updStatus || {}), tahap: 'unduh', persen: Math.round(p.percent || 0) }));
-  updater.on('update-downloaded', (i) => updKirim({ tahap: 'siap', versi: i.version }));
+  updater.on('update-downloaded', (i) => { updKirim({ tahap: 'siap', versi: i.version }); pasangSaatDiam(); });
   updater.on('error', () => { if (updStatus?.tahap === 'unduh') updKirim(null); });
   const cek = () => { if (updStatus?.tahap !== 'siap') updater.checkForUpdates().catch(() => {}); };
   setTimeout(cek, 10000);
   setInterval(cek, 2 * 3600e3);
+}
+// Pasang sendiri tanpa diklik: begitu komputer tidak disentuh (mouse/keyboard) 3 menit, aplikasi
+// memasang update & membuka diri lagi. Kalau komputer dipakai terus, update terpasang saat aplikasi ditutup.
+const DIAM_DETIK = 180;
+let diamTimer = null;
+function pasangSaatDiam() {
+  if (diamTimer || !updater) return;
+  const { powerMonitor } = require('electron');
+  diamTimer = setInterval(() => {
+    if (updStatus?.tahap !== 'siap') return;
+    let diam = 0; try { diam = powerMonitor.getSystemIdleTime(); } catch {}
+    if (diam >= DIAM_DETIK) { clearInterval(diamTimer); updater.quitAndInstall(true, true); }
+  }, 20000);
 }
 ipcMain.handle('upd:status', () => updStatus);
 ipcMain.handle('upd:pasang', () => {
