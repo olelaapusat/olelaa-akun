@@ -228,6 +228,7 @@ function onRemote(ev) {
     return;
   }
   if (ev.type === 'konten') { if (typeof kontenRemote === 'function') kontenRemote(); return; }
+  if (ev.type === 'link') { if (typeof lsLoad === 'function' && typeof kState === 'object' && kState.tab === 'link') lsLoad(true); return; }
   if (ev.type === 'lapor') { if (typeof lkLoad === 'function' && typeof kState === 'object' && kState.tab === 'lapor') lkLoad(true); return; }
   if (ev.type === 'segar') {
     // hasil ambil ulang berkala: perbarui status tiap staff tanpa menggambar ulang kantor

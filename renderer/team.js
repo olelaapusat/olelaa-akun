@@ -239,6 +239,7 @@ const Team = (() => {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_bahan' }, () => onRemote({ type: 'konten' }))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_jobdesk_jenis' }, () => onRemote({ type: 'konten' }))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_lapor_konten' }, () => onRemote({ type: 'lapor' }))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_link_toko' }, () => onRemote({ type: 'link' }))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'oa_template_bank' }, (p) => {
         bank = p.eventType === 'DELETE' ? null : p.new.teks;
         onRemote({ type: 'bank' });

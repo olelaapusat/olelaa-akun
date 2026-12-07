@@ -33,8 +33,10 @@ $('#kSeg').addEventListener('click', (e) => {
   $('#kJob').hidden = k !== 'jobdesk';
   $('#kPost').hidden = k !== 'posting';
   $('#kLapor').hidden = k !== 'lapor';
+  $('#kLink').hidden = k !== 'link';
   if (k === 'posting') psLoad(true);
   if (k === 'lapor') lkLoad(true);
+  if (k === 'link') lsLoad(true);
   kontenRender();
 });
 $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('button')?.dataset.v === 'konten') kontenLoad(); });
