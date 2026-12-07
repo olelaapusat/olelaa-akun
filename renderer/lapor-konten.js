@@ -187,7 +187,7 @@ function lkReferensi(rows) {
     const a = node('a', '', r.judul || lkPendek(r.link)); a.href = r.link; a.target = '_blank'; a.rel = 'noopener'; a.title = r.link;
     kiri.appendChild(a);
     kiri.appendChild(node('small', 'muted', [new Date(r.tanggal + 'T00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }), r.platform,
-      r.untuk ? 'untuk ' + namaOrang(r.untuk) : 'untuk semua', r.views != null ? lkAngka(r.views) + ' views' : null].filter(Boolean).join(' · ')));
+      r.untuk ? 'untuk ' + namaOrang(r.untuk) : 'untuk semua'].filter(Boolean).join(' · ')));
     if (r.catatan) kiri.appendChild(node('span', '', 'Tiru: ' + r.catatan));
     row.appendChild(kiri);
     const salin = node('button', 'ghost sm', 'Salin link'); salin.type = 'button'; salin.onclick = () => lkSalin(r.link);
@@ -202,29 +202,40 @@ function lkReferensi(rows) {
   return box;
 }
 
+function lkPlatformDariLink(u) {
+  const h = (() => { try { return new URL(u).hostname; } catch { return ''; } })();
+  return /tiktok/.test(h) ? 'TikTok' : /instagram/.test(h) ? 'Instagram' : /facebook|fb\./.test(h) ? 'Facebook'
+    : /shopee/.test(h) ? 'Shopee' : /youtu/.test(h) ? 'YouTube' : 'Lainnya';
+}
 function lkForm(f) {
   const viral = f.jenis === 'viral', ref = f.jenis === 'referensi';
   const card = node('div', 'hj-form ps-form');
   card.appendChild(node('b', '', f.id ? 'Ubah' : ref ? 'Kirim referensi konten ke tim' : viral ? 'Video yang saya upload, views-nya naik' : 'Lapor konten yang sudah dibuat / diposting'));
   card.appendChild(node('small', 'muted', ref
-    ? 'Tempel link contoh konten (dari akun mana saja) dan tulis apa yang perlu ditiru: hook, angle, format, atau musiknya.'
+    ? 'Cukup tempel link contoh kontennya dan tulis apa yang perlu ditiru: hook, angle, format, atau musiknya.'
     : viral
     ? 'Tempel link video yang KAMU upload dan views-nya sedang naik, isi views sekarang. Kalau views naik lagi, klik Ubah dan perbarui angkanya. Owner memakai daftar ini untuk memilih video yang dijadikan iklan.'
     : 'Tempel link postingan setiap selesai membuat konten. Ini jadi checklist harianmu, Owner mengeceknya di sini.'));
   const grid = node('div', 'lk-grid');
   const field = (label, el) => { const l = node('label'); l.append(label); l.appendChild(el); grid.appendChild(l); return el; };
-  const plat = field('Platform', node('select'));
-  K_PLATFORMS.forEach((p) => plat.appendChild(new Option(p, p)));
-  plat.value = f.platform || 'TikTok';
-  const akun = field('Akun', node('input')); akun.value = f.akun_nama || ''; akun.placeholder = 'mis. Olela Interior';
-  const dl = node('datalist'); dl.id = 'lkAkunList';
-  [...new Set([...(typeof brandAccounts === 'function' ? brandAccounts().map((b) => b.nama) : []), ...(LK.data?.rows || []).map((r) => r.akun_nama).filter(Boolean)])]
-    .sort().forEach((n) => dl.appendChild(new Option(n)));
-  akun.setAttribute('list', 'lkAkunList'); card.appendChild(dl);
+  // Referensi: cukup link + yang perlu ditiru + untuk siapa (platform ditebak dari link)
+  let plat = null, akun = null, views = null, judul = null;
+  if (!ref) {
+    plat = field('Platform', node('select'));
+    K_PLATFORMS.forEach((p) => plat.appendChild(new Option(p, p)));
+    plat.value = f.platform || 'TikTok';
+    akun = field('Akun', node('input')); akun.value = f.akun_nama || ''; akun.placeholder = 'mis. Olela Interior';
+    const dl = node('datalist'); dl.id = 'lkAkunList';
+    [...new Set([...(typeof brandAccounts === 'function' ? brandAccounts().map((b) => b.nama) : []), ...(LK.data?.rows || []).map((r) => r.akun_nama).filter(Boolean)])]
+      .sort().forEach((n) => dl.appendChild(new Option(n)));
+    akun.setAttribute('list', 'lkAkunList'); card.appendChild(dl);
+  }
   const link = field('Link postingan', node('input')); link.type = 'url'; link.value = f.link || ''; link.placeholder = 'https://www.tiktok.com/@akun/video/...';
-  const views = field(viral ? 'Views sekarang' : ref ? 'Views (opsional)' : 'Views (kalau sudah ada)', node('input'));
-  views.type = 'number'; views.min = '0'; views.value = f.views ?? ''; views.placeholder = viral ? 'mis. 25000' : 'opsional';
-  const judul = field('Judul / hook singkat', node('input')); judul.value = f.judul || ''; judul.maxLength = 200; judul.placeholder = 'opsional';
+  if (!ref) {
+    views = field(viral ? 'Views sekarang' : 'Views (kalau sudah ada)', node('input'));
+    views.type = 'number'; views.min = '0'; views.value = f.views ?? ''; views.placeholder = viral ? 'mis. 25000' : 'opsional';
+    judul = field('Judul / hook singkat', node('input')); judul.value = f.judul || ''; judul.maxLength = 200; judul.placeholder = 'opsional';
+  }
   const cat = field(ref ? 'Yang perlu ditiru' : 'Catatan', node('input')); cat.value = f.catatan || ''; cat.maxLength = 300;
   cat.placeholder = ref ? 'mis. hook 3 detik pertama + before-after' : 'opsional, mis. ada keranjang kuning';
   let untuk = null;
@@ -241,13 +252,15 @@ function lkForm(f) {
   const batal = node('button', 'ghost sm', 'Batal'); batal.type = 'button'; batal.onclick = () => { LK.form = null; paintLapor(); };
   simpan.onclick = async () => {
     const u = link.value.trim();
-    const v = views.value === '' ? null : Math.max(0, Math.round(Number(views.value)));
+    const v = !views || views.value === '' ? null : Math.max(0, Math.round(Number(views.value)));
     const salah = !/^https?:\/\/\S+$/i.test(u) ? 'Tempel link postingan yang lengkap (diawali https://).'
       : viral && (v == null || !Number.isFinite(v)) ? 'Isi jumlah views.'
       : null;
     if (salah) { err.textContent = salah; err.hidden = false; return; }
     simpan.disabled = true;
-    const isi = { jenis: f.jenis, platform: plat.value, akun_nama: akun.value.trim() || null, link: u, views: v, judul: judul.value.trim() || null, catatan: cat.value.trim() || null };
+    const isi = ref
+      ? { jenis: f.jenis, platform: lkPlatformDariLink(u), akun_nama: null, link: u, views: null, judul: null, catatan: cat.value.trim() || null }
+      : { jenis: f.jenis, platform: plat.value, akun_nama: akun.value.trim() || null, link: u, views: v, judul: judul.value.trim() || null, catatan: cat.value.trim() || null };
     if (ref) isi.untuk = untuk.value || null;
     const q = f.id ? Team.from('oa_lapor_konten').update(isi).eq('id', f.id) : Team.from('oa_lapor_konten').insert(isi);
     const { error } = await q;
