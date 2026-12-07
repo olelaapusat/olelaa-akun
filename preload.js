@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   versi: () => ipcRenderer.invoke('app:versi'),
   updStatus: () => ipcRenderer.invoke('upd:status'),
   updPasang: () => ipcRenderer.invoke('upd:pasang'),
+  updCek: () => ipcRenderer.invoke('upd:cek'),
   onUpd: (fn) => ipcRenderer.on('upd', (e, d) => fn(d)),
   hematGet: () => ipcRenderer.invoke('hemat:get'),
   hematSet: (mode) => ipcRenderer.invoke('hemat:set', mode),

@@ -1192,7 +1192,7 @@ function mulaiUpdate() {
   updater.on('error', () => { if (updStatus?.tahap === 'unduh') updKirim(null); });
   const cek = () => { if (updStatus?.tahap !== 'siap') updater.checkForUpdates().catch(() => {}); };
   setTimeout(cek, 10000);
-  setInterval(cek, 2 * 3600e3);
+  setInterval(cek, 30 * 60e3);
 }
 // Pasang sendiri tanpa diklik: begitu komputer tidak disentuh (mouse/keyboard) 3 menit, aplikasi
 // memasang update & membuka diri lagi. Kalau komputer dipakai terus, update terpasang saat aplikasi ditutup.
@@ -1208,6 +1208,22 @@ function pasangSaatDiam() {
   }, 20000);
 }
 ipcMain.handle('upd:status', () => updStatus);
+// Tombol "Cek update": cek sekarang juga. Sudah terunduh -> langsung pasang (diminta sendiri oleh pemakai).
+ipcMain.handle('upd:cek', async () => {
+  if (!app.isPackaged) return { tahap: 'gagal', pesan: 'Mode pengembangan: update tidak dicek.' };
+  if (PORTABLE) { await cekPortable(); return updStatus || { tahap: 'terbaru', versi: app.getVersion() }; }
+  if (!updater) return { tahap: 'gagal', pesan: 'Fitur update tidak tersedia.' };
+  if (updStatus?.tahap === 'siap') { setImmediate(() => updater.quitAndInstall(true, true)); return updStatus; }
+  if (updStatus?.tahap === 'unduh') return updStatus;
+  try {
+    const r = await updater.checkForUpdates();
+    const baru = r?.updateInfo?.version;
+    if (baru && versiLebihBaru(baru, app.getVersion())) return updStatus || { tahap: 'unduh', versi: baru, persen: 0 };
+    return { tahap: 'terbaru', versi: app.getVersion() };
+  } catch {
+    return { tahap: 'gagal', pesan: 'Gagal mengecek update. Cek internet lalu coba lagi.' };
+  }
+});
 ipcMain.handle('upd:pasang', () => {
   if (updStatus?.tahap === 'siap' && updater) setImmediate(() => updater.quitAndInstall(true, true));
   else if (updStatus?.tahap === 'portable') shell.openExternal(RILIS_URL);
