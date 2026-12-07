@@ -1,7 +1,7 @@
 {
   "name": "olelaa-akun",
   "productName": "Olelaa Akun",
-  "version": "1.88.0",
+  "version": "1.89.0",
   "description": "Pengelola multi-akun marketplace & sosmed dengan sesi terpisah",
   "main": "main.js",
   "author": "PT Pusat Interior Indonesia",
@@ -50,6 +50,17 @@
       "shortcutName": "Olelaa Akun",
       "runAfterFinish": true,
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "olelaapusat",
+        "repo": "olelaa-akun",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   }
 }

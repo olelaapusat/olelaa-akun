@@ -22,6 +22,9 @@ jobs:
         run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
       - run: npm ci
       - run: npx electron-builder --win --x64 --publish never
+      # latest.yml + blockmap dibaca fitur update otomatis di aplikasi staf
+      - shell: bash
+        run: ls -la dist && test -f dist/latest.yml && test -f dist/OlelaaAkun-Setup.exe.blockmap
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.versi.outputs.tag }}
@@ -31,9 +34,12 @@ jobs:
           files: |
             dist/OlelaaAkun-Setup.exe
             dist/OlelaaAkun-Portable.exe
+            dist/latest.yml
+            dist/OlelaaAkun-Setup.exe.blockmap
           body: |
             **Disarankan: OlelaaAkun-Setup.exe** (dipasang sekali, buka aplikasinya jauh lebih cepat). Klik dua kali, tunggu beberapa detik, ikon Olelaa Akun muncul di desktop.
             OlelaaAkun-Portable.exe tetap ada untuk yang tidak mau install, tapi tiap dibuka lebih lambat.
+            Mulai versi 1.89.0, versi Setup memperbarui dirinya sendiri (cek tiap dibuka & tiap 2 jam). Versi Portable tidak bisa: pasang Setup sekali saja.
             Kalau muncul "Windows protected your PC", klik More info lalu Run anyway. Data akun tetap sama untuk kedua versi.
 
             Untuk Mode tim: jalankan file supabase/mode-tim.sql di Supabase SQL Editor (aman dijalankan ulang).

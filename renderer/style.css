@@ -1449,3 +1449,11 @@ td.lk-viral { color: #c0325f; font-weight: 700; }
 .lk-ref-baris { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .lk-ref-isi { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
 .lk-ref-isi a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Pita update otomatis (kanan bawah) */
+.upd-pita { position: fixed; right: 16px; bottom: 16px; z-index: 9999; display: flex; align-items: center; gap: 10px;
+  max-width: 420px; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--panel-2); color: var(--text); font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+.upd-pita[hidden] { display: none; }
+.upd-pita span { flex: 1; line-height: 1.4; }
+.upd-pita button { white-space: nowrap; }

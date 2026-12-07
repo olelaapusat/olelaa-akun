@@ -1158,5 +1158,46 @@ ipcMain.on('app:kunci', (e, on) => {
   if (on) { if (dash.isMinimized()) dash.restore(); dash.show(); dash.focus(); }
 });
 ipcMain.on('app:fokus', () => { if (dash && !dash.isDestroyed()) { if (dash.isMinimized()) dash.restore(); dash.show(); dash.focus(); } });
-app.whenReady().then(createDashboard);
+// ===== Update otomatis =====
+// Versi Setup: cek rilis baru di GitHub saat dibuka & tiap 2 jam, unduh diam-diam, lalu pasang saat
+// staf klik "Mulai ulang" (atau otomatis saat aplikasi ditutup). Versi Portable tidak bisa memperbarui
+// dirinya sendiri: cukup diberi tahu ada versi baru + tautan unduh Setup.
+const PORTABLE = !!process.env.PORTABLE_EXECUTABLE_DIR;
+const RILIS_URL = 'https://github.com/olelaapusat/olelaa-akun/releases/latest';
+let updStatus = null;
+let updater = null;
+function updKirim(st) { updStatus = st; send('upd', st); }
+function versiLebihBaru(a, b) {
+  const x = String(a).replace(/^v/, '').split('.').map(Number), y = String(b).replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+async function cekPortable() {
+  try {
+    const r = await fetch('https://api.github.com/repos/olelaapusat/olelaa-akun/releases/latest', { headers: { 'User-Agent': 'olelaa-akun' } });
+    if (!r.ok) return;
+    const tag = (await r.json()).tag_name;
+    if (tag && versiLebihBaru(tag, app.getVersion())) updKirim({ tahap: 'portable', versi: String(tag).replace(/^v/, '') });
+  } catch {}
+}
+function mulaiUpdate() {
+  if (!app.isPackaged) return;
+  if (PORTABLE) { setTimeout(cekPortable, 15000); setInterval(cekPortable, 3 * 3600e3); return; }
+  try { ({ autoUpdater: updater } = require('electron-updater')); } catch { return; }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  updater.on('update-available', (i) => updKirim({ tahap: 'unduh', versi: i.version, persen: 0 }));
+  updater.on('download-progress', (p) => updKirim({ ...(updStatus || {}), tahap: 'unduh', persen: Math.round(p.percent || 0) }));
+  updater.on('update-downloaded', (i) => updKirim({ tahap: 'siap', versi: i.version }));
+  updater.on('error', () => { if (updStatus?.tahap === 'unduh') updKirim(null); });
+  const cek = () => { if (updStatus?.tahap !== 'siap') updater.checkForUpdates().catch(() => {}); };
+  setTimeout(cek, 10000);
+  setInterval(cek, 2 * 3600e3);
+}
+ipcMain.handle('upd:status', () => updStatus);
+ipcMain.handle('upd:pasang', () => {
+  if (updStatus?.tahap === 'siap' && updater) setImmediate(() => updater.quitAndInstall(true, true));
+  else if (updStatus?.tahap === 'portable') shell.openExternal(RILIS_URL);
+});
+app.whenReady().then(() => { createDashboard(); mulaiUpdate(); });
 app.on('window-all-closed', () => app.quit());
