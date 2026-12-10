@@ -56,8 +56,7 @@ const HJ_WEB = [
   { cocok: /paket sudah keluar/i, label: 'Lihat Pesanan Keluar', app: 'gudang', jalur: '/pesanan' },
   { cocok: /kode batch/i, label: 'Isi kode batch', app: 'gudang', jalur: '/pesanan/batch' },
   { cocok: /retur/i, label: 'Scan retur', app: 'gudang', jalur: '/pesanan/scan?mode=retur' },
-  { cocok: /ambil & periksa|daftar ambil|bungkus sesuai resi/i, label: 'Daftar Ambil', app: 'gudang', jalur: '/pesanan/ambil' },
-  { cocok: /packing|serahkan paket|kurir/i, label: 'Scan pesanan', app: 'gudang', jalur: '/pesanan/scan' },
+  { cocok: /packing|ambil & periksa|serahkan paket|kurir/i, label: 'Scan pesanan', app: 'gudang', jalur: '/pesanan/scan' },
   { cocok: /proses pesanan|cek pesanan|pesanan baru/i, label: 'Import pesanan ke Gudang', app: 'gudang', jalur: '/pesanan/import' },
   { cocok: /barang datang|stok masuk/i, label: 'Scan stok masuk', app: 'gudang', jalur: '/scan' },
   { cocok: /stok tipis|barang keluar|stock opname|stok opname|cek stok/i, label: 'Lihat stok motif', app: 'gudang', jalur: '/motif' }
