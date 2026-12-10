@@ -319,8 +319,24 @@ function hjSaya(box) {
   if (uid === Team.uid) hjTargetSaya(box, me);
 }
 
+/* Tugas "Lapor konten / video" hanya bisa dicentang kalau hari ini sudah ada laporannya di Konten > Laporan konten,
+   atau kalau ditulis alasannya di kolom catatan (mis. "tidak ada video yang naik hari ini"). */
+const HJ_WAJIB_LAPOR = /lapor konten|lapor video|views-nya naik/i;
+async function hjCekLapor(s, uid, catatan) {
+  if (!HJ_WAJIB_LAPOR.test(s.judul || '') || (catatan && catatan.trim().length >= 5)) return true;
+  const { count, error } = await Team.from('oa_lapor_konten').select('id', { count: 'exact', head: true })
+    .eq('staff_id', uid).eq('tanggal', hjTgl(new Date()));
+  if (error) return true; // jangan menghalangi kalau cek gagal
+  return (count || 0) > 0;
+}
+
 async function hjCentang(s, selesai, catatan, cb) {
   const uid = HJ_PETUGAS();
+  if (selesai && !(await hjCekLapor(s, uid, catatan))) {
+    if (cb) cb.checked = false;
+    hjToast('Belum ada laporan hari ini. Klik "Buka Laporan konten" lalu tempel link videonya dulu. Kalau memang tidak ada, tulis alasannya di kolom catatan tugas ini, baru centang.');
+    return;
+  }
   const row = { sop_id: s.id, staff_id: uid, tanggal: hjTgl(new Date()), selesai, catatan };
   const { data, error } = await Team.from('oa_sop_cek').upsert(row, { onConflict: 'sop_id,staff_id,tanggal' }).select().single();
   if (error) { if (cb) cb.checked = !selesai; hjToast(/hari ini/.test(error.message || '') ? 'Centang tugas hanya untuk hari ini.' : Team.friendly(error)); return; }
