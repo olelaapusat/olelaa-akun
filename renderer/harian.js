@@ -47,6 +47,7 @@ const HJ_WEB = [
   { cocok: /panduan konten/i, label: 'Buka panduan konten', lokal: 'panduan' },
   { cocok: /surat jalan|invoice|b2b/i, label: 'Buka Dokumen Penjualan', lokal: 'dokumen' },
   { cocok: /utang|piutang|cicilan/i, label: 'Buka Utang Piutang', app: 'keuangan', jalur: '/keuangan/utang-piutang' },
+  { cocok: /scan retur|scan barang retur/i, label: 'Scan retur', app: 'gudang', jalur: '/pesanan/scan?mode=retur' },
   { cocok: /refund pembeli|cek retur/i, label: 'Buka Pesanan Retur', app: 'keuangan', jalur: '/keuangan/retur-gudang' },
   { cocok: /proses retur/i, label: 'Buka Pesanan Retur', app: 'keuangan', jalur: '/keuangan/retur-gudang' },
   { cocok: /\bhpp\b/i, label: 'Buka Produk & HPP', app: 'keuangan', jalur: '/keuangan/produk' },
