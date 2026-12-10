@@ -40,3 +40,8 @@ drop policy if exists "manager tulis template balasan" on public.oa_balasan_temp
 create policy "manager tulis template balasan" on public.oa_balasan_template for all to authenticated
   using ((select public.oa_is_manager())) with check ((select public.oa_is_manager()));
 grant select, insert, update, delete on public.oa_balasan_template to authenticated;
+
+-- versi 2.0: kategori baru 'panjang_kurang' & 'tipis' (+3 template masing-masing, diisi lewat migrasi Supabase)
+alter table public.oa_balasan_template drop constraint if exists oa_balasan_template_kategori_check;
+alter table public.oa_balasan_template add constraint oa_balasan_template_kategori_check check (kategori = any (array[
+  'puas','hasil_bagus','mudah_pasang','kirim_cepat','kurang_rekat','rusak','salah_kirim','telat','warna_beda','kecewa_umum','panjang_kurang','tipis']));

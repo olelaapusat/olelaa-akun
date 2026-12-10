@@ -9,13 +9,16 @@ const UL_KATEGORI = [
   ['puas', 'Puas (umum)', 'pos'], ['hasil_bagus', 'Hasil pasang bagus', 'pos'], ['mudah_pasang', 'Mudah dipasang', 'pos'],
   ['kirim_cepat', 'Pengiriman cepat', 'pos'], ['kurang_rekat', 'Kurang rekat / lepas', 'neg'], ['rusak', 'Barang rusak', 'neg'],
   ['salah_kirim', 'Salah motif / kurang', 'neg'], ['telat', 'Pengiriman lama', 'neg'], ['warna_beda', 'Warna beda dari foto', 'neg'],
+  ['panjang_kurang', 'Panjang tidak sesuai', 'neg'], ['tipis', 'Bahan tipis', 'neg'],
   ['kecewa_umum', 'Kecewa (umum)', 'neg']
 ];
 const UL_NAMA = Object.fromEntries(UL_KATEGORI.map(([k, t]) => [k, t]));
 // urutan penting: keluhan dicek lebih dulu
 const UL_POLA = [
+  ['panjang_kurang', /\b(\d+([.,]\d+)?)\s*(m|mtr|meter)\b.*(cuma|cuman|hanya|ternyata|yg datang|yang datang)|(cuma|cuman|hanya|ternyata)\s*\d+([.,]\d+)?\s*(m|mtr|meter)\b|(tidak|tdk|gak|ga|nggak|gk) (sampai|sampe|nyampe|nyampek) \d*\s*10|kurang dari 10|bukan 10|pendek|10\s*(m|mtr|meter)\b.{0,25}\b[1-9]([.,]\d+)?\s*(m|mtr|meter)\b/i],
+  ['tipis', /tipis|kertas kado|tisu|rapuh/i],
   ['rusak', /rusak|sobek|robek|penyok|lecek|patah|cacat|bolong|basah|kusut|hancur/i],
-  ['salah_kirim', /salah (kirim|motif|warna|barang)|tidak sesuai pesanan|(ga|gak|nggak|tidak) sesuai|beda motif|kurang (1|satu|jumlah|roll|lengkap)|tidak lengkap|cuma (dapat|dikirim)/i],
+  ['salah_kirim', /salah (kirim|motif|warna|barang)|tidak sesuai pesanan|(ga|gak|nggak|tidak) sesuai|beda motif|kurang (1|satu|jumlah|roll|lengkap)|tidak lengkap|cuma (dapat|dikirim)|(minta|pesan|order|pesen)\w*\b.{0,40}\b(di ?kirim|datang|dateng|dtg|dtang)\b/i],
   ['kurang_rekat', /(tidak|tdk|gak|ga|nggak|kurang) (nempel|lengket|rekat|merekat)|lepas|ngelupas|mengelupas|copot|lemnya/i],
   ['warna_beda', /warna(nya)? (beda|tidak sama|ga sama|gak sama|pudar|kusam)|beda (dengan|sama|dari|dg) (foto|gambar)|tidak sama (dengan|kaya|kayak) (foto|gambar)|pudar/i],
   ['telat', /lama( banget| sekali)?( sampai| sampainya| datang| dikirim)?|lambat|telat|lelet|belum sampai|ga sampai|gak sampai/i],
