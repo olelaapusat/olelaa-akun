@@ -702,7 +702,8 @@ $('#viewSeg').addEventListener('click', (e) => { if (e.target.closest('button')?
 setInterval(() => {
   if (!Team.connected) { if (HJ.data) { HJ.data = null; hjBadge(); } return; }
   const lihat = document.body.dataset.view === 'harian';
-  if (lihat || !HJ.data || Date.now() - HJ.at > 300000) {
+  // hemat kuota data: saat dilihat muat ulang tiap 2 menit, kalau tidak dilihat tiap 10 menit (untuk lencana)
+  if (!HJ.data || Date.now() - HJ.at > (lihat ? 120000 : 600000)) {
     // jangan ganggu yang sedang mengetik di form/catatan
     if (lihat && hjBox().contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
     hjLoad(true);

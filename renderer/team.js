@@ -18,7 +18,7 @@ const Team = (() => {
   const isPost = (r) => /^Posting konten/.test(r.aksi || '');
   let bank = null;              // teks bank template tim, null kalau belum ada
   const seenAkt = new Set();    // id aktivitas yang sudah diproses (realtime atau ambil ulang)
-  let lastAktAt = null, poll = 0, rtStatus = '';
+  let lastAktAt = null, poll = 0, rtStatus = "", lastRefresh = 0, lastKonten = 0;
   let dayKey = '';
 
   // Pesan ramah untuk pengguna; error mentah database tidak pernah ditampilkan.
@@ -267,7 +267,13 @@ const Team = (() => {
     chan.subscribe((st) => { rtStatus = st; });
     // Cadangan kalau siaran langsung (realtime) Supabase tidak sampai: ambil ulang data secara berkala.
     clearInterval(poll);
-    poll = setInterval(refresh, mgr ? 15000 : 60000);
+    // Hemat kuota data Supabase: siaran langsung sudah mengirim perubahan, jadi cadangan cukup jarang.
+    // Kalau siaran langsung putus, tetap cepat (seperti dulu).
+    poll = setInterval(() => {
+      const putus = rtStatus !== 'SUBSCRIBED';
+      const jeda = putus ? (mgr ? 15000 : 60000) : (mgr ? 60000 : 300000);
+      if (putus || Date.now() - lastRefresh >= jeda - 1000) refresh();
+    }, 15000);
   }
 
   function newDay() {
@@ -295,9 +301,11 @@ const Team = (() => {
   async function refresh() {
     if (!profile || refreshing) return;
     refreshing = true;
+    lastRefresh = Date.now();
     try {
       await loadTugas();
-      onRemote({ type: 'konten' });
+      // daftar konten (bank, naskah, jobdesk, bahan) paling sering 5 menit sekali; perubahan langsung datang lewat siaran
+      if (rtStatus !== 'SUBSCRIBED' || Date.now() - lastKonten > 300000) { lastKonten = Date.now(); onRemote({ type: 'konten' }); }
       if (!isMgr()) {
         onRemote({ type: 'tugas' });
         // cadangan kalau siaran langsung tidak sampai: karakter kantor yang diatur Owner

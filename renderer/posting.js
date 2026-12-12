@@ -310,6 +310,6 @@ setInterval(() => {
   if (!Team.connected) { if (PS.data) { PS.data = null; paintBadge(); } return; }
   const lihat = document.body.dataset.view === 'konten' && kState.tab === 'posting';
   if (lihat && $('#kPost').contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if (lihat || !PS.data || Date.now() - PS.at > 300000) psLoad(true);
+  if (!PS.data || Date.now() - PS.at > (lihat ? 120000 : 600000)) psLoad(true);
 }, 60000);
 setTimeout(() => { if (Team.connected) psLoad(true); }, 5000);
