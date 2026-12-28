@@ -75,6 +75,7 @@ function paintKantorSeg() {
   document.querySelectorAll('#kantorSeg button').forEach((b) => { b.classList.toggle('on', b.dataset.ks === cur); b.setAttribute('aria-pressed', b.dataset.ks === cur); });
   if (cur !== 'saya') $('#kantorSeg [data-ks="tim"]').classList.remove('news');
   if (typeof paintBisnis === 'function') paintBisnis();
+  if (typeof paintAlur === 'function') paintAlur();
 }
 function goKantor(sub) {
   kantorSub = sub;
@@ -465,6 +466,7 @@ window.addEventListener('DOMContentLoaded', () => appReady.then(() => Team.init(
     const kar = Team.connected ? Team.profile?.karakter || null : null;
     if (kar !== lastKar) { lastKar = kar; if (typeof render === 'function') render(); }
     paintDuty();
+    if (typeof paintAlur === 'function') paintAlur();
     if (Team.connected) await Team.syncAll(accounts, (id) => st(id).status);
     if (Team.connected && typeof DOK_ACC === 'object') Team.sendStatus(DOK_ACC, dokOpen ? 'aktif' : 'mati', true);
     if (Team.connected && typeof WEB_ACC === 'object') Object.entries(WEB_ACC).forEach(([j, acc]) => { if (webOpen[j]) Team.sendStatus(acc, 'aktif', true); });

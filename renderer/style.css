@@ -1475,3 +1475,41 @@ td.lk-viral { color: #c0325f; font-weight: 700; }
 .ls-teks-isi { flex: 1; min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; color: var(--muted);
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ls-teks-tombol { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Alur tugas di Kantor: tugas harian semua orang. Hijau/kuning hanya menandai status nyata (selesai / lewat jam). */
+.alur-panel { margin: 12px 24px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.alur-panel[hidden] { display: none; }
+.alur-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+.alur-judul { display: flex; flex-direction: column; gap: 2px; margin-right: auto; min-width: 220px; }
+.alur-judul b { font-size: 15px; }
+.alur-judul .hint { font-size: 12px; color: var(--muted); }
+.alur-seg { display: inline-flex; }
+.alur-seg[hidden] { display: none; }
+.alur-seg button { border: 0; background: transparent; border-radius: 6px; padding: 5px 10px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.alur-seg button.on { background: var(--accent-btn); color: var(--on-accent); }
+#alurIsi { padding: 0 14px 14px; }
+#alurIsi[hidden] { display: none; }
+.al-kosong { margin: 0; font-size: 13px; color: var(--muted); }
+.al-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.al-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel-2); max-height: 420px; overflow-y: auto; }
+.al-card.al-saya { border-color: var(--accent); }
+.al-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.al-tag { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--accent); }
+.al-jumlah { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.al-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.al-gabung { max-height: 520px; overflow-y: auto; }
+.al-item { border-bottom: 1px solid var(--line); }
+.al-item:last-child { border-bottom: 0; }
+.al-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 7px 2px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.al-row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.al-st { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; border: 1.5px solid var(--line-strong); }
+.al-ok { background: var(--ok); border-color: var(--ok); color: #06210f; }
+.al-lewat { border-color: var(--jeda); color: var(--jeda); }
+.al-jam { flex: none; width: 40px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.al-teks { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.al-judul { font-size: 13px; line-height: 1.35; }
+.al-done { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.al-ket { font-size: 11.5px; color: var(--faint); }
+.al-langkah { margin: 0 0 8px 30px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--muted) 10%, transparent); font-size: 12px; line-height: 1.55; color: var(--muted); }
+.al-langkah p { margin: 0 0 6px; white-space: pre-wrap; }
+.al-catatan { color: var(--text); }

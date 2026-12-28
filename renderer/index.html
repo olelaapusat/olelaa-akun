@@ -70,6 +70,18 @@
 
 <main class="layout">
   <div class="main-col">
+    <section id="alurPanel" class="alur-panel" hidden aria-labelledby="alurJudul">
+      <div class="alur-bar">
+        <div class="alur-judul"><b id="alurJudul">Alur tugas hari ini</b><span class="hint" id="alurInfo"></span></div>
+        <div class="seg alur-seg" id="alurHari" role="group" aria-label="Pilih hari"></div>
+        <div class="seg alur-seg" id="alurMode" role="group" aria-label="Cara tampil">
+          <button type="button" data-m="orang">Per orang</button>
+          <button type="button" data-m="jam">Urut jam</button>
+        </div>
+        <button type="button" class="sm" id="alurTutup">Sembunyikan</button>
+      </div>
+      <div id="alurIsi"></div>
+    </section>
     <div class="kantor-switch" id="kantorSwitch" hidden>
       <div class="seg" id="kantorSeg" role="group" aria-label="Isi kantor">
         <button data-ks="saya" aria-pressed="true" class="on">Akun saya</button>
@@ -727,6 +739,7 @@
 <script src="analytics.js"></script>
 <script src="lihat-sandi.js"></script>
 <script src="bisnis.js"></script>
+<script src="alur.js"></script>
 <script src="pindah.js"></script>
 <script src="update.js"></script>
 </body>
