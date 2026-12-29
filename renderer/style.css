@@ -126,13 +126,15 @@ details.hmenu > summary::-webkit-details-marker { display: none; }
 .toko-bar { display: flex; align-items: center; gap: 12px; padding: 10px 14px; flex-wrap: wrap; }
 .toko-judul { display: flex; flex-direction: column; margin-right: auto; }
 .toko-judul b { font-size: 15px; }
-.toko-ring { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.toko-ring { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); padding: 8px 24px 0; }
+.toko-ring[hidden] { display: none; }
 .toko-ring b { color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; margin-right: 3px; }
 .toko-ring .ada b { color: var(--err); }
 .toko-panel.tutup .toko-isi, .toko-panel.tutup .toko-detail { display: none; }
 .toko-isi .o3d { border-radius: 0; border: 0; }
 .toko-detail[hidden] { display: none; }
-.toko-detail { border-top: 1px solid var(--line); padding: 12px 14px; display: grid; gap: 10px; }
+.toko-detail { margin: 10px 24px 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 12px 14px; display: grid; gap: 10px; }
+body:not([data-view="kantor"]) .toko-detail, body:not([data-view="kantor"]) .toko-ring { display: none; }
 .td-kepala { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .td-kepala .hint { margin-right: auto; }
 .td-kepala .err { color: var(--err); }

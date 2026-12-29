@@ -85,16 +85,6 @@
 
 <main class="layout">
   <div class="main-col">
-    <section id="tokoPanel" class="toko-panel" hidden aria-labelledby="tokoJudul">
-      <div class="toko-bar">
-        <div class="toko-judul"><b id="tokoJudul">Kantor Toko</b><span class="hint" id="tokoInfo">TikTok &amp; Shopee</span></div>
-        <div class="toko-ring" id="tokoRing" aria-live="polite"></div>
-        <button type="button" class="sm" id="tokoMuat">Muat ulang</button>
-        <button type="button" class="sm" id="tokoTutup">Sembunyikan</button>
-      </div>
-      <div id="tokoIsi" class="toko-isi"></div>
-      <div id="tokoDetail" class="toko-detail" hidden></div>
-    </section>
     <section id="alurPanel" class="alur-panel" hidden aria-labelledby="alurJudul">
       <div class="alur-bar">
         <div class="alur-judul"><b id="alurJudul">Alur tugas hari ini</b><span class="hint" id="alurInfo"></span></div>
@@ -136,8 +126,10 @@
       <button class="ghost sm" id="btnBgReset" hidden>Pakai kantor bawaan</button>
       <button class="ghost sm k3d-btn" id="btn3D">Tampilan 2D</button>
     </div>
+    <div class="toko-ring" id="tokoRing" aria-live="polite" hidden></div>
     <div class="office-away" id="officeAway" hidden></div>
     <section class="office" id="office" aria-label="Kantor virtual"></section>
+    <div id="tokoDetail" class="toko-detail" hidden></div>
     <section class="grid" id="grid" aria-label="Daftar akun"></section>
     <section class="konten" id="konten" aria-label="Studio konten">
       <div class="k-bar">

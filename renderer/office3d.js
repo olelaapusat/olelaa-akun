@@ -70,9 +70,10 @@ function makeOffice3D(kind) {
       const bx = w - 176, bw = 150;
       roundRect(ctx, bx, 26, bw, h - 52, 14); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#2b2e34'; ctx.stroke();
       ctx.fillStyle = '#2b2e34'; ctx.font = '800 22px "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText(opts?.counterLabel || 'KIRIM', bx + bw / 2, 52);
+      ctx.fillText(opts?.counterLabelOf?.(r.id) || opts?.counterLabel || 'KIRIM', bx + bw / 2, 52);
       ctx.fillStyle = r.pop > 0 ? '#1f9d55' : '#1f2227'; ctx.font = '900 54px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(String(opts?.liveCount ? opts.liveCount(r.id) : counts.get(r.id) || 0), bx + bw / 2, h * 0.66);
+      const live = opts?.liveCount ? opts.liveCount(r.id) : null;
+      ctx.fillText(String(live ?? (counts.get(r.id) || 0)), bx + bw / 2, h * 0.66);
       ctx.textAlign = 'left';
     };
   }
@@ -486,6 +487,8 @@ function makeKantor(o2d, kind) {
     pulse: (id, job) => cur().pulse(id, job),
     setStatus: (id, s) => cur().setStatus(id, s),
     has: (id) => cur().has(id),
+    refresh: (id) => { if (kantor3D) o3d.refresh(id); },
+    get is3D() { return kantor3D; },
     setLayout: (l) => o2d.setLayout(l),
     getLayout: () => o2d.getLayout(),
     enableEdit: (v) => o2d.enableEdit(v),
