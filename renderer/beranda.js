@@ -1,9 +1,9 @@
 /*
   Beranda (Kantor):
   1. Menu ringkas di kepala aplikasi (Alat / Akun / Pengaturan) supaya tombol tidak berderet.
-  2. Toko TikTok Shop & Shopee di kantor 3D "Akun saya" (khusus Owner/Admin), jadi satu dengan akun:
-     akun toko yang namanya cocok dengan toko di Keuangan memakai satu ruangan; toko yang belum punya
-     akun di aplikasi ini dapat ruangan sendiri.
+  2. Kantor Olelaa 3D (khusus Owner/Admin, tampilan 3D "Akun saya"): satu lantai terbuka berisi
+     meja toko TikTok Shop & Shopee dan meja tim. Akun toko di aplikasi ini & tokonya di Keuangan
+     (namanya mirip) memakai satu meja; akun platform lain (TikTok biasa, IG, FB, dll.) tidak masuk kantor.
      - mengetik  = ada pesanan menunggu dikirim
      - melambai  = butuh kamu (pesanan ditahan karena barang kosong, telat >24 jam, retur menunggu)
      - santai    = tidak ada pesanan menunggu
@@ -30,15 +30,19 @@
   rapikan();
 })();
 
-/* ---------- Toko di kantor 3D ---------- */
+/* ---------- Kantor Olelaa: toko + tim ---------- */
 const Toko = (() => {
+  const K = makeKantorOlelaa();
   const byId = new Map();                 // id toko (fin_accounts) -> data
   let link = new Map();                   // id akun aplikasi -> id toko
-  let kunciRuang = '';                    // susunan ruangan toko terakhir (untuk tahu perlu pasang ulang)
-  let lama = new Map(), waktu = null, timer = 0, memuat = false, pilih = null, gagal = '';
+  let lama = new Map(), waktu = null, timer = 0, segar = 0, memuat = false, pilih = null, gagal = '', lastArgs = null;
+  const WARNA = { tiktokshop: '#25c2d6', shopee: '#ee4d2d' };
+  const DIVW = typeof DIV_COLORS === 'object' ? DIV_COLORS : {};
+  const LABEL = { mati: 'Belum dibuka', memuat: 'Memuat…', aktif: 'Sedang dibuka', jeda: 'Istirahat', error: 'Gagal memuat' };
 
   const manajer = () => typeof Team === 'object' && Team.connected && Team.isManager;
   const tampak = () => manajer() && document.body.dataset.view === 'kantor';
+  const pakaiK = () => Office.is3D && manajer();
   const menunggu = (t) => Math.max(t.belum_kirim || 0, t.menunggu_platform || 0);
   const perlu = (t) => (t.ditahan || 0) + (t.lewat_24j || 0) + (t.retur || 0);
   function status(t) {
@@ -64,13 +68,13 @@ const Toko = (() => {
   const pendek = (n) => String(n || '').replace(/^(tiktok|shopee)\s+/i, '').trim() || n;
   const rapi = (n) => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const platAkun = (t) => (t.platform === 'shopee' ? 'shopee' : 'tiktokshop');
-  // nama tanpa awalan platform, kecuali kalau jadi sama dengan toko lain (mis. Tiktok Bintang & Shopee Bintang)
   const namaPendek = (n) => {
     const p = pendek(n);
     return [...byId.values()].filter((t) => rapi(pendek(t.nama)) === rapi(p)).length > 1 ? n : p;
   };
   const tokoDari = (id) => (String(id).startsWith('toko:') ? byId.get(String(id).slice(5)) : byId.get(link.get(id)));
   const akunDari = (tokoId) => { for (const [a, t] of link) if (t === tokoId) return (typeof accounts !== 'undefined' ? accounts : []).find((x) => x.id === a) || null; return null; };
+  const ruangDari = (tokoId) => { for (const [a, t] of link) if (t === tokoId) return a; return 'toko:' + tokoId; };
 
   function cocokkan(list) {
     link = new Map();
@@ -81,7 +85,7 @@ const Toko = (() => {
       if (a) { link.set(a.id, t.id); dipakai.add(a.id); }
     });
   }
-  // status ruangan akun toko: koneksi akun error menang, lalu "butuh kamu", lalu akun sedang dipakai, lalu keadaan toko
+  // status meja akun toko: koneksi akun error menang, lalu "butuh kamu", lalu akun sedang dipakai, lalu keadaan toko
   function gabung(st, t) {
     if (!t) return st;
     if (st === 'error') return 'error';
@@ -91,46 +95,70 @@ const Toko = (() => {
     return ts;
   }
 
+  function isi(p0, o0) {
+    const toko = p0.filter((a) => a.platform === 'tiktokshop' || a.platform === 'shopee');
+    cocokkan(toko);
+    const items = toko.map((a) => {
+      const t = tokoDari(a.id), sa = o0.statusOf(a.id);
+      const stt = gabung(sa, t);
+      return {
+        id: a.id, kind: 'toko', name: t ? namaPendek(t.nama) : a.name, color: WARNA[a.platform], status: stt, karakter: null,
+        sub: t ? (sa === 'aktif' && stt === 'aktif' ? `Dibuka · ${menunggu(t)} menunggu` : keterangan(t)) : LABEL[sa] || '',
+        count: t ? t.hari_ini || 0 : null, countLabel: 'HARI INI', warnText: t ? tandaPerlu(t) : 'Gagal memuat'
+      };
+    });
+    const sudah = new Set(link.values());
+    byId.forEach((t) => {
+      if (sudah.has(t.id)) return;
+      items.push({ id: 'toko:' + t.id, kind: 'toko', name: namaPendek(t.nama), color: WARNA[platAkun(t)], status: status(t), sub: keterangan(t), count: t.hari_ini || 0, countLabel: 'HARI INI', warnText: tandaPerlu(t), karakter: null });
+    });
+    const tim = [...(Team.staff?.values?.() || [])].filter((s) => s.divisi !== 'Surat jalan')
+      .sort((x, y) => String(x.divisi || '').localeCompare(String(y.divisi || '')) || String(x.nama).localeCompare(String(y.nama)));
+    tim.forEach((s) => {
+      const stt = Team.staffStatus(s.user_id);
+      items.push({ id: 'tim:' + s.user_id, kind: 'tim', name: s.nama || 'Staff', color: DIVW[s.divisi] || '#8a92a3', status: stt, karakter: s.karakter || null,
+        sub: `${s.peran === 'owner' ? 'Owner' : s.divisi || 'Tim'} · ${stt === 'mati' ? 'offline' : stt === 'jeda' ? 'online, istirahat' : stt === 'error' ? 'akun error' : 'sedang kerja'}`,
+        count: null, countLabel: '', warnText: 'Akun error' });
+    });
+    return items;
+  }
+
+  function klik(id, o0) {
+    if (String(id).startsWith('tim:')) { if (typeof openStaff === 'function') openStaff(String(id).slice(4)); return; }
+    const t = tokoDari(id);
+    if (!t) return o0?.onClick?.(id);
+    pilih = pilih === t.id ? null : t.id; gambarDetail();
+    if (pilih) $('#tokoDetail').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
   /* --- sambungkan ke kantor "Akun saya" --- */
-  const asli = { mount: Office.mount, setStatus: Office.setStatus };
+  const asli = { mount: Office.mount, setStatus: Office.setStatus, pulse: Office.pulse, has: Office.has };
   Office.mount = function (c, people, o) {
     const o0 = o?._asli || o;
-    const p0 = (people || []).filter((x) => !String(x.id).startsWith('toko:'));
-    if (!Office.is3D || !manajer() || !byId.size) { kunciRuang = ''; return asli.mount.call(this, c, p0, o0); }
-    cocokkan(p0);
-    const sudah = new Set(link.values());
-    const tambahan = [...byId.values()].filter((t) => !sudah.has(t.id))
-      .map((t) => ({ id: 'toko:' + t.id, name: namaPendek(t.nama), platform: platAkun(t) }));
-    kunciRuang = [...link].map((x) => x.join('=')).join(',') + '|' + tambahan.map((x) => x.id).join(',');
-    const semua = [...p0, ...tambahan];
-    const ada = (id) => !!tokoDari(id);
-    const o2 = {
-      ...o0, _asli: o0,
-      statusOf: (id) => (String(id).startsWith('toko:') ? status(tokoDari(id)) : gabung(o0.statusOf(id), tokoDari(id))),
-      subOf: (id) => {
-        const t = tokoDari(id); if (!t) return null;
-        if (!String(id).startsWith('toko:') && o0.statusOf(id) === 'aktif' && status(t) !== 'panggil') return null;
-        return keterangan(t);
-      },
-      liveCount: (id) => (ada(id) ? tokoDari(id).hari_ini || 0 : null),
-      counterLabelOf: (id) => (ada(id) ? 'HARI INI' : null),
-      warnOf: (id) => (ada(id) ? tandaPerlu(tokoDari(id)) : '!'),
-      onClick: (id) => {
-        if (!ada(id)) return o0.onClick?.(id);
-        const t = tokoDari(id);
-        pilih = pilih === t.id ? null : t.id; gambarDetail();
-        if (pilih) $('#tokoDetail').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      },
-      bannerOf: () => {
-        const l = [...byId.values()];
-        const on = p0.filter((x) => o0.statusOf(x.id) !== 'mati').length;
-        return ['KANTOR OLELAA', `AKUN AKTIF ${on}/${p0.length} · MENUNGGU ${l.reduce((s, t) => s + menunggu(t), 0)} · BUTUH KAMU ${l.filter((t) => ['panggil', 'error'].includes(status(t))).length}`];
-      },
-      hint: 'Toko: mengetik = ada pesanan · melambai = butuh kamu · klik ruangan untuk rincian'
-    };
-    return asli.mount.call(this, c, semua, o2);
+    lastArgs = [c, people, o0];
+    if (!pakaiK()) { K.unmount(); return asli.mount.call(this, c, people, o0); }
+    asli.mount.call(this, c, [], { ...o0, emptyHTML: '' });     // hentikan kantor lama di wadah ini
+    K.mount(c, isi(people || [], o0), { onClick: (id) => klik(id, o0) });
+    clearInterval(segar); segar = setInterval(segarkan, 20000);
   };
-  Office.setStatus = (id, st) => asli.setStatus(id, Office.is3D && manajer() ? gabung(st, tokoDari(id)) : st);
+  Office.remount = function () { if (lastArgs) this.mount(...lastArgs); };
+  Office.has = (id) => K.has(id) || asli.has(id);
+  Office.setStatus = (id, st) => { if (K.has(id)) segarkan(); else asli.setStatus(id, st); };
+  Office.pulse = (id, job) => { if (K.has(id)) K.pulse(id, job?.label, job?.st === 'kirim' || job?.st === 'upload'); else asli.pulse(id, job); };
+  // aktivitas staff dari Mode tim ikut tampil di meja tim
+  if (typeof TeamOffice === 'object') {
+    const ta = { has: TeamOffice.has, setStatus: TeamOffice.setStatus, pulse: TeamOffice.pulse };
+    TeamOffice.has = (id) => ta.has(id) || K.has('tim:' + id);
+    TeamOffice.setStatus = (id, s) => { ta.setStatus(id, s); if (K.has('tim:' + id)) segarkan(); };
+    TeamOffice.pulse = (id, job) => { ta.pulse(id, job); if (K.has('tim:' + id)) K.pulse('tim:' + id, job?.label, false); };
+  }
+  function pasangUlang() { if (lastArgs) Office.mount(...lastArgs); else if (typeof render === 'function') render(); }
+  function segarkan() {
+    if (!pakaiK()) return;
+    if (!lastArgs) return pasangUlang();
+    const [, people, o0] = lastArgs;
+    if (!K.update(isi(people || [], o0))) Office.mount(...lastArgs);
+  }
 
   function gambarRingkas() {
     const el = $('#tokoRing');
@@ -139,11 +167,11 @@ const Toko = (() => {
     if (gagal) { el.innerHTML = `<span>${esc(gagal)}</span>`; return; }
     const tot = (f) => list.reduce((s, t) => s + f(t), 0);
     const butuh = list.filter((t) => ['panggil', 'error'].includes(status(t)));
-    el.innerHTML = `<span>Toko TikTok &amp; Shopee:</span>
+    el.innerHTML = `<span>Toko TikTok Shop &amp; Shopee:</span>
       <span><b>${tot((t) => t.hari_ini || 0)}</b> pesanan hari ini</span>
       <span><b>${tot(menunggu)}</b> menunggu dikirim</span>
       <span class="${butuh.length ? 'ada' : ''}"><b>${butuh.length}</b> butuh kamu${butuh.length ? ': ' + butuh.map((t) => esc(namaPendek(t.nama))).join(', ') : ''}</span>
-      <span>${waktu ? 'diperbarui ' + waktu.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}${Office.is3D ? '' : ' · klik "Tampilan 3D" untuk melihat tokonya di kantor'}</span>`;
+      <span>${waktu ? 'diperbarui ' + waktu.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ''}${Office.is3D ? '' : ' · klik "Tampilan 3D" untuk melihat kantornya'}</span>`;
   }
 
   function gambarDetail() {
@@ -190,23 +218,6 @@ const Toko = (() => {
     if (a === 'akun') { const ak = akunDari(pilih); if (ak && typeof openLive === 'function') openLive(ak.id); }
   });
 
-  function perbaruiKantor() {
-    if (!Office.is3D || typeof render !== 'function') return;
-    // ruangan berubah (toko baru / cocok akun berubah): pasang ulang; kalau sama, cukup perbarui angka & status
-    const p0 = (typeof accounts !== 'undefined' ? accounts : []).filter((a) => (typeof visible === 'function' ? visible(a) : true));
-    const lamaLink = kunciRuang;
-    cocokkan(p0);
-    const sudah = new Set(link.values());
-    const kunci = [...link].map((x) => x.join('=')).join(',') + '|' + [...byId.values()].filter((t) => !sudah.has(t.id)).map((t) => 'toko:' + t.id).join(',');
-    if (kunci !== lamaLink) { render(); return; }
-    for (const id of [...link.keys(), ...[...byId.keys()].map((k) => 'toko:' + k)]) {
-      if (!Office.has(id)) continue;
-      asli.setStatus(id, String(id).startsWith('toko:') ? status(tokoDari(id)) : gabung(st0(id), tokoDari(id)));
-      Office.refresh(id);
-    }
-  }
-  const st0 = (id) => { try { return st(id).status; } catch { return 'mati'; } };
-
   async function muat() {
     if (memuat || !tampak()) return;
     memuat = true;
@@ -217,28 +228,30 @@ const Toko = (() => {
       waktu = new Date(data?.waktu || Date.now());
       const baru = new Map((data?.toko || []).map((t) => [t.id, t]));
       byId.clear(); baru.forEach((v, k) => byId.set(k, v));
-      perbaruiKantor();
-      // gerak untuk kejadian nyata sejak pengambilan terakhir
-      if (lama.size && Office.is3D) baru.forEach((t, id) => {
+      if (pakaiK()) segarkan();
+      if (lama.size && pakaiK()) baru.forEach((t, id) => {
         const p = lama.get(id); if (!p) return;
-        let rid = 'toko:' + id; for (const [a, tk] of link) if (tk === id) rid = a;
-        if (!Office.has(rid)) return;
+        const rid = ruangDari(id); if (!K.has(rid)) return;
         const d = (t.hari_ini || 0) - (p.hari_ini || 0);
         const k = (t.terkirim_hari_ini || 0) - (p.terkirim_hari_ini || 0);
-        if (d > 0) Office.pulse(rid, { label: `+${d} pesanan baru`, st: 'kirim' });
-        else if (k > 0) Office.pulse(rid, { label: `${k} paket terkirim` });
+        if (d > 0) K.pulse(rid, `+${d} pesanan baru`, true);
+        else if (k > 0) K.pulse(rid, `${k} paket terkirim`, false);
       });
       lama = new Map([...baru].map(([k, v]) => [k, { ...v }]));
     } catch {
-      gagal = 'Data toko TikTok & Shopee belum bisa diambil. Coba lagi sebentar.';
+      gagal = 'Data toko TikTok Shop & Shopee belum bisa diambil. Coba lagi sebentar.';
     } finally { memuat = false; gambarRingkas(); gambarDetail(); }
   }
 
-  let pindah3D = false;
+  let pindah3D = false, dulu = null;
   function paint() {
     const ok = tampak();
     if (!ok) { $('#tokoRing').hidden = true; $('#tokoDetail').hidden = true; }
     clearInterval(timer); timer = 0;
+    // pindah antara Owner/staff (login/keluar Mode tim): kantor dipasang ulang dengan isi yang sesuai
+    const sekarang = pakaiK();
+    if ((dulu !== null && dulu !== sekarang) || (sekarang && !lastArgs)) pasangUlang();
+    dulu = sekarang;
     if (!ok) return;
     // Owner/Admin: kantor 3D jadi tampilan utama (sekali saja; tombol "Tampilan 2D" tetap bisa dipakai)
     try {
@@ -252,7 +265,6 @@ const Toko = (() => {
     timer = setInterval(() => { if (document.visibilityState === 'visible') muat(); }, 2 * 60000);
   }
   window.addEventListener('focus', () => { if (tampak() && (!waktu || Date.now() - waktu > 60000)) muat(); });
-  // ganti 2D/3D: angka toko ikut digambar ulang
   document.querySelectorAll('.k3d-btn').forEach((b) => b.addEventListener('click', () => setTimeout(() => { gambarRingkas(); if (!Office.is3D) { pilih = null; gambarDetail(); } }, 0)));
   return { paint };
 })();

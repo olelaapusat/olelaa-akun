@@ -1557,3 +1557,27 @@ td.lk-viral { color: #c0325f; font-weight: 700; }
 .al-langkah { margin: 0 0 8px 30px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--muted) 10%, transparent); font-size: 12px; line-height: 1.55; color: var(--muted); }
 .al-langkah p { margin: 0 0 6px; white-space: pre-wrap; }
 .al-catatan { color: var(--text); }
+
+/* Kantor Olelaa (lantai terbuka: toko + tim) */
+.ko { position: relative; width: 100%; height: 560px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line);
+  background: radial-gradient(120% 90% at 60% 30%, #f4f1ec 0%, #e3ddd3 60%, #cfc7ba 100%); }
+:root:not([data-theme="light"]) .ko { background: radial-gradient(120% 90% at 60% 30%, #3a3f49 0%, #262a31 70%, #1c1f25 100%); }
+.ko-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.ko-canvas:active { cursor: grabbing; }
+.ko-side { position: absolute; left: 12px; top: 12px; bottom: 12px; width: 236px; overflow-y: auto; padding: 10px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); border: 1px solid var(--line); border-radius: 12px; }
+.ko-side-kepala { display: grid; gap: 2px; padding: 2px 4px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.ko-side-kepala b { font-size: 14px; }
+.ko-side-kepala span { font-size: 12px; color: var(--muted); }
+.ko-side-kepala em { font-style: normal; color: var(--err); font-weight: 600; }
+.ko-side-grup { font-size: 11.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: 8px 4px 4px; }
+.ko-side-grup small { font-weight: 600; opacity: .8; }
+.ko-row { display: grid; grid-template-columns: 10px 1fr; column-gap: 8px; align-items: center; width: 100%; text-align: left;
+  padding: 6px 6px; border: 0; border-radius: 8px; background: transparent; }
+.ko-row:hover { background: var(--panel-2); }
+.ko-row i { width: 9px; height: 9px; border-radius: 50%; grid-row: span 2; }
+.ko-nama { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ko-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ko-tip { position: absolute; pointer-events: none; padding: 5px 9px; border-radius: 8px; font-size: 12.5px; background: var(--panel); border: 1px solid var(--line-strong); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.ko-tip[hidden] { display: none; }
+.ko-hint { position: absolute; right: 12px; bottom: 10px; font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 3px 8px; border-radius: 6px; }
