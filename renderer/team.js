@@ -271,7 +271,7 @@ const Team = (() => {
     // Kalau siaran langsung putus, tetap cepat (seperti dulu).
     poll = setInterval(() => {
       const putus = rtStatus !== 'SUBSCRIBED';
-      const jeda = putus ? (mgr ? 15000 : 60000) : (mgr ? 60000 : 300000);
+      const jeda = putus ? (mgr ? 15000 : 60000) : (mgr ? 120000 : 300000);
       if (putus || Date.now() - lastRefresh >= jeda - 1000) refresh();
     }, 15000);
   }
@@ -304,8 +304,8 @@ const Team = (() => {
     lastRefresh = Date.now();
     try {
       await loadTugas();
-      // daftar konten (bank, naskah, jobdesk, bahan) paling sering 5 menit sekali; perubahan langsung datang lewat siaran
-      if (rtStatus !== 'SUBSCRIBED' || Date.now() - lastKonten > 300000) { lastKonten = Date.now(); onRemote({ type: 'konten' }); }
+      // daftar konten (bank, naskah, jobdesk, bahan) paling sering 15 menit sekali; perubahan langsung datang lewat siaran
+      if (rtStatus !== 'SUBSCRIBED' || Date.now() - lastKonten > 900000) { lastKonten = Date.now(); onRemote({ type: 'konten' }); }
       if (!isMgr()) {
         onRemote({ type: 'tugas' });
         // cadangan kalau siaran langsung tidak sampai: karakter kantor yang diatur Owner
