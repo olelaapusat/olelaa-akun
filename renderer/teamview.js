@@ -76,6 +76,7 @@ function paintKantorSeg() {
   if (cur !== 'saya') $('#kantorSeg [data-ks="tim"]').classList.remove('news');
   if (typeof paintBisnis === 'function') paintBisnis();
   if (typeof paintAlur === 'function') paintAlur();
+  if (typeof paintToko === 'function') paintToko();
 }
 function goKantor(sub) {
   kantorSub = sub;

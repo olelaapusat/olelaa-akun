@@ -20,20 +20,35 @@
   </div>
   <div class="actions">
     <button class="ghost dok-btn" id="btnDokumen" title="Buat surat jalan, invoice, dan penawaran harga. Terbuka di jendela sendiri, terpisah dari akun dan konten.">Surat jalan &amp; invoice</button>
-    <button class="ghost" id="btnDesain" title="Buka Canva di jendela Chrome khusus desain. Login Canva sekali saja, nanti tetap masuk. Hasil unduhan masuk folder Downloads/Olelaa Desain.">Canva</button>
-    <button class="ghost" id="btnHapusLatar" title="Hapus latar foto produk gratis, tanpa internet (editor cadangan Olelaa). Hasil unduhan masuk Downloads/Olelaa Desain.">Hapus latar</button>
     <button class="ghost" id="btnGudang" hidden title="Buka OlelaaGudang di jendela Olelaa Akun. Owner: klik kanan untuk mengganti alamatnya.">Gudang</button>
     <button class="ghost" id="btnKeu" hidden title="Buka OlelaaKeuangan di jendela Olelaa Akun (Owner dan staff divisi Keuangan). Owner: klik kanan untuk mengganti alamatnya.">Keuangan</button>
     <button class="ghost" id="btnKendali" hidden title="Buka Pusat Kendali (khusus Owner): laba setelah iklan, utang, iklan, penghasilan, Dasbor CEO, Growth, Data Trust, Meja Claude.">Pusat Kendali</button>
-    <button class="ghost" id="btnMarketing" hidden title="Buka Dashboard Marketing (foto motif & katalog reseller) tanpa login lagi.">Marketing</button>
+    <details class="hmenu" id="menuAlat">
+      <summary class="menu-btn">Alat</summary>
+      <div class="menu-list" role="menu">
+        <button class="ghost" id="btnMarketing" hidden title="Buka Dashboard Marketing (foto motif & katalog reseller) tanpa login lagi.">Marketing</button>
+        <button class="ghost" id="btnDesain" title="Buka Canva di jendela Chrome khusus desain. Login Canva sekali saja, nanti tetap masuk. Hasil unduhan masuk folder Downloads/Olelaa Desain.">Canva</button>
+        <button class="ghost" id="btnHapusLatar" title="Hapus latar foto produk gratis, tanpa internet (editor cadangan Olelaa). Hasil unduhan masuk Downloads/Olelaa Desain.">Hapus latar</button>
+        <button class="ghost" id="btnTemplate">Template balasan</button>
+      </div>
+    </details>
+    <details class="hmenu" id="menuAkun">
+      <summary class="menu-btn">Akun</summary>
+      <div class="menu-list" role="menu">
+        <button class="ghost" id="btnBukaSemua">Buka semua</button>
+        <button class="ghost" id="btnTutupSemua">Tutup semua</button>
+        <button class="ghost" id="btnBrowser" title="Browser untuk akun yang login lewat Google">Login Google</button>
+      </div>
+    </details>
+    <details class="hmenu" id="menuSet">
+      <summary class="menu-btn" title="Pengaturan">Pengaturan</summary>
+      <div class="menu-list" role="menu">
+        <button class="ghost" id="btnTema">Tema terang</button>
+        <button class="ghost" id="btnHemat" title="Mode hemat untuk laptop RAM kecil">Mode hemat</button>
+        <button class="ghost" id="btnUpdate" title="Cek versi baru sekarang">Cek update</button>
+      </div>
+    </details>
     <button class="ghost" id="btnTim"><i class="tim-dot" id="timDot"></i><span id="timLabel">Mode tim</span></button>
-    <button class="ghost" id="btnHemat" title="Mode hemat untuk laptop RAM kecil">Mode hemat</button>
-    <button class="ghost" id="btnBrowser" title="Browser untuk akun yang login lewat Google">Login Google</button>
-    <button class="ghost" id="btnTema">Tema terang</button>
-    <button class="ghost" id="btnUpdate" title="Cek versi baru sekarang">Cek update</button>
-    <button class="ghost" id="btnTemplate">Template balasan</button>
-    <button class="ghost" id="btnTutupSemua">Tutup semua</button>
-    <button class="ghost" id="btnBukaSemua">Buka semua</button>
     <button class="primary" id="btnTambah">+ Tambah akun</button>
   </div>
 </header>
@@ -70,6 +85,16 @@
 
 <main class="layout">
   <div class="main-col">
+    <section id="tokoPanel" class="toko-panel" hidden aria-labelledby="tokoJudul">
+      <div class="toko-bar">
+        <div class="toko-judul"><b id="tokoJudul">Kantor Toko</b><span class="hint" id="tokoInfo">TikTok &amp; Shopee</span></div>
+        <div class="toko-ring" id="tokoRing" aria-live="polite"></div>
+        <button type="button" class="sm" id="tokoMuat">Muat ulang</button>
+        <button type="button" class="sm" id="tokoTutup">Sembunyikan</button>
+      </div>
+      <div id="tokoIsi" class="toko-isi"></div>
+      <div id="tokoDetail" class="toko-detail" hidden></div>
+    </section>
     <section id="alurPanel" class="alur-panel" hidden aria-labelledby="alurJudul">
       <div class="alur-bar">
         <div class="alur-judul"><b id="alurJudul">Alur tugas hari ini</b><span class="hint" id="alurInfo"></span></div>
@@ -742,5 +767,6 @@
 <script src="alur.js"></script>
 <script src="pindah.js"></script>
 <script src="update.js"></script>
+<script src="beranda.js"></script>
 </body>
 </html>

@@ -64,14 +64,15 @@ function makeOffice3D(kind) {
       ctx.textBaseline = 'middle'; ctx.fillText(r.name.toUpperCase(), 58, h * 0.4);
       ctx.font = '600 28px "Segoe UI", system-ui, sans-serif';
       ctx.fillStyle = err || off ? 'rgba(255,255,255,.85)' : '#5b6170';
-      ctx.fillText(off ? 'Belum dibuka' : err ? 'Gagal memuat' : r.status === 'jeda' ? 'Istirahat' : (TEAM[r.platform] || r.platform), 58, h * 0.74);
+      const sub = opts?.subOf ? opts.subOf(r.id) : null;
+      ctx.fillText(sub || (off ? 'Belum dibuka' : err ? 'Gagal memuat' : r.status === 'jeda' ? 'Istirahat' : (TEAM[r.platform] || r.platform)), 58, h * 0.74);
       // kotak penghitung
       const bx = w - 176, bw = 150;
       roundRect(ctx, bx, 26, bw, h - 52, 14); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = '#2b2e34'; ctx.stroke();
       ctx.fillStyle = '#2b2e34'; ctx.font = '800 22px "Segoe UI", system-ui, sans-serif'; ctx.textAlign = 'center';
-      ctx.fillText('KIRIM', bx + bw / 2, 52);
+      ctx.fillText(opts?.counterLabel || 'KIRIM', bx + bw / 2, 52);
       ctx.fillStyle = r.pop > 0 ? '#1f9d55' : '#1f2227'; ctx.font = '900 54px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(String(counts.get(r.id) || 0), bx + bw / 2, h * 0.66);
+      ctx.fillText(String(opts?.liveCount ? opts.liveCount(r.id) : counts.get(r.id) || 0), bx + bw / 2, h * 0.66);
       ctx.textAlign = 'left';
     };
   }
@@ -197,7 +198,8 @@ function makeOffice3D(kind) {
     r.ring.position.set(0, 2.6, -0.45); g.add(r.ring);
     r.zz = new THREE.Sprite(new THREE.SpriteMaterial({ map: textTex((ctx, w, h) => { ctx.font = '900 90px "Segoe UI"'; ctx.fillStyle = '#5b6170'; ctx.fillText('Zz', 10, 95); }, 160, 120).tex, transparent: true }));
     r.zz.scale.set(0.7, 0.52, 1); r.zz.position.set(0.6, 2.4, -0.45); g.add(r.zz);
-    r.warn = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex('!', true).tex, transparent: true }));
+    r.warn = new THREE.Sprite(new THREE.SpriteMaterial({ map: bubbleTex('!', true).tex, transparent: true, depthTest: false }));
+    r.warn.renderOrder = 9;
     r.warn.scale.set(1.3, 0.29, 1); r.warn.position.set(0, 2.6, -0.45); g.add(r.warn);
     r.group = g;
     applyStatus(r);
@@ -226,7 +228,16 @@ function makeOffice3D(kind) {
     r.screenMat.emissiveIntensity = off ? 0 : 0.55;
     r.ring.visible = r.status === 'memuat';
     r.zz.visible = r.status === 'jeda';
-    r.warn.visible = r.status === 'error';
+    r.warn.visible = r.status === 'error' || r.status === 'panggil';
+    const wText = r.status === 'panggil' || r.status === 'error' ? (opts?.warnOf?.(r.id) || '!') : '!';
+    if (r.warnText !== wText) {
+      r.warnText = wText; r.warn.material.map?.dispose(); r.warn.material.map = bubbleTex(wText, true).tex; r.warn.material.needsUpdate = true;
+      r.warn.scale.set(wText.length > 2 ? 2.2 : 1.3, wText.length > 2 ? 0.48 : 0.29, 1);
+    }
+    r.warn.position.y = r.status === 'panggil' ? 2.38 : 2.6;
+    if (false) {
+    }
+    if (r.status !== 'panggil') { r.char.armR.rotation.set(-0.9, 0, 0); }
     r.sign.redraw(drawSign(r));
     r.screen.redraw(drawScreen(r));
     if (r.status === 'jeda') { r.char.head.rotation.z = 0.25; r.char.head.rotation.x = 0.2; } else { r.char.head.rotation.set(0, 0, 0); }
@@ -251,7 +262,7 @@ function makeOffice3D(kind) {
     kick(1);
   }
   function kick(sec) { busyUntil = Math.max(busyUntil, performance.now() + sec * 1000); if (!raf) { lastT = performance.now(); raf = requestAnimationFrame(tick); } }
-  function anyActive() { for (const r of rooms.values()) if (r.status === 'aktif' || r.status === 'memuat' || r.status === 'jeda') return true; return false; }
+  function anyActive() { for (const r of rooms.values()) if (r.status === 'aktif' || r.status === 'memuat' || r.status === 'jeda' || r.status === 'panggil') return true; return false; }
 
   let frameGap = 0;
   function tick(now) {
@@ -274,6 +285,11 @@ function makeOffice3D(kind) {
         if (r.status === 'memuat') r.ring.rotation.z = -t * 5;
         if (r.status === 'jeda') r.zz.position.y = 2.4 + (t * 0.4 + r.seed) % 0.5;
         if (r.status === 'error') r.warn.material.opacity = 0.6 + Math.sin(t * 6) * 0.4;
+        if (r.status === 'panggil') {                                   // melambai: tangan kanan diangkat & digoyang
+          ch.armR.rotation.x = -2.9; ch.armR.rotation.z = 0.35 + Math.sin(t * 9 + r.seed) * 0.45;
+          ch.armL.rotation.x = -0.95 + Math.sin(t * 14 + r.seed) * 0.18;
+          r.warn.position.y = 2.38 + Math.sin(t * 3) * 0.04;
+        }
         // lompat saat ada aksi
         if (r.hopUntil > now) { const k = 1 - (r.hopUntil - now) / 600; ch.g.position.y = Math.sin(Math.min(1, k) * Math.PI) * 0.45; }
         else if (ch.g.position.y) ch.g.position.y = 0;
@@ -331,6 +347,7 @@ function makeOffice3D(kind) {
     if (!banner) return;
     const list = [...rooms.values()];
     const on = list.filter((r) => r.status !== 'mati').length;
+    if (opts?.bannerOf) { const [b, sp] = opts.bannerOf(); banner.querySelector('b').textContent = b; banner.querySelector('span').textContent = sp; return; }
     banner.querySelector('b').textContent = kind === 'tim' ? 'KANTOR TIM OLELAA' : 'KANTOR OLELAA';
     banner.querySelector('span').textContent = `${kind === 'tim' ? 'ONLINE' : 'AKTIF'} ${on}/${list.length}`;
   }
@@ -370,7 +387,7 @@ function makeOffice3D(kind) {
     canvas = document.createElement('canvas'); canvas.className = 'o3d-canvas'; wrap.appendChild(canvas);
     banner = document.createElement('div'); banner.className = 'o3d-banner'; banner.innerHTML = '<b></b><span></span>'; wrap.appendChild(banner);
     caption = document.createElement('div'); caption.className = 'o3d-caption'; wrap.appendChild(caption);
-    const hint = document.createElement('div'); hint.className = 'o3d-hint'; hint.textContent = 'Geser untuk memutar · scroll untuk zoom · klik ruangan untuk detail'; wrap.appendChild(hint);
+    const hint = document.createElement('div'); hint.className = 'o3d-hint'; hint.textContent = o.hint || 'Geser untuk memutar · scroll untuk zoom · klik ruangan untuk detail'; wrap.appendChild(hint);
 
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -414,7 +431,7 @@ function makeOffice3D(kind) {
       if (!mounted) return;
       const w = wrap.clientWidth; if (!w || w === lastW) { if (w) kick(0.5); return; }
       lastW = w;
-      const h = Math.round(Math.min(720, Math.max(380, w * (floors > 2 ? 0.72 : 0.58))));
+      const h = Math.round(Math.min(opts?.maxH || 720, Math.max(340, w * (floors > 2 ? 0.72 : 0.58))));
       wrap.style.height = h + 'px'; renderer.setSize(w, h, false); layoutCamera();
     }));
     ro.observe(wrap);
@@ -444,13 +461,18 @@ function makeOffice3D(kind) {
     const r = rooms.get(id); if (!r || r.status === status) return;
     const prev = r.status; r.status = status;
     applyStatus(r);
-    if (prev === 'mati' && status !== 'mati') { r.hopUntil = performance.now() + 600; showCaption(`${r.name} · ${kind === 'tim' ? 'Masuk kantor' : 'Akun dibuka'}`); }
-    if (status === 'mati' && prev !== 'mati') showCaption(`${r.name} · ${kind === 'tim' ? 'Keluar kantor' : 'Akun ditutup'}`);
+    if (kind === 'toko') { r.hopUntil = performance.now() + 600; if (status === 'panggil') showCaption(`${r.name} · ${opts?.warnOf?.(id) || 'perlu dicek'}`); }
+    else {
+      if (prev === 'mati' && status !== 'mati') { r.hopUntil = performance.now() + 600; showCaption(`${r.name} · ${kind === 'tim' ? 'Masuk kantor' : 'Akun dibuka'}`); }
+      if (status === 'mati' && prev !== 'mati') showCaption(`${r.name} · ${kind === 'tim' ? 'Keluar kantor' : 'Akun ditutup'}`);
+    }
     paintBanner();
     kick(1.5);
   }
   const has = (id) => rooms.has(id);
-  return { mount, pulse, setStatus, has, unmount };
+  /** gambar ulang papan nama & tanda (angka berubah tanpa ganti status) */
+  function refresh(id) { const r = rooms.get(id); if (!r || !mounted) return; applyStatus(r); paintBanner(); kick(1); }
+  return { mount, pulse, setStatus, has, unmount, refresh };
 }
 
 /* Kantor yang dipakai aplikasi: bisa 3D (bawaan) atau 2D, dipilih lewat tombol di atas kantor */
