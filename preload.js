@@ -53,6 +53,13 @@ contextBridge.exposeInMainWorld('api', {
   pickBg: () => ipcRenderer.invoke('layout:pickBg'),
   onPulse: (fn) => ipcRenderer.on('acc-pulse', (e, d) => fn(d)),
   onFocus: (fn) => ipcRenderer.on('acc-focus', (e, d) => fn(d)),
+  fbStatus: () => ipcRenderer.invoke('fb:status'),
+  fbHubungkan: (o) => ipcRenderer.invoke('fb:hubungkan', o),
+  fbLepas: (id) => ipcRenderer.invoke('fb:lepas', id),
+  fbPilih: () => ipcRenderer.invoke('fb:pilih'),
+  fbUpload: (o) => ipcRenderer.invoke('fb:upload', o),
+  fbSiapkan: (id, caption) => ipcRenderer.invoke('fb:siapkan', id, caption),
+  onFb: (fn) => ipcRenderer.on('fb-kemajuan', (e, d) => fn(d)),
   risetAmbil: (url) => ipcRenderer.invoke('riset:ambil', url),
   risetToko: (url) => ipcRenderer.invoke('riset:toko', url),
   risetCari: (o) => ipcRenderer.invoke('riset:cari', o)

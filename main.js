@@ -815,6 +815,40 @@ ipcMain.handle('templates:save', (e, teks) => {
   writeJSON('template.json', teks);
   return true;
 });
+/* ---------- Upload Facebook (lihat facebook.js) ---------- */
+const fb = require('./facebook').buatFacebook({
+  baca: () => readJSON('facebook.json', {}),
+  simpan: (d) => writeJSON('facebook.json', d),
+  enkripsi: (t) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Penyimpanan aman Windows tidak tersedia di laptop ini.'); return safeStorage.encryptString(t).toString('base64'); },
+  dekripsi: (t) => { try { return safeStorage.decryptString(Buffer.from(t, 'base64')); } catch { throw new Error('Izin tersimpan tidak terbaca di laptop ini. Hubungkan ulang.'); } }
+});
+let fbVideo = null;   // jalur file hanya berasal dari dialog pilih file, bukan dari tampilan
+const fbCoba = (fn) => async (e, ...a) => {
+  if (!dash || e.sender !== dash.webContents) return { galat: 'ditolak' };
+  try { return await fn(...a); } catch (err) { return { galat: String(err?.message || 'Gagal').slice(0, 400) }; }
+};
+ipcMain.handle('fb:status', fbCoba(() => ({ ...fb.status(), video: fbVideo && path.basename(fbVideo) })));
+ipcMain.handle('fb:hubungkan', fbCoba((o) => fb.hubungkan(o || {})));
+ipcMain.handle('fb:lepas', fbCoba((id) => fb.lepas(id)));
+ipcMain.handle('fb:pilih', fbCoba(async () => {
+  const r = await dialog.showOpenDialog(dash, { title: 'Pilih video', properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov'] }] });
+  if (!r.canceled && r.filePaths[0]) fbVideo = r.filePaths[0];
+  return { video: fbVideo && path.basename(fbVideo) };
+}));
+ipcMain.handle('fb:upload', fbCoba((o) => {
+  if (!fbVideo || !fs.existsSync(fbVideo)) throw new Error('Pilih videonya dulu.');
+  return fb.upload({ tujuan: o?.tujuan, komentar: o?.komentar, jadwal: o?.jadwal, file: fbVideo }, (k) => send('fb-kemajuan', k));
+}));
+// Akun pribadi: caption disalin, folder video & halaman buat Reels dibuka. Memilih file dan klik Post dilakukan orangnya.
+ipcMain.handle('fb:siapkan', fbCoba((id, caption) => {
+  const acc = loadAccounts().find((a) => a.id === id && a.platform === 'facebook');
+  if (!acc) throw new Error('Akun tidak ditemukan di laptop ini.');
+  if (!fbVideo || !fs.existsSync(fbVideo)) throw new Error('Pilih videonya dulu.');
+  clipboard.writeText(String(caption || '').slice(0, 5000));
+  gotoAccount(acc, 'Buat Reels', 'https://www.facebook.com/reels/create');
+  shell.showItemInFolder(fbVideo);
+  return { ok: true };
+}));
 ipcMain.handle('accounts:save', (e, list) => { saveAccounts(list); return true; });
 ipcMain.handle('hemat:get', () => hematCfg());
 ipcMain.handle('browser:get', () => { const c = browserCfg(); return { pakai: c.pakai, ada: c.ada, dipakai: c.dipakai }; });
@@ -1202,7 +1236,7 @@ function pasangSaatDiam() {
   if (diamTimer || !updater) return;
   const { powerMonitor } = require('electron');
   diamTimer = setInterval(() => {
-    if (updStatus?.tahap !== 'siap') return;
+    if (updStatus?.tahap !== 'siap' || fb.sibuk()) return;   // jangan mulai ulang di tengah upload
     let diam = 0; try { diam = powerMonitor.getSystemIdleTime(); } catch {}
     if (diam >= DIAM_DETIK) { clearInterval(diamTimer); updater.quitAndInstall(true, true); }
   }, 20000);
