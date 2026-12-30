@@ -1,14 +1,14 @@
 /*
   Upload Facebook (tab di Konten).
-  - Fanpage: pilih video sekali, centang Halaman, sistem yang mengunggah (atau menjadwalkan) satu per satu.
+  - Fanpage: tiap Halaman punya video & caption sendiri; sistem yang mengunggah (atau menjadwalkan) satu per satu.
   - Akun pribadi: aplikasi menyiapkan caption, folder video, dan halaman Reels; orangnya yang klik Post.
   - Daftar Fanpage & akun bertambah sendiri begitu dihubungkan / ditambahkan di aplikasi.
 */
-const FB = { st: null, jalan: false, form: false, isi: { caption: '', komentar: '', jadwal: '', beda: {}, pilih: null }, tahap: {} };
+const FB = { st: null, jalan: false, form: false, isi: { caption: {}, komentar: '', jadwal: '', pilih: null }, tahap: {} };
 
 async function fbLoad() {
   const st = await window.api.fbStatus();
-  FB.st = st.galat ? { halaman: [], batas: 30, video: null, galat: st.galat } : st;
+  FB.st = st.galat ? { halaman: [], batas: 30, video: {}, galat: st.galat } : st;
   if (!FB.isi.pilih) FB.isi.pilih = new Set(FB.st.halaman.map((h) => h.id));
   fbPaint();
 }
@@ -16,31 +16,35 @@ function fbPesan(m, ok) { const e = $('#fbPesan'); if (!e) return; e.className =
 function fbLabel(teks, kolom, kecil) { const l = node('label', '', teks); if (kecil) l.append(' ', node('small', '', kecil)); l.appendChild(kolom); return l; }
 function fbTombol(teks, cls, fn) { const b = node('button', cls, teks); b.type = 'button'; b.onclick = () => fn(b); return b; }
 
+async function fbPilihVideo(kotak) {
+  const r = await window.api.fbPilih(kotak); if (r.galat) return fbPesan(r.galat);
+  FB.st.video = r.video; kotak.forEach((k) => delete FB.tahap[k.slice(2)]); fbPaint();
+  if (kotak.length > 1 && r.dipilih && r.dipilih !== kotak.length) fbPesan(`${r.dipilih} video dipilih untuk ${kotak.length} kotak. ${r.dipilih > kotak.length ? 'Kelebihannya tidak dipakai.' : 'Sisanya dibiarkan seperti semula.'}`);
+}
+// Baris video + kolom caption milik satu Halaman / akun
+function fbKotak(k, nama) {
+  const w = node('div', 'fb-kotak'), bar = node('div', 'fb-baris'), v = FB.st.video[k];
+  const pv = fbTombol(v ? 'Ganti video' : 'Pilih video', 'ghost sm', () => fbPilihVideo([k])); pv.disabled = FB.jalan; pv.setAttribute('aria-label', `${pv.textContent} untuk ${nama}`);
+  bar.append(pv, node('span', 'fb-file', v || 'Belum ada video')); w.appendChild(bar);
+  const t = node('textarea'); t.rows = 2; t.maxLength = 2000; t.disabled = FB.jalan; t.placeholder = 'Caption'; t.setAttribute('aria-label', 'Caption untuk ' + nama);
+  t.value = FB.isi.caption[k] || ''; t.oninput = () => { FB.isi.caption[k] = t.value; }; w.appendChild(t);
+  return w;
+}
+function fbBanyak(kotak) { const b = fbTombol('Pilih banyak video sekaligus', 'ghost sm', () => fbPilihVideo(kotak)); b.disabled = FB.jalan; b.classList.add('fb-kiri'); b.title = 'Video dibagikan urut nama file: 1 untuk kotak pertama, 2 untuk kedua, dan seterusnya'; return b; }
+
 function fbPaint() {
   const box = $('#kFb'); if (!box) return;
   const st = FB.st, isi = FB.isi; box.innerHTML = '';
   const psn = node('p', 'form-err'); psn.id = 'fbPesan'; psn.hidden = true; psn.setAttribute('role', 'alert'); box.appendChild(psn);
   if (st.galat) fbPesan(st.galat);
 
-  // 1. video & caption
-  const f = node('div', 'hj-form');
-  const bar = node('div', 'ps-bar');
-  const pv = fbTombol(st.video ? 'Ganti video' : 'Pilih video', st.video ? 'ghost sm' : 'primary sm', async () => {
-    const r = await window.api.fbPilih(); if (r.galat) return fbPesan(r.galat); FB.st.video = r.video; FB.tahap = {}; fbPaint();
-  });
-  pv.disabled = FB.jalan;
-  bar.append(pv, node('b', 'fb-file', st.video || 'Belum ada video')); f.appendChild(bar);
-  f.appendChild(node('p', 'team-sum', 'Video tegak 9:16, durasi 3 sampai 90 detik, format mp4.'));
-  const cap = node('textarea'); cap.rows = 4; cap.maxLength = 2000; cap.value = isi.caption; cap.oninput = () => { isi.caption = cap.value; };
-  f.appendChild(fbLabel('Caption', cap));
-  box.appendChild(f);
-
-  // 2. Fanpage
+  // 1. Fanpage
   box.appendChild(node('h3', 'fb-judul', `Fanpage (${st.halaman.length}): otomatis penuh`));
   if (st.halaman.length) {
-    const daftar = node('div', 'hj-form fb-daftar');
+    box.appendChild(node('p', 'team-sum', 'Isi video dan caption tiap Fanpage. Video tegak 9:16, 3 sampai 90 detik, format mp4.'));
+    if (st.halaman.length > 1) box.appendChild(fbBanyak(st.halaman.map((h) => 'h:' + h.id)));
     st.halaman.forEach((h) => {
-      const br = node('div', 'fb-baris');
+      const kartu = node('div', 'hj-form'), br = node('div', 'fb-baris');
       const l = node('label', 'inline'), c = node('input'); c.type = 'checkbox'; c.checked = isi.pilih.has(h.id); c.disabled = FB.jalan;
       c.onchange = () => { c.checked ? isi.pilih.add(h.id) : isi.pilih.delete(h.id); };
       l.append(c, ' ', node('b', '', h.nama)); br.appendChild(l);
@@ -48,21 +52,18 @@ function fbPaint() {
       const t = FB.tahap[h.id], s = node('span', 'fb-tahap ' + (t?.tahap || ''), t?.pesan || ''); s.dataset.id = h.id; s.setAttribute('role', 'status'); br.appendChild(s);
       if (Team.isOwner) { const x = fbTombol('Lepas', 'ghost sm', async () => {
         if (!confirm(`Lepas Halaman "${h.nama}" dari laptop ini? Halaman di Facebook tidak terhapus.`)) return;
-        const r = await window.api.fbLepas(h.id); if (r.galat) return fbPesan(r.galat); isi.pilih.delete(h.id); fbLoad(); }); x.disabled = FB.jalan; br.appendChild(x); }
-      daftar.appendChild(br);
+        const r = await window.api.fbLepas(h.id); if (r.galat) return fbPesan(r.galat); isi.pilih.delete(h.id); fbLoad(); }); x.disabled = FB.jalan; x.classList.add('fb-kanan'); br.appendChild(x); }
+      kartu.append(br, fbKotak('h:' + h.id, h.nama)); box.appendChild(kartu);
     });
-    const det = node('details'); det.open = Object.values(isi.beda).some(Boolean);
-    det.appendChild(node('summary', '', 'Caption beda per Halaman (opsional, kosong = pakai caption di atas)'));
-    st.halaman.forEach((h) => { const t = node('textarea'); t.rows = 2; t.maxLength = 2000; t.value = isi.beda[h.id] || ''; t.oninput = () => { isi.beda[h.id] = t.value; }; det.appendChild(fbLabel(h.nama, t)); });
-    daftar.appendChild(det);
+    const daftar = node('div', 'hj-form');
     const dua = node('div', 'two');
     const kom = node('input'); kom.maxLength = 2000; kom.placeholder = 'Misal: link Shopee atau nomor WA'; kom.value = isi.komentar; kom.oninput = () => { isi.komentar = kom.value; };
     const jd = node('input'); jd.type = 'datetime-local'; jd.value = isi.jadwal;
     const aksi = fbTombol('', 'primary', () => fbMulai());
-    const segar = () => { kom.disabled = !!isi.jadwal; aksi.textContent = FB.jalan ? 'Sedang berjalan…' : isi.jadwal ? 'Jadwalkan ke Halaman yang dicentang' : 'Upload sekarang ke Halaman yang dicentang'; };
+    const segar = () => { kom.disabled = FB.jalan || !!isi.jadwal; aksi.textContent = FB.jalan ? 'Sedang berjalan…' : isi.jadwal ? 'Jadwalkan ke Fanpage yang dicentang' : 'Upload sekarang ke Fanpage yang dicentang'; };
     jd.onchange = () => { isi.jadwal = jd.value; segar(); };
     dua.append(fbLabel('Komentar pertama', kom, 'opsional, hanya untuk upload sekarang'), fbLabel('Jadwal tayang', jd, 'kosong = sekarang'));
-    aksi.disabled = FB.jalan; segar();
+    jd.disabled = aksi.disabled = FB.jalan; segar();
     daftar.append(dua, aksi, node('p', 'team-sum', 'Jangan tutup aplikasi selama mengunggah. Yang dijadwalkan disimpan di Facebook, jadi tetap tayang walau laptop mati, tapi di Kalender posting perlu ditandai manual.'));
     box.appendChild(daftar);
   } else box.appendChild(node('p', 'team-sum', Team.isOwner ? 'Belum ada Fanpage terhubung. Klik tombol di bawah.' : 'Belum ada Fanpage terhubung di laptop ini. Minta Owner menghubungkannya.'));
@@ -71,16 +72,18 @@ function fbPaint() {
     else { const b = fbTombol(st.halaman.length ? '+ Tambah / hubungkan ulang Fanpage' : 'Hubungkan Fanpage', st.halaman.length ? 'ghost sm' : 'primary sm', () => { FB.form = true; fbPaint(); }); b.disabled = FB.jalan; b.classList.add('fb-kiri'); box.appendChild(b); }
   }
 
-  // 3. akun pribadi
+  // 2. akun pribadi
   const pribadi = accounts.filter((a) => a.platform === 'facebook');
   box.appendChild(node('h3', 'fb-judul', `Akun Facebook di laptop ini (${pribadi.length}): setengah otomatis`));
-  box.appendChild(node('p', 'team-sum', 'Klik Siapkan: caption tersalin, folder video dan halaman Reels terbuka. Seret videonya, tempel caption (Ctrl+V), lalu klik Post sendiri.'));
+  box.appendChild(node('p', 'team-sum', 'Isi video dan caption tiap akun, lalu klik Siapkan: caption tersalin, folder video dan halaman Reels terbuka. Seret videonya, tempel caption (Ctrl+V), lalu klik Post sendiri.'));
   if (!pribadi.length) box.appendChild(node('p', 'team-sum', 'Belum ada akun Facebook. Tambahkan lewat tombol tambah akun di Kantor, nanti muncul di sini.'));
   else {
-    const d = node('div', 'hj-form fb-daftar');
-    pribadi.forEach((a) => { const br = node('div', 'fb-baris'); br.appendChild(node('b', '', a.name));
-      br.appendChild(fbTombol('Siapkan', 'ghost sm', async (b) => { const r = await window.api.fbSiapkan(a.id, isi.caption); if (r.galat) return fbPesan(r.galat); b.textContent = 'Siap, caption tersalin'; })); d.appendChild(br); });
-    box.appendChild(d);
+    if (pribadi.length > 1) box.appendChild(fbBanyak(pribadi.map((a) => 'a:' + a.id)));
+    pribadi.forEach((a) => { const d = node('div', 'hj-form'), br = node('div', 'fb-baris'), k = 'a:' + a.id; br.appendChild(node('b', '', a.name));
+      const sb = fbTombol('Siapkan', 'primary sm', async (b) => {
+        if (!(isi.caption[k] || '').trim()) return fbPesan(`Isi caption untuk ${a.name} dulu.`);
+        const r = await window.api.fbSiapkan(a.id, isi.caption[k]); if (r.galat) return fbPesan(r.galat); b.textContent = 'Siap, caption tersalin'; });
+      sb.classList.add('fb-kanan'); br.appendChild(sb); d.append(br, fbKotak(k, a.name)); box.appendChild(d); });
   }
 }
 
@@ -110,19 +113,21 @@ function fbForm() {
 }
 
 async function fbMulai() {
-  const isi = FB.isi, tujuan = FB.st.halaman.filter((h) => isi.pilih.has(h.id)).map((h) => ({ id: h.id, nama: h.nama, caption: (isi.beda[h.id] || '').trim() || isi.caption.trim() }));
-  if (!FB.st.video) return fbPesan('Pilih videonya dulu.');
-  if (!tujuan.length) return fbPesan('Centang minimal satu Halaman.');
-  if (tujuan.some((t) => !t.caption)) return fbPesan('Isi captionnya dulu.');
+  const isi = FB.isi, tujuan = FB.st.halaman.filter((h) => isi.pilih.has(h.id)).map((h) => ({ id: h.id, nama: h.nama, video: FB.st.video['h:' + h.id], caption: (isi.caption['h:' + h.id] || '').trim() }));
+  if (!tujuan.length) return fbPesan('Centang minimal satu Fanpage.');
+  const kurang = tujuan.find((t) => !t.video || !t.caption);
+  if (kurang) return fbPesan(`${kurang.video ? 'Isi caption' : 'Pilih video'} untuk ${kurang.nama} dulu, atau hapus centangnya.`);
   const jadwal = isi.jadwal ? new Date(isi.jadwal).getTime() : null;
-  if (!confirm(`${jadwal ? 'Jadwalkan ' + new Date(jadwal).toLocaleString('id-ID') : 'Tayangkan sekarang'} "${FB.st.video}" di: ${tujuan.map((t) => t.nama).join(', ')}?`)) return;
+  const dobel = new Set(tujuan.map((t) => t.video)).size < tujuan.length ? '\n\nPerhatian: ada nama video yang sama di lebih dari satu Fanpage.' : '';
+  if (!confirm(`${jadwal ? 'Jadwalkan ' + new Date(jadwal).toLocaleString('id-ID') : 'Tayangkan sekarang'}?\n\n${tujuan.map((t) => `${t.nama}: ${t.video}`).join('\n')}${dobel}`)) return;
   FB.jalan = true; FB.tahap = {}; tujuan.forEach((t) => { FB.tahap[t.id] = { tahap: '', pesan: 'Menunggu giliran' }; }); fbPaint();
   const r = await window.api.fbUpload({ tujuan: tujuan.map(({ id, caption }) => ({ id, caption })), komentar: isi.komentar, jadwal });
   FB.jalan = false;
   if (r.galat) { FB.tahap = {}; await fbLoad(); fbPesan(r.galat); return; }
   const ok = r.hasil.filter((h) => h.ok);
-  // yang gagal tetap tercentang, supaya klik ulang tidak mengirim dobel ke yang sudah berhasil
-  ok.forEach((h) => isi.pilih.delete(h.id));
+  // yang berhasil dikosongkan, yang gagal tetap tercentang, supaya klik ulang tidak mengirim dobel ke yang sudah berhasil
+  ok.forEach((h) => { isi.pilih.delete(h.id); delete isi.caption['h:' + h.id]; });
+  if (ok.length) await window.api.fbKosongkan(ok.map((h) => 'h:' + h.id));
   if (!r.terjadwal) for (const h of ok) { try { await Team.sendAction({ name: h.nama, platform: 'facebook' }, 'Posting konten (otomatis)', 'kirim'); } catch {} }
   await fbLoad();
   fbPesan(ok.length === r.hasil.length ? `Selesai: ${ok.length} Halaman.` : `${ok.length} dari ${r.hasil.length} Halaman berhasil. Lihat keterangan di tiap Halaman.`, ok.length === r.hasil.length);

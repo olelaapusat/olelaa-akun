@@ -139,16 +139,19 @@ function buatFacebook({ baca, simpan, enkripsi, dekripsi, graph = 'https://graph
     catch (e) { return { ok: true, pesan: 'Sudah tayang, tapi komentar pertama gagal: ' + e.message }; }
   }
 
-  // o: { file, tujuan: [{ id, caption }], komentar, jadwal (ms) | null }
+  // o: { tujuan: [{ id, file, caption }], komentar, jadwal (ms) | null }. Tiap Halaman punya video & caption sendiri.
   async function upload(o, lapor = () => {}) {
     if (sibuk) throw new Error('Upload sebelumnya masih berjalan.');
-    const st = fs.statSync(o.file);
-    if (!st.size) throw new Error('File videonya kosong.');
     const jadwal = o.jadwal ? Number(o.jadwal) : null;
     if (jadwal && !(jadwal > Date.now() + 15 * 60e3 && jadwal < Date.now() + 28 * HARI)) throw new Error('Jadwal harus minimal 15 menit dan maksimal 28 hari dari sekarang.');
     const d = data();
-    const tujuan = (o.tujuan || []).map((t) => ({ h: d.halaman.find((h) => h.id === String(t.id)), caption: String(t.caption || '').slice(0, 2000) })).filter((t) => t.h);
+    const tujuan = (o.tujuan || []).map((t) => ({ h: d.halaman.find((h) => h.id === String(t.id)), file: t.file, caption: String(t.caption || '').slice(0, 2000) })).filter((t) => t.h);
     if (!tujuan.length) throw new Error('Pilih minimal satu Halaman.');
+    // semua file diperiksa dulu, supaya tidak berhenti di tengah jalan
+    for (const t of tujuan) {
+      try { t.size = fs.statSync(t.file).size; } catch { throw new Error(`Video untuk ${t.h.nama} tidak ditemukan. Pilih ulang.`); }
+      if (!t.size) throw new Error(`File video untuk ${t.h.nama} kosong.`);
+    }
     sibuk = true;
     const hasil = [];
     try {
@@ -156,7 +159,7 @@ function buatFacebook({ baca, simpan, enkripsi, dekripsi, graph = 'https://graph
         let r;
         if (terpakai(data(), t.h.id) >= BATAS_24JAM) r = { ok: false, pesan: `Jatah ${BATAS_24JAM} Reels per 24 jam sudah habis.` };
         else {
-          try { r = await satuHalaman(t.h, { caption: t.caption, komentar: jadwal ? '' : String(o.komentar || '').trim().slice(0, 2000), jadwal }, { path: o.file, size: st.size }, (tahap, pesan) => lapor({ id: t.h.id, tahap, pesan })); }
+          try { r = await satuHalaman(t.h, { caption: t.caption, komentar: jadwal ? '' : String(o.komentar || '').trim().slice(0, 2000), jadwal }, { path: t.file, size: t.size }, (tahap, pesan) => lapor({ id: t.h.id, tahap, pesan })); }
           catch (e) { r = { ok: false, pesan: e.message }; }
         }
         hasil.push({ id: t.h.id, nama: t.h.nama, ...r });
