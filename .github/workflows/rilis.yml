@@ -1,4 +1,8 @@
-# Setiap ada perubahan di main, GitHub merakit .exe di Windows lalu menaruhnya di Releases.
+# Setiap ada perubahan di main, GitHub merakit .exe di Windows lalu menaruhnya di Releases
+# sebagai PRA-RILIS (uji coba): installer bisa diunduh Owner untuk dites, tapi laptop staf
+# TIDAK ikut update (update otomatis hanya membaca rilis resmi, bukan pra-rilis).
+# Setelah Owner bilang aman: jalankan workflow ini manual (Run workflow) dengan
+# "rilis_ke_staf" dicentang -> pra-rilis versi itu dijadikan rilis resmi, laptop staf update sendiri.
 # Nomor versi diambil dari package.json. Naikkan "version" di sana untuk membuat rilis baru;
 # kalau versinya sama, file .exe di rilis yang sudah ada yang diganti.
 name: Rilis exe Windows
@@ -6,10 +10,29 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      rilis_ke_staf:
+        description: "Jadikan versi di package.json rilis resmi (laptop staf ikut update)"
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
+  umumkan:
+    if: github.event_name == 'workflow_dispatch' && inputs.rilis_ke_staf
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh release view "$tag" >/dev/null
+          gh release edit "$tag" --prerelease=false --latest
+          echo "Rilis resmi: $tag"
   build:
+    if: github.event_name == 'push' || !inputs.rilis_ke_staf
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +54,8 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: Olelaa Akun ${{ steps.versi.outputs.tag }}
           overwrite_files: true
+          prerelease: true
+          make_latest: false
           files: |
             dist/OlelaaAkun-Setup.exe
             dist/OlelaaAkun-Portable.exe

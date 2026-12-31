@@ -1097,8 +1097,11 @@ function bukaWeb(jenis, url, pindah = false) {
   });
   w.webContents.on('will-navigate', (e, tujuan) => { if (!/^https?:/.test(tujuan)) e.preventDefault(); });
   // unduhan (export Excel/PDF) masuk ke folder Downloads
-  w.webContents.setUserAgent(cleanUA());                                     // Chrome biasa: Google menolak login di browser "Electron"
-  if (!webSesi.has(jenis)) w.webContents.session.setUserAgent(cleanUA());
+  // Chrome biasa: Google menolak login di browser "Electron". Halaman Olelaa sendiri diberi tanda "OlelaaAkun"
+  // supaya tidak ikut memunculkan notifikasi browser (kabar sistem sudah tampil sebagai notifikasi Windows dari aplikasi ini).
+  const uaWeb = jenis === 'drive' ? cleanUA() : cleanUA() + ' OlelaaAkun';
+  w.webContents.setUserAgent(uaWeb);
+  if (!webSesi.has(jenis)) w.webContents.session.setUserAgent(uaWeb);
   jagaSesi(w.webContents.session);
   if (!webSesi.has(jenis)) webSesi.add(jenis), w.webContents.session.on('will-download', (e, item) => {
     const dir = app.getPath('downloads');
