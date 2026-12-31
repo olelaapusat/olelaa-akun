@@ -31,6 +31,11 @@ const PLATFORMS = {
     ['Marketplace', 'https://www.facebook.com/marketplace/you/selling'],
     ['Pesan', 'https://www.facebook.com/messages/']
   ] },
+  threads: { name: 'Threads', url: 'https://www.threads.com/', shortcuts: [
+    ['Beranda', 'https://www.threads.com/'],
+    ['Aktivitas', 'https://www.threads.com/activity'],
+    ['Tulis', 'https://www.threads.com/intent/post']
+  ] },
   whatsapp: { name: 'WhatsApp Web', url: 'https://web.whatsapp.com/', shortcuts: [
     ['Chat', 'https://web.whatsapp.com/']
   ] },
@@ -855,6 +860,42 @@ ipcMain.handle('fb:siapkan', fbCoba((id, caption) => {
   shell.showItemInFolder(video);
   return { ok: true };
 }));
+/* ---------- Broadcast setengah otomatis (lihat broadcast.js) ----------
+   Aplikasi hanya membuka halaman, menyalin teks, dan menunjukkan file. Klik Post selalu dilakukan orangnya. */
+const BC = require('./broadcast');
+let bcMedia = [];   // jalur file hanya dari dialog, tampilan cuma menerima namanya
+const bcData = () => BC.rapikan(readJSON('broadcast.json', {}));
+const bcStatus = () => ({ ...bcData(), media: bcMedia.map((f) => path.basename(f)) });
+ipcMain.handle('bc:status', fbCoba(bcStatus));
+ipcMain.handle('bc:grup', fbCoba((teks, akun) => {
+  if (!loadAccounts().some((a) => a.id === akun && a.platform === 'facebook')) throw new Error('Pilih akun Facebook yang memegang grup ini.');
+  const d = bcData(), r = BC.tambahGrup(d, teks, akun);
+  writeJSON('broadcast.json', d);
+  return { ...bcStatus(), ...r };
+}));
+ipcMain.handle('bc:hapusGrup', fbCoba((id) => { const d = bcData(); d.grup = d.grup.filter((g) => g.id !== id); writeJSON('broadcast.json', d); return bcStatus(); }));
+ipcMain.handle('bc:media', fbCoba(async (kosongkan) => {
+  if (kosongkan) { bcMedia = []; return bcStatus(); }
+  const r = await dialog.showOpenDialog(dash, { title: 'Pilih foto atau video', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Foto & video', extensions: ['jpg', 'jpeg', 'png', 'webp', 'mp4', 'mov'] }] });
+  if (!r.canceled) bcMedia = [...r.filePaths].sort((x, y) => x.localeCompare(y, 'id', { numeric: true })).slice(0, 50);
+  return bcStatus();
+}));
+ipcMain.handle('bc:siapkan', fbCoba(async (o) => {
+  const grup = o?.jenis === 'grup' ? bcData().grup.find((g) => g.id === o.id) : null;
+  if (o?.jenis === 'grup' && !grup) throw new Error('Grup tidak ditemukan.');
+  const acc = loadAccounts().find((a) => a.id === (grup ? grup.akun : o?.id));
+  if (!acc) throw new Error('Akunnya tidak ada di laptop ini.');
+  const media = Number.isInteger(o.media) ? bcMedia[o.media] : null;
+  if (media && !fs.existsSync(media)) throw new Error('File ' + path.basename(media) + ' sudah tidak ada. Pilih ulang.');
+  const teks = String(o.teks || '').slice(0, 5000);
+  const url = grup ? grup.url : BC.alamat(acc.platform, teks, media);
+  if (!url) throw new Error('Platform ini belum didukung.');
+  await clipboard.writeText(teks);
+  gotoAccount(acc, grup ? 'Grup ' + grup.nama : 'Buat posting', url);
+  if (media) shell.showItemInFolder(media);
+  return { ok: true };
+}));
+ipcMain.handle('bc:selesai', fbCoba((kunci) => { const d = bcData(); BC.catat(d, String(kunci)); writeJSON('broadcast.json', d); return bcStatus(); }));
 ipcMain.handle('accounts:save', (e, list) => { saveAccounts(list); return true; });
 ipcMain.handle('hemat:get', () => hematCfg());
 ipcMain.handle('browser:get', () => { const c = browserCfg(); return { pakai: c.pakai, ada: c.ada, dipakai: c.dipakai }; });

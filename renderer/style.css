@@ -1593,3 +1593,6 @@ td.lk-viral { color: #c0325f; font-weight: 700; }
 .fb-tahap.gagal { color: var(--err); }
 .fb-langkah { margin: 0; padding-left: 20px; font-size: 13px; }
 .fb-kiri { align-self: flex-start; }
+.bc-teks { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; margin: 0; }
+#kBc summary { cursor: pointer; font-size: 13px; }
+#kBc details .fb-kotak { margin-top: 8px; }

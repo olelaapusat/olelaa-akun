@@ -36,6 +36,8 @@ $('#kSeg').addEventListener('click', (e) => {
   $('#kLink').hidden = k !== 'link';
   $('#kFb').hidden = k !== 'facebook';
   if (k === 'facebook') fbLoad();
+  $('#kBc').hidden = k !== 'broadcast';
+  if (k === 'broadcast') bcLoad();
   if (k === 'posting') psLoad(true);
   if (k === 'lapor') lkLoad(true);
   if (k === 'link') lsLoad(true);

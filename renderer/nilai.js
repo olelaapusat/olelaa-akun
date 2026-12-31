@@ -114,7 +114,7 @@ NL_JENIS.push({ id: 'kompetitor', judul: 'Analisa kompetitor', cocok: /kompetito
 const NL = { jenis: null, per: '30', staff: '', baris: '', plat: '', akun: '', lihat: '', sort: null, data: null, prev: null, loading: false, buka: new Set(), draft: new Map(), batas: {} };
 // ---- platform & akun ----
 const NL_LUAR = /^(gudang|keuangan|dokumen penjualan)$/i;
-const NL_PNAMA = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp' };
+const NL_PNAMA = { tiktok: 'TikTok', tiktokshop: 'TikTok Shop', shopee: 'Shopee', instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', whatsapp: 'WhatsApp' };
 const nlPlatNama = (k) => NL_PNAMA[k] || (typeof platforms === 'object' && platforms[k]?.name) || k;
 const nlRapiPlat = (n) => String(n || '').replace(/^Shopee Seller$/i, 'Shopee').replace(/^WhatsApp Web$/i, 'WhatsApp');
 const nlPlatOf = (r) => nlRapiPlat(r.platform || r.label || '');
